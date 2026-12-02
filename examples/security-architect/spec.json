@@ -1,0 +1,108 @@
+{
+  "palette": "obsidian-emerald",
+  "hero": {
+    "eyebrow": "SYSTEMS & SECURITY ENGINEERING",
+    "headline": [
+      "Small tools.",
+      "Clear boundaries."
+    ],
+    "subtitle": [
+      "Building deterministic security tooling, reproducible benchmarks,",
+      "and primary-source evaluations."
+    ],
+    "alt": "Example markframe header",
+    "chips": [
+      { "label": "Security Systems", "accent": "cyan" },
+      { "label": "Policy as Code", "accent": "blue" },
+      { "label": "Detection", "accent": "violet" }
+    ],
+    "schematic": {
+      "title": "CONTROL PLANE",
+      "left": { "title": "INPUT", "sub": "untrusted" },
+      "center": { "title": "POLICY", "sub1": "allow-list", "sub2": "verified" },
+      "right": { "title": "EXEC", "sub": "sandbox" },
+      "status": "mode: fail-closed  ·  caps: minimal",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Docs", "url": "https://example.com/docs", "accent": "cyan" },
+    { "label": "Audits", "url": "https://example.com/audits", "accent": "coral" },
+    { "label": "Readings", "url": "https://example.com/readings", "accent": "teal" },
+    { "label": "Stars", "url": "https://example.com/stars", "accent": "amber" }
+  ],
+  "feature": {
+    "eyebrow": "FLAGSHIP ARCHITECTURE",
+    "cta": "READ SPEC ↗",
+    "url": "https://example.com/spec",
+    "title": "Boundary-First Tooling for Autonomous Workflows",
+    "lead": "Every automated system needs hard execution walls that survive prompt drift.",
+    "lead_emphasis": "Verify inputs, drop privileges, and log every boundary crossing.",
+    "pillars": [
+      {
+        "label": "01  MINIMAL CAPS",
+        "accent": "cyan",
+        "lines": [
+          "Drop ALL capabilities",
+          "and allow-list only what",
+          "the workload needs."
+        ]
+      },
+      {
+        "label": "02  SHORT CREDS",
+        "accent": "coral",
+        "lines": [
+          "Replace static API keys",
+          "with scoped, short-lived",
+          "workload identity tokens."
+        ]
+      },
+      {
+        "label": "03  FAIL CLOSED",
+        "accent": "blue",
+        "lines": [
+          "Startup probes disable",
+          "unsafe capabilities if",
+          "isolation cannot verify."
+        ]
+      },
+      {
+        "label": "04  TELEMETRY",
+        "accent": "violet",
+        "lines": [
+          "Measure tempo, identity",
+          "context, and control-plane",
+          "anomalies continuously."
+        ]
+      }
+    ]
+  },
+  "cards": [
+    {
+      "eyebrow": "CODE AUDITS",
+      "title": "boundary-audits",
+      "url": "https://example.com/audits",
+      "accent": "coral",
+      "lines": [
+        "Commit-pinned inspections of prompts, Docker",
+        "specs, Linux capabilities & licence files."
+      ],
+      "footer": "VERIFIED  ·  Source-first notes"
+    },
+    {
+      "eyebrow": "BENCHMARKS",
+      "title": "detection-lab",
+      "url": "https://example.com/lab",
+      "accent": "teal",
+      "lines": [
+        "Reproducible telemetry datasets & behavioral",
+        "rules for high-velocity automated probing."
+      ],
+      "footer": "TESTS  ·  make check"
+    }
+  ],
+  "footer_lines": [
+    "**Contact:** [Website](https://example.com) · [RSS](https://example.com/rss)"
+  ],
+  "attribution": true
+}
