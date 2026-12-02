@@ -1,0 +1,107 @@
+{
+  "palette": "spectral-navy",
+  "hero": {
+    "eyebrow": "AGENT SKILL  ·  ZERO-DEPENDENCY SVG RENDERER",
+    "headline": [
+      "Make GitHub Markdown",
+      "look like a webpage."
+    ],
+    "subtitle": [
+      "Self-hosted vector modules for profiles and project READMEs --",
+      "no badge servers, no third-party widget timeouts, zero dependencies."
+    ],
+    "alt": "markframe -- Make GitHub Markdown look like a webpage",
+    "chips": [
+      { "label": "Agent Skill (SKILL.md)", "accent": "cyan" },
+      { "label": "Pure Python 3", "accent": "blue" },
+      { "label": "GitHub-Safe SVG", "accent": "violet" }
+    ],
+    "schematic": {
+      "title": "RENDER PIPELINE",
+      "left": { "title": "SPEC", "sub": "json" },
+      "center": { "title": "RENDER", "sub1": "vector", "sub2": "sanitize" },
+      "right": { "title": "SVG", "sub": "hosted" },
+      "status": "deps: 0  ·  xml: verified",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Agent Skill", "url": "#agent-skill", "accent": "cyan" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "teal" },
+    { "label": "Palettes", "url": "#palettes", "accent": "violet" },
+    { "label": "Live Example", "url": "https://github.com/grassclaw", "accent": "amber" }
+  ],
+  "feature": {
+    "eyebrow": "WHY SELF-HOSTED SVGS",
+    "cta": "SEE SKILL.MD ↗",
+    "url": "./SKILL.md",
+    "title": "Editorial dark- and light-mode READMEs without external services",
+    "lead": "GitHub strips CSS from Markdown, pushing profiles toward noisy shields.io walls and flaky stat cards.",
+    "lead_emphasis": "markframe compiles one small JSON spec into crisp, repo-hosted SVG modules and clean Markdown.",
+    "pillars": [
+      {
+        "label": "01  ZERO OUTAGES",
+        "accent": "cyan",
+        "lines": [
+          "SVGs live inside your",
+          "repo and serve directly",
+          "off GitHub's own CDN."
+        ]
+      },
+      {
+        "label": "02  GITHUB-SAFE",
+        "accent": "coral",
+        "lines": [
+          "Built-in validator checks",
+          "XML and rejects scripts,",
+          "foreignObject & imports."
+        ]
+      },
+      {
+        "label": "03  AGENT-READY",
+        "accent": "blue",
+        "lines": [
+          "Ships SKILL.md with line",
+          "budgets & layout rules",
+          "for coding agents."
+        ]
+      },
+      {
+        "label": "04  FOUR PALETTES",
+        "accent": "violet",
+        "lines": [
+          "spectral-navy, slate,",
+          "obsidian-emerald, paper",
+          "plus custom hex stops."
+        ]
+      }
+    ]
+  },
+  "cards": [
+    {
+      "slug": "skill",
+      "eyebrow": "AGENT SKILL",
+      "title": "SKILL.md",
+      "url": "./SKILL.md",
+      "accent": "cyan",
+      "lines": [
+        "Drop into Claude Code, Cursor, Codex, or",
+        "Antigravity to build branded READMEs cleanly."
+      ],
+      "footer": "STANDARDS  ·  YAML frontmatter + budgets"
+    },
+    {
+      "slug": "renderer",
+      "eyebrow": "PYTHON CLI",
+      "title": "scripts/render.py",
+      "url": "./scripts/render.py",
+      "accent": "violet",
+      "lines": [
+        "Zero-dependency Python 3 renderer with XML",
+        "validation, escaping, and README assembly."
+      ],
+      "footer": "STDLIB ONLY  ·  --check gate built in"
+    }
+  ],
+  "attribution": false
+}

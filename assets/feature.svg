@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="244" viewBox="0 0 860 244" fill="none">
+  <defs>
+    <linearGradient id="leftBar" x1="0" y1="0" x2="0" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5bc8ff"/>
+      <stop offset="50%" stop-color="#6f8eff"/>
+      <stop offset="100%" stop-color="#a285f2"/>
+    </linearGradient>
+    <clipPath id="featureClip">
+      <rect width="860" height="244" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#featureClip)">
+    <rect width="860" height="244" fill="#0d162d"/>
+    <rect x="0" y="0" width="4" height="244" fill="url(#leftBar)"/>
+
+    <text x="28" y="34" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.4">WHY SELF-HOSTED SVGS</text>
+
+    <rect x="704" y="16" width="128" height="26" rx="13" fill="#111d3a" stroke="#304470"/>
+    <text x="768" y="33" text-anchor="middle" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">SEE SKILL.MD ↗</text>
+
+    <text x="28" y="66" fill="#f1f5fb" font-family="Georgia, 'Times New Roman', serif" font-size="20.5" font-weight="700">Editorial dark- and light-mode READMEs without external services</text>
+    <text x="28" y="92" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">GitHub strips CSS from Markdown, pushing profiles toward noisy shields.io walls and flaky stat cards.</text>
+    <text x="28" y="110" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500">markframe compiles one small JSON spec into crisp, repo-hosted SVG modules and clean Markdown.</text>
+
+    <g transform="translate(28, 128)">
+      <rect width="192" height="94" rx="10" fill="#111d3a" stroke="#243356"/>
+      <rect x="1" y="1" width="190" height="3" rx="1.5" fill="#5bc8ff"/>
+      <text x="14" y="25" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">01  ZERO OUTAGES</text>
+      <text x="14" y="47" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">SVGs live inside your</text>
+      <text x="14" y="63" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">repo and serve directly</text>
+      <text x="14" y="79" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">off GitHub's own CDN.</text>
+    </g>
+    <g transform="translate(232, 128)">
+      <rect width="192" height="94" rx="10" fill="#111d3a" stroke="#243356"/>
+      <rect x="1" y="1" width="190" height="3" rx="1.5" fill="#ff6b7a"/>
+      <text x="14" y="25" fill="#ff6b7a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">02  GITHUB-SAFE</text>
+      <text x="14" y="47" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Built-in validator checks</text>
+      <text x="14" y="63" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">XML and rejects scripts,</text>
+      <text x="14" y="79" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">foreignObject &amp; imports.</text>
+    </g>
+    <g transform="translate(436, 128)">
+      <rect width="192" height="94" rx="10" fill="#111d3a" stroke="#243356"/>
+      <rect x="1" y="1" width="190" height="3" rx="1.5" fill="#6f8eff"/>
+      <text x="14" y="25" fill="#6f8eff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">03  AGENT-READY</text>
+      <text x="14" y="47" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Ships SKILL.md with line</text>
+      <text x="14" y="63" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">budgets &amp; layout rules</text>
+      <text x="14" y="79" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">for coding agents.</text>
+    </g>
+    <g transform="translate(640, 128)">
+      <rect width="192" height="94" rx="10" fill="#111d3a" stroke="#243356"/>
+      <rect x="1" y="1" width="190" height="3" rx="1.5" fill="#a285f2"/>
+      <text x="14" y="25" fill="#a285f2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">04  FOUR PALETTES</text>
+      <text x="14" y="47" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">spectral-navy, slate,</text>
+      <text x="14" y="63" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">obsidian-emerald, paper</text>
+      <text x="14" y="79" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">plus custom hex stops.</text>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="243" rx="14" stroke="#243356"/>
+</svg>
