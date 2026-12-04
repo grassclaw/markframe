@@ -113,6 +113,60 @@ class TestMarkframe(unittest.TestCase):
             self.assertTrue((out_dir / "hero.svg").is_file())
             self.assertTrue(readme.is_file())
 
+    def test_hero_mark_inline_and_svg_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            logo_svg = tmp_path / "logo.svg"
+            logo_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+                '<path fill="#000000" fill-rule="evenodd" d="M 10 10 L 90 10 L 50 90 Z"/>'
+                "</svg>",
+                encoding="utf-8",
+            )
+            spec = {
+                "palette": "spectral-navy",
+                "hero": {
+                    "wordmark": "ACME",
+                    "eyebrow": "LOCAL ENGINE  ·  OPEN CORE",
+                    "mark": {
+                        "svg_file": "logo.svg",
+                        "fill": "#ffffff",
+                        "tile_from": "#2a3a5c",
+                        "tile_to": "#141e33",
+                    },
+                    "headline": ["Fast builds.", "Zero drift."],
+                    "subtitle": ["Self-hosted vector branding with a real logo tile."],
+                    "chips": [{"label": "Static Binary", "accent": "cyan"}],
+                },
+                "attribution": False,
+            }
+            out_dir = tmp_path / "assets"
+            written = render.build_from_spec(
+                spec, out_dir, check=True, base_dir=tmp_path
+            )
+            self.assertEqual(len(written), 1)
+            hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
+            self.assertIn('height="238"', hero_svg)
+            self.assertIn('id="markTile"', hero_svg)
+            self.assertIn('viewBox="0 0 100 100"', hero_svg)
+            self.assertIn("ACME", hero_svg)
+            self.assertIn('fill-rule="evenodd"', hero_svg)
+
+    def test_hero_mark_rejects_unsafe_svg_file_and_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            bad_svg = tmp_path / "bad.svg"
+            bad_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                "<script>alert(1)</script><path d=\"M 0 0 L 10 10\"/></svg>",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                render.load_mark_geometry({"svg_file": "bad.svg"}, base_dir=tmp_path)
+
+            with self.assertRaises(ValueError):
+                render.load_mark_geometry({"view_box": "0 0 10 10", "path": "M 0 0 <script>"})
+
 
 if __name__ == "__main__":
     unittest.main()

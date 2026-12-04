@@ -35,7 +35,8 @@ stock Markdown or `shields.io` badge soup.
 1. **Gather the spec.** Collect from the user (or existing docs/site CSS):
    - Palette preset (`spectral-navy`, `github-slate`, `obsidian-emerald`, `warm-paper`)
      plus optional custom hex overrides matching the user's site.
-   - Hero block: eyebrow, 1-2 line headline, 1-2 line subtitle, up to 3 chips, and an
+   - Hero block: optional emblem tile (`mark` via inline `path` or local `svg_file`) + `wordmark`,
+     eyebrow, 1-2 line headline, 1-2 line subtitle, up to 3 chips, and an
      optional 3-node schematic (`left -> center -> right` + bottom telemetry line).
    - Navigation pills: 3-6 compact links (`label`, `url`, `accent` key).
    - Optional flagship feature card (`feature`): spotlight for a thesis, whitepaper, or

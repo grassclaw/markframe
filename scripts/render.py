@@ -19,6 +19,9 @@ SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-se
 SERIF = "Georgia, 'Times New Roman', serif"
 MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
+SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
+SAFE_PATH_D_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$")
+
 PALETTES: dict[str, dict[str, str]] = {
     "spectral-navy": {
         "bg": "#070d1d",
@@ -146,8 +149,66 @@ def validate_svg(svg_text: str, filename: str = "<memory>") -> None:
         raise ValueError(f"{filename}: root element must be <svg>, got {root.tag}")
 
 
-def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
+def load_mark_geometry(mark: dict[str, Any], base_dir: Path | None = None) -> tuple[str, list[tuple[str, str | None]]]:
+    """Resolve and sanitize vector path geometry for a hero brand mark."""
+    view_box = mark.get("view_box")
+    paths: list[tuple[str, str | None]] = []
+
+    svg_file = mark.get("svg_file")
+    if svg_file:
+        src = Path(svg_file)
+        if not src.is_absolute() and base_dir is not None:
+            src = (base_dir / src).resolve()
+        if not src.is_file():
+            raise ValueError(f"hero.mark.svg_file not found: {src}")
+        raw_svg = src.read_text(encoding="utf-8")
+        validate_svg(raw_svg, str(src))
+        root = ET.fromstring(raw_svg)
+        if not view_box:
+            view_box = root.attrib.get("viewBox")
+        for elem in root.iter():
+            if elem.tag.endswith("path"):
+                d_attr = (elem.attrib.get("d") or "").strip()
+                if d_attr:
+                    paths.append((d_attr, elem.attrib.get("fill-rule")))
+    else:
+        raw_paths = mark.get("paths")
+        if raw_paths is None and "path" in mark:
+            raw_paths = [mark["path"]]
+        if isinstance(raw_paths, str):
+            raw_paths = [raw_paths]
+        for entry in raw_paths or []:
+            if isinstance(entry, dict):
+                d_attr = str(entry.get("d", "")).strip()
+                rule = entry.get("fill_rule")
+            else:
+                d_attr = str(entry).strip()
+                rule = mark.get("fill_rule")
+            if d_attr:
+                paths.append((d_attr, rule))
+
+    if not view_box or not SAFE_VIEWBOX_RE.fullmatch(str(view_box)):
+        raise ValueError(f"hero.mark requires a valid 4-number view_box, got {view_box!r}")
+    if not paths:
+        raise ValueError("hero.mark requires at least one SVG path via 'path', 'paths', or 'svg_file'")
+
+    sanitized: list[tuple[str, str | None]] = []
+    default_rule = mark.get("fill_rule")
+    for d_attr, rule in paths:
+        if not SAFE_PATH_D_RE.fullmatch(d_attr):
+            raise ValueError("hero.mark contains unsupported characters in SVG path data")
+        final_rule = rule or default_rule
+        if final_rule is not None and final_rule not in ("evenodd", "nonzero"):
+            raise ValueError(f"hero.mark fill_rule must be 'evenodd' or 'nonzero', got {final_rule!r}")
+        sanitized.append((d_attr, final_rule))
+
+    return str(view_box).strip(), sanitized
+
+
+def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None = None) -> str:
     eyebrow = esc(hero.get("eyebrow", ""))
+    wordmark = esc(hero.get("wordmark", ""))
+    mark = hero.get("mark")
     headlines: list[str] = hero.get("headline", [])
     if isinstance(headlines, str):
         headlines = [headlines]
@@ -158,16 +219,77 @@ def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
     schematic = hero.get("schematic")
     headline_accent = hero.get("headline_second_accent")
 
+    has_lockup = bool(mark)
+    height = 238 if has_lockup else 220
+
+    mark_defs = ""
+    header_svg = ""
+    if has_lockup:
+        view_box, mark_paths = load_mark_geometry(mark, base_dir=base_dir)
+        mark_fill = color_of(p, mark.get("fill"), "fg")
+        tile_from = color_of(p, mark.get("tile_from"), "border_light")
+        tile_to = color_of(p, mark.get("tile_to"), "subcard")
+        tile_border = color_of(p, mark.get("tile_border"), "border_light")
+        mark_defs = (
+            f'    <linearGradient id="markTile" x1="0" y1="0" x2="1" y2="1">\n'
+            f'      <stop offset="0%" stop-color="{tile_from}"/>\n'
+            f'      <stop offset="100%" stop-color="{tile_to}"/>\n'
+            f"    </linearGradient>\n"
+        )
+        path_tags = "\n".join(
+            f'        <path fill="{mark_fill}"'
+            + (f' fill-rule="{rule}"' if rule else "")
+            + f' d="{d_attr}"/>'
+            for d_attr, rule in mark_paths
+        )
+        tile_svg = (
+            f'    <rect x="36" y="22" width="38" height="42" rx="10" fill="url(#markTile)" '
+            f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
+            f'    <svg x="43" y="28" width="24" height="30" viewBox="{esc(view_box)}" '
+            f'preserveAspectRatio="xMidYMid meet">\n'
+            f"{path_tags}\n"
+            f"    </svg>\n"
+        )
+        if wordmark:
+            lockup_text = (
+                f'    <text x="86" y="40" fill="{p["fg"]}" font-family="{MONO}" '
+                f'font-size="16" font-weight="700" letter-spacing="0.4">{wordmark}</text>\n'
+                f'    <text x="86" y="57" fill="{p["cyan"]}" font-family="{MONO}" '
+                f'font-size="10.5" font-weight="600" letter-spacing="1.4">{eyebrow}</text>'
+            )
+        else:
+            lockup_text = (
+                f'    <text x="86" y="47" fill="{p["cyan"]}" font-family="{MONO}" '
+                f'font-size="11" font-weight="600" letter-spacing="1.5">{eyebrow}</text>'
+            )
+        header_svg = tile_svg + lockup_text
+        headline_y0 = 98
+        headline_step = 33
+        headline_size = 29
+        sub_start_y = 159 if len(headlines) >= 2 else 128
+        chips_y = 196 if len(headlines) >= 2 else 174
+        schematic_y = 38
+    else:
+        header_svg = (
+            f'    <text x="36" y="42" fill="{p["cyan"]}" font-family="{MONO}" '
+            f'font-size="11" font-weight="600" letter-spacing="1.5">{eyebrow}</text>'
+        )
+        headline_y0 = 84
+        headline_step = 34
+        headline_size = 30
+        sub_start_y = 148 if len(headlines) >= 2 else 118
+        chips_y = 182
+        schematic_y = 30
+
     headline_svg: list[str] = []
     for idx, line in enumerate(headlines[:2]):
-        y = 84 + idx * 34
+        y = headline_y0 + idx * headline_step
         fill = color_of(p, headline_accent) if (idx == 1 and headline_accent) else p["fg"]
         headline_svg.append(
             f'    <text x="36" y="{y}" fill="{fill}" font-family="{SERIF}" '
-            f'font-size="30" font-weight="700">{esc(line)}</text>'
+            f'font-size="{headline_size}" font-weight="700">{esc(line)}</text>'
         )
 
-    sub_start_y = 148 if len(headlines) >= 2 else 118
     subtitle_svg = [
         f'    <text x="36" y="{sub_start_y + idx * 19}" fill="{p["muted"]}" '
         f'font-family="{SANS}" font-size="13.5">{esc(line)}</text>'
@@ -179,7 +301,7 @@ def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
     for chip in chips[:4]:
         label = str(chip["label"])
         dot = color_of(p, chip.get("accent"), "cyan")
-        w = max(86, int(len(label) * 6.8) + 38)
+        w = int(chip.get("width") or max(86, int(len(label) * 6.8) + 38))
         chip_svg.append(
             f'      <rect x="{cx}" y="0" width="{w}" height="24" rx="12" '
             f'fill="{p["chip"]}" stroke="{p["border"]}"/>\n'
@@ -198,7 +320,7 @@ def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
         status = esc(schematic.get("status", "status: nominal"))
         status_color = color_of(p, schematic.get("status_accent"), "teal")
         schematic_svg = f"""
-    <g transform="translate(528, 30)">
+    <g transform="translate(528, {schematic_y})">
       <rect x="0" y="0" width="296" height="162" rx="12" fill="{p['card']}" fill-opacity="0.92" stroke="{p['border']}"/>
       <text x="16" y="24" fill="{p['dim']}" font-family="{MONO}" font-size="10" letter-spacing="1.2">{s_title}</text>
       <line x1="16" y1="34" x2="280" y2="34" stroke="{p['border']}" stroke-width="1"/>
@@ -228,12 +350,12 @@ def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
     </g>"""
 
     dots_layer = (
-        f'    <rect x="490" y="0" width="370" height="220" fill="url(#dots)"/>\n'
+        f'    <rect x="490" y="0" width="370" height="{height}" fill="url(#dots)"/>\n'
         if schematic
         else ""
     )
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="220" viewBox="0 0 860 220" fill="none">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" viewBox="0 0 860 {height}" fill="none">
   <defs>
     <linearGradient id="spec" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="{p['cyan']}"/>
@@ -245,28 +367,28 @@ def render_hero(hero: dict[str, Any], p: dict[str, str]) -> str:
       <stop offset="55%" stop-color="{p['violet']}" stop-opacity="0.07"/>
       <stop offset="100%" stop-color="{p['bg']}" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+{mark_defs}    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1" fill="{p['border']}" fill-opacity="0.45"/>
     </pattern>
     <clipPath id="heroClip">
-      <rect width="860" height="220" rx="14"/>
+      <rect width="860" height="{height}" rx="14"/>
     </clipPath>
   </defs>
 
   <g clip-path="url(#heroClip)">
-    <rect width="860" height="220" fill="{p['bg']}"/>
-    <rect width="860" height="220" fill="url(#glow)"/>
+    <rect width="860" height="{height}" fill="{p['bg']}"/>
+    <rect width="860" height="{height}" fill="url(#glow)"/>
 {dots_layer}    <rect x="0" y="0" width="860" height="3" fill="url(#spec)"/>
 
-    <text x="36" y="42" fill="{p['cyan']}" font-family="{MONO}" font-size="11" font-weight="600" letter-spacing="1.5">{eyebrow}</text>
+{header_svg}
 {chr(10).join(headline_svg)}
 {chr(10).join(subtitle_svg)}
 
-    <g transform="translate(36, 182)">
+    <g transform="translate(36, {chips_y})">
 {chr(10).join(chip_svg)}
     </g>{schematic_svg}
   </g>
-  <rect x="0.5" y="0.5" width="859" height="219" rx="14" stroke="{p['border']}"/>
+  <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="14" stroke="{p['border']}"/>
 </svg>
 """
 
@@ -450,6 +572,7 @@ def build_from_spec(
     readme_path: Path | None = None,
     asset_prefix: str = "./assets",
     check: bool = False,
+    base_dir: Path | None = None,
 ) -> list[Path]:
     palette = resolve_palette(spec)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -464,7 +587,7 @@ def build_from_spec(
         return dest
 
     if "hero" in spec:
-        emit("hero.svg", render_hero(spec["hero"], palette))
+        emit("hero.svg", render_hero(spec["hero"], palette, base_dir=base_dir))
 
     nav_files: list[tuple[dict[str, Any], str]] = []
     for item in spec.get("nav", []):
@@ -540,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
             readme_path=Path(args.readme) if args.readme else None,
             asset_prefix=args.asset_prefix,
             check=args.check,
+            base_dir=spec_path.resolve().parent,
         )
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
