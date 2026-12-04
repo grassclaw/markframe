@@ -7,14 +7,18 @@ Zero third-party dependencies (Python 3.9+ standard library only).
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from xml.sax.saxutils import escape
 
 SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
@@ -2184,6 +2188,281 @@ def scaffold_spec_from_repo(
     return spec
 
 
+def _spec_watch_paths(spec_path: Path) -> list[Path]:
+    paths: list[Path] = [spec_path.resolve()]
+    try:
+        spec, deps = load_spec_with_deps(spec_path)
+        paths = list(deps)
+        hero = spec.get("hero")
+        if isinstance(hero, dict) and isinstance(hero.get("mark"), dict):
+            svg_file = hero["mark"].get("svg_file")
+            if svg_file:
+                p = Path(str(svg_file))
+                if not p.is_absolute():
+                    p = (spec_path.resolve().parent / p).resolve()
+                paths.append(p)
+    except (ValueError, json.JSONDecodeError, OSError):
+        pass
+    return paths
+
+
+def _watch_fingerprint(paths: list[Path]) -> str:
+    h = hashlib.sha256()
+    for p in sorted({str(x) for x in paths}):
+        path = Path(p)
+        try:
+            st = path.stat()
+            h.update(f"{p}:{st.st_mtime_ns}:{st.st_size}\n".encode("utf-8"))
+        except OSError:
+            h.update(f"{p}:missing\n".encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def build_preview_html(
+    spec_path: Path,
+    standalone: bool = False,
+    version_token: str = "0",
+) -> tuple[str, dict[str, str]]:
+    """Build a GitHub-styled HTML preview page and in-memory SVG map for a spec."""
+    svgs: dict[str, str] = {}
+    diagnostics: list[str] = []
+    body_html = ""
+    title_label = spec_path.name
+    has_light = False
+
+    try:
+        spec = load_spec(spec_path)
+        diagnostics = validate_layout(spec)
+        svgs, readme_block = render_bundle(
+            spec,
+            asset_prefix="/assets",
+            check=False,
+            base_dir=spec_path.resolve().parent,
+        )
+        has_light = bool(spec.get("light_palette"))
+        for fname, svg_text in svgs.items():
+            try:
+                validate_svg(svg_text, fname)
+            except ValueError as exc:
+                diagnostics.append(str(exc))
+
+        if standalone:
+            rendered = readme_block
+            for fname, svg_text in svgs.items():
+                b64 = base64.b64encode(svg_text.encode("utf-8")).decode("ascii")
+                rendered = rendered.replace(f"/assets/{fname}", f"data:image/svg+xml;base64,{b64}")
+            body_html = rendered
+        else:
+            rendered = readme_block
+            for fname in svgs:
+                rendered = rendered.replace(f"/assets/{fname}", f"/assets/{fname}?v={version_token}")
+            body_html = rendered
+    except (ValueError, json.JSONDecodeError, OSError) as exc:
+        diagnostics.append(str(exc))
+
+    # Render simple markdown footer/hr cleanly inside HTML preview.
+    body_html = re.sub(r"(?m)^---\s*$", "<hr/>", body_html)
+    body_html = re.sub(
+        r"\[([^\]]+)\]\((https?://[^)]+)\)",
+        lambda m: f'<a href="{esc(m.group(2))}">{esc(m.group(1))}</a>',
+        body_html,
+    )
+
+    if diagnostics:
+        items = "".join(f"<li>{esc(err)}</li>" for err in diagnostics)
+        diag_html = f'<div class="mf-diag mf-diag-err"><strong>Layout / Validation Issues ({len(diagnostics)})</strong><ul>{items}</ul></div>'
+    else:
+        diag_html = f'<div class="mf-diag mf-diag-ok"><strong>All checks passing</strong> &middot; {len(svgs)} SVG module(s) &middot; GitHub-safe XML &amp; pixel bounds verified</div>'
+
+    poll_script = (
+        ""
+        if standalone
+        else f"""<script>
+let currentVersion = {json.dumps(version_token)};
+setInterval(async () => {{
+  try {{
+    const res = await fetch('/api/version', {{ cache: 'no-store' }});
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.version && data.version !== currentVersion) location.reload();
+  }} catch (_) {{}}
+}}, 600);
+</script>"""
+    )
+
+    light_badge = ' <span style="color:var(--muted)">(dark + light)</span>' if has_light else ""
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>markframe preview -- {esc(title_label)}</title>
+<style>
+  :root {{ --canvas: #0d1117; --chrome: #161b22; --line: #30363d; --ink: #e6edf3; --muted: #8b949e; }}
+  body[data-theme="dimmed"] {{ --canvas: #22272e; --chrome: #2d333b; --line: #444c56; --ink: #adbac7; --muted: #768390; }}
+  body[data-theme="light"] {{ --canvas: #ffffff; --chrome: #f6f8fa; --line: #d0d7de; --ink: #1f2328; --muted: #656d76; }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; background: var(--canvas); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
+  .mf-bar {{ position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--chrome); border-bottom: 1px solid var(--line); font-size: 12px; }}
+  .mf-group {{ display: flex; gap: 6px; align-items: center; }}
+  .mf-bar button {{ background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }}
+  .mf-bar button.active {{ border-color: #58a6ff; color: #58a6ff; }}
+  .mf-wrap {{ margin: 24px auto; padding: 0 16px 48px; max-width: 928px; transition: max-width 0.15s ease; }}
+  .mf-wrap[data-width="640"] {{ max-width: 672px; }}
+  .mf-wrap[data-width="390"] {{ max-width: 422px; }}
+  .markdown-body {{ border: 1px solid var(--line); border-radius: 8px; padding: 24px 32px; background: var(--canvas); }}
+  .markdown-body p {{ margin: 0 0 16px; }}
+  .markdown-body img {{ max-width: 100%; height: auto; vertical-align: middle; }}
+  .markdown-body hr {{ border: 0; border-top: 1px solid var(--line); margin: 20px 0; }}
+  .markdown-body a {{ color: #58a6ff; text-decoration: none; }}
+  .mf-diag {{ margin-bottom: 16px; padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; }}
+  .mf-diag-ok {{ background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }}
+  .mf-diag-err {{ background: rgba(248, 81, 73, 0.14); border: 1px solid rgba(248, 81, 73, 0.55); }}
+  .mf-diag ul {{ margin: 6px 0 0; padding-left: 18px; }}
+</style>
+</head>
+<body data-theme="dark">
+  <div class="mf-bar">
+    <div class="mf-group"><strong>markframe</strong> <span style="color:var(--muted)">{esc(title_label)}</span>{light_badge}</div>
+    <div class="mf-group">
+      <button class="active" data-set-width="896">Desktop 896px</button>
+      <button data-set-width="640">Split 640px</button>
+      <button data-set-width="390">Mobile 390px</button>
+    </div>
+    <div class="mf-group">
+      <button class="active" data-set-theme="dark">GitHub Dark</button>
+      <button data-set-theme="dimmed">Dimmed</button>
+      <button data-set-theme="light">Light</button>
+    </div>
+  </div>
+  <div class="mf-wrap" id="mfWrap" data-width="896">
+    {diag_html}
+    <article class="markdown-body">
+{body_html}
+    </article>
+  </div>
+<script>
+document.querySelectorAll('[data-set-width]').forEach((btn) => {{
+  btn.addEventListener('click', () => {{
+    document.querySelectorAll('[data-set-width]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('mfWrap').setAttribute('data-width', btn.dataset.setWidth);
+  }});
+}});
+document.querySelectorAll('picture').forEach((pic) => {{
+  const src = pic.querySelector('source');
+  const img = pic.querySelector('img');
+  if (src && img) {{
+    img.dataset.darkSrc = img.getAttribute('src') || '';
+    img.dataset.lightSrc = src.getAttribute('srcset') || '';
+    src.dataset.origMedia = src.getAttribute('media') || '';
+  }}
+}});
+document.querySelectorAll('[data-set-theme]').forEach((btn) => {{
+  btn.addEventListener('click', () => {{
+    document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const mode = btn.dataset.setTheme;
+    document.body.setAttribute('data-theme', mode);
+    document.querySelectorAll('picture').forEach((pic) => {{
+      const src = pic.querySelector('source');
+      const img = pic.querySelector('img');
+      if (src && img && img.dataset.lightSrc) {{
+        src.setAttribute('media', mode === 'light' ? 'all' : 'not all');
+      }}
+    }});
+  }});
+}});
+</script>
+{poll_script}
+</body>
+</html>
+"""
+    return page, svgs
+
+
+def cmd_preview(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markframe preview",
+        description="Serve a live-reloading GitHub-styled local preview or export a standalone HTML snapshot.",
+    )
+    parser.add_argument("spec", help="Path to markframe JSON spec file.")
+    parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=4173, help="TCP port to listen on (default: 4173).")
+    parser.add_argument(
+        "--export-html",
+        default=None,
+        help="Write a self-contained HTML preview snapshot to this path and exit instead of serving.",
+    )
+    args = parser.parse_args(argv)
+
+    spec_path = Path(args.spec)
+    if not spec_path.is_file():
+        print(f"error: spec file not found: {spec_path}", file=sys.stderr)
+        return 2
+
+    if args.export_html:
+        html_doc, _ = build_preview_html(spec_path, standalone=True)
+        dest = Path(args.export_html)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(html_doc, encoding="utf-8")
+        print(f"wrote preview snapshot to {dest}")
+        return 0
+
+    class PreviewHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *log_args: Any) -> None:  # noqa: A002
+            return
+
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            version = _watch_fingerprint(_spec_watch_paths(spec_path))
+            if parsed.path == "/api/version":
+                payload = json.dumps({"version": version}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
+            html_doc, svgs = build_preview_html(spec_path, standalone=False, version_token=version)
+            if parsed.path == "/":
+                payload = html_doc.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
+            if parsed.path.startswith("/assets/"):
+                fname = parsed.path[len("/assets/") :]
+                if fname in svgs:
+                    payload = svgs[fname].encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+
+            self.send_response(404)
+            self.end_headers()
+
+    server = HTTPServer((args.host, args.port), PreviewHandler)
+    print(f"markframe preview listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def cmd_init(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe init",
@@ -2353,6 +2632,8 @@ def cmd_render(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "preview":
+        return cmd_preview(args_list[1:])
     if args_list and args_list[0] == "init":
         return cmd_init(args_list[1:])
     if args_list and args_list[0] == "theme":

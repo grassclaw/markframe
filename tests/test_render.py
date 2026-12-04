@@ -685,6 +685,50 @@ class TestMarkframe(unittest.TestCase):
             )
             self.assertEqual(verify.returncode, 0, verify.stderr)
 
+    def test_preview_export_html_and_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_html = tmp_path / "preview.html"
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    "preview",
+                    str(ROOT / "spec.json"),
+                    "--export-html",
+                    str(out_html),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("wrote preview snapshot", res.stdout)
+            html_text = out_html.read_text(encoding="utf-8")
+            self.assertIn("All checks passing", html_text)
+            self.assertIn("data:image/svg+xml;base64,", html_text)
+            self.assertIn("Desktop 896px", html_text)
+
+            # Broken layout shows diagnostics banner instead of crashing preview.
+            bad_spec = tmp_path / "bad.json"
+            bad_spec.write_text(
+                json.dumps(
+                    {
+                        "palette": "spectral-navy",
+                        "hero": {
+                            "eyebrow": "BAD",
+                            "headline": ["Test"],
+                            "schematic": {
+                                "status": "status string far too wide for the 264px schematic bar"
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bad_html, _ = render.build_preview_html(bad_spec, standalone=True)
+            self.assertIn("Layout / Validation Issues", bad_html)
+            self.assertIn("hero.schematic.status", bad_html)
+
 
 if __name__ == "__main__":
     unittest.main()
