@@ -13,12 +13,13 @@ import json
 import os
 import re
 import sys
+import threading
 import unicodedata
 import xml.etree.ElementTree as ET
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from xml.sax.saxutils import escape
 
 SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
@@ -248,9 +249,25 @@ FORBIDDEN_SVG_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("script element", re.compile(r"<\s*script\b", re.IGNORECASE)),
     ("foreignObject element", re.compile(r"<\s*foreignObject\b", re.IGNORECASE)),
     ("javascript: URI", re.compile(r"javascript\s*:", re.IGNORECASE)),
-    ("inline event handler", re.compile(r"\bon[a-z]+\s*=", re.IGNORECASE)),
     ("external @import", re.compile(r"@import\b", re.IGNORECASE)),
 ]
+
+
+def is_safe_url(url: str) -> bool:
+    """Allow http(s), mailto, fragment anchors, and scheme-less relative paths."""
+    raw = url.strip()
+    if not raw:
+        return False
+    if any(ord(ch) < 32 for ch in raw):
+        return False
+    if raw.startswith("//"):
+        return False
+    if raw.startswith("#"):
+        return True
+    parsed = urlparse(raw)
+    if parsed.scheme:
+        return parsed.scheme.lower() in ("http", "https", "mailto")
+    return True
 
 
 def resolve_palette(
@@ -259,27 +276,47 @@ def resolve_palette(
     overrides_key: str = "palette_overrides",
     default_palette: str = "spectral-navy",
 ) -> dict[str, str]:
-    name = spec.get(palette_key, default_palette)
+    raw_name = spec.get(palette_key)
+    name = default_palette if raw_name is None else raw_name
     if name not in PALETTES:
         valid = ", ".join(sorted(PALETTES))
         raise ValueError(f"unknown palette {name!r}; expected one of: {valid}")
     palette = dict(PALETTES[name])
     overrides = spec.get(overrides_key) or {}
+    valid_tokens = set(palette.keys())
     for key, val in overrides.items():
+        if key not in valid_tokens:
+            raise ValueError(f"unknown palette override token {key!r}")
         if not isinstance(val, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", val):
             raise ValueError(f"palette override {key!r} must be a 6-digit hex color, got {val!r}")
         palette[key] = val
     return palette
 
 
-def _deep_merge_spec(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
+def _deep_merge_spec(
+    parent: dict[str, Any],
+    child: dict[str, Any],
+    _path: tuple[str, ...] = (),
+) -> dict[str, Any]:
     """Merge a child spec on top of a parent theme/spec dict."""
     merged = dict(parent)
     for key, val in child.items():
         if key == "extends":
             continue
         if isinstance(val, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _deep_merge_spec(merged[key], val)
+            sub_path = (*_path, key)
+            sub_merged = _deep_merge_spec(merged[key], val, _path=sub_path)
+            # Switching mark source mode in a child must clear incompatible parent source keys.
+            if sub_path == ("hero", "mark"):
+                child_has_inline = ("path" in val) or ("paths" in val)
+                child_has_file = "svg_file" in val
+                if child_has_inline and not child_has_file:
+                    sub_merged.pop("svg_file", None)
+                    sub_merged.pop("preserve_colors", None)
+                elif child_has_file and not child_has_inline:
+                    sub_merged.pop("path", None)
+                    sub_merged.pop("paths", None)
+            merged[key] = sub_merged
         else:
             merged[key] = val
     return merged
@@ -324,10 +361,17 @@ def load_spec_with_deps(
     raw = _resolve_relative_mark_paths(raw, resolved.parent)
     deps: list[Path] = [resolved]
     extends = raw.get("extends")
-    if not extends:
+    if extends is None:
+        return raw, deps
+    if isinstance(extends, str):
+        parents = [extends]
+    elif isinstance(extends, list):
+        parents = extends
+    else:
+        raise ValueError(f"'extends' must be a path string or list of paths in {resolved}")
+    if not parents:
         return raw, deps
 
-    parents = [extends] if isinstance(extends, str) else list(extends)
     merged: dict[str, Any] = {}
     for parent_ref in parents:
         if not isinstance(parent_ref, str) or not parent_ref.strip():
@@ -499,6 +543,10 @@ def github_heading_slug(heading: str) -> str:
     text = re.sub(r"`([^`]*)`", r"\1", heading)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"<[^>]+>", "", text)
+    # Strip Markdown emphasis wrappers (*em*, **strong**, _em_, __strong__) while
+    # preserving intra-word underscores such as snake_case.
+    text = re.sub(r"(?<!\w)_{1,2}([^_]+?)_{1,2}(?!\w)", r"\1", text)
+    text = re.sub(r"\*{1,2}([^*]+?)\*{1,2}", r"\1", text)
     out: list[str] = []
     for ch in text.strip().lower():
         if ch.isalnum() or ch in ("-", "_"):
@@ -511,15 +559,20 @@ def github_heading_slug(heading: str) -> str:
 def extract_markdown_anchors(md_text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
-    in_fence = False
+    fence_char = ""
+    fence_len = 0
     for line in md_text.splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and line[m_fence.end() :].strip() == "":
+                fence_char, fence_len = "", 0
             continue
-        if in_fence:
+        if fence_char:
             continue
-        m = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", stripped)
+        m = re.match(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         if not m:
             continue
         base = github_heading_slug(m.group(1))
@@ -583,11 +636,22 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         if len(chips) > 4:
             errors.append(f"hero.chips has {len(chips)} items (max 4)")
         if chips:
+            for ci, chip in enumerate(chips[:4]):
+                cw = chip_width(chip)
+                if cw < 40:
+                    errors.append(f"hero.chips[{ci}].width ({cw}px) must be at least 40px")
+                needed = measure_text_px(str(chip["label"]), 11.5, family="sans") + 32
+                if cw < needed:
+                    errors.append(
+                        f"hero.chips[{ci}] explicit width ({cw}px) is narrower than label ({needed:.0f}px)"
+                    )
             total_chips_w = sum(chip_width(c) for c in chips[:4]) + 10 * max(0, min(len(chips), 4) - 1)
             if 36 + total_chips_w > max_x:
                 errors.append(
                     f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
                 )
+        if hero.get("url") and not is_safe_url(str(hero["url"])):
+            errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
 
         schematic = hero.get("schematic")
         if schematic:
@@ -634,12 +698,25 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
 
     nav_items = spec.get("nav", [])
     if nav_items:
+        for ni, item in enumerate(nav_items):
+            nw = nav_pill_width(item)
+            if nw < 40:
+                errors.append(f"nav[{ni}].width ({nw}px) must be at least 40px")
+            needed = measure_text_px(str(item["label"]), 12.0, family="sans") + 32
+            if nw < needed:
+                errors.append(
+                    f"nav[{ni}] explicit width ({nw}px) is narrower than label ({needed:.0f}px)"
+                )
+            if item.get("url") and not is_safe_url(str(item["url"])):
+                errors.append(f"nav[{ni}].url uses disallowed URL scheme: {item['url']!r}")
         total_nav_w = sum(nav_pill_width(item) for item in nav_items) + 6 * max(0, len(nav_items) - 1)
         if total_nav_w > 860:
             errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
 
     if "feature" in spec:
         feat = spec["feature"]
+        if feat.get("url") and not is_safe_url(str(feat["url"])):
+            errors.append(f"feature.url uses disallowed URL scheme: {feat['url']!r}")
         feat_wrap = bool(feat.get("auto_wrap", auto_wrap))
         cta_raw = str(feat.get("cta", "OPEN ↗"))
         cta_x = 832 - feature_cta_width(cta_raw)
@@ -664,7 +741,7 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         else:
             n = len(pillars)
             card_w = (804 - 12 * (n - 1)) // n
-            inner_w = card_w - 24
+            inner_w = card_w - 28
             for pi, pillar in enumerate(pillars):
                 p_label = str(pillar.get("label", f"0{pi + 1}"))
                 lw = measure_text_px(p_label, 10, family="mono", bold=True)
@@ -682,6 +759,8 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                         )
 
     for ci, card in enumerate(spec.get("cards", [])):
+        if card.get("url") and not is_safe_url(str(card["url"])):
+            errors.append(f"cards[{ci}].url uses disallowed URL scheme: {card['url']!r}")
         card_wrap = bool(card.get("auto_wrap", auto_wrap))
         eb = str(card.get("eyebrow", ""))
         eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
@@ -730,22 +809,33 @@ def validate_links(
     resolved_root = repo_root.resolve()
 
     for field, url in urls:
-        if url.startswith(("http://", "https://", "mailto:")):
+        if not is_safe_url(url):
+            errors.append(f"{field}: disallowed URL scheme: {url!r}")
+            continue
+        parsed = urlparse(url.strip())
+        if parsed.scheme.lower() in ("http", "https", "mailto"):
             continue
         if url.startswith("#"):
             if readme_anchors is not None:
-                frag = url[1:].strip().lower()
+                frag = unquote(url[1:]).strip().lower()
                 if frag not in readme_anchors:
                     errors.append(f"{field}: anchor {url!r} not found in README headings")
             continue
-        path_part, _, frag = url.partition("#")
+        raw_path, _, frag = url.partition("#")
+        path_part = unquote(raw_path.split("?", 1)[0])
+        if path_part.startswith("/"):
+            errors.append(f"{field}: absolute local path not allowed in repo links: {url!r}")
+            continue
         target = (resolved_root / path_part).resolve()
+        if not target.is_relative_to(resolved_root):
+            errors.append(f"{field}: local link escapes repository root: {url!r}")
+            continue
         if not target.exists():
             errors.append(f"{field}: local target does not exist: {url!r}")
             continue
         if frag and target.is_file() and target.suffix.lower() in (".md", ".markdown"):
             target_anchors = extract_markdown_anchors(target.read_text(encoding="utf-8", errors="ignore"))
-            if frag.strip().lower() not in target_anchors:
+            if unquote(frag).strip().lower() not in target_anchors:
                 errors.append(f"{field}: anchor #{frag} not found in {path_part}")
 
     return errors
@@ -763,6 +853,10 @@ def validate_svg(svg_text: str, filename: str = "<memory>") -> None:
         raise ValueError(f"{filename}: invalid XML: {exc}") from exc
     if not root.tag.endswith("svg"):
         raise ValueError(f"{filename}: root element must be <svg>, got {root.tag}")
+    for elem in root.iter():
+        for attr in elem.attrib:
+            if _local_tag(attr).lower().startswith("on"):
+                raise ValueError(f"{filename}: forbidden GitHub SVG construct (inline event handler {attr!r})")
 
 
 def _local_tag(tag: str) -> str:
@@ -1237,7 +1331,7 @@ def render_feature(
     gap = 12
     total_w = 804
     card_w = (total_w - gap * (n - 1)) // n
-    inner_w = card_w - 24
+    inner_w = card_w - 28
     default_accents = ["cyan", "coral", "blue", "violet"]
 
     pillar_blocks: list[str] = []
@@ -1354,14 +1448,16 @@ def _img_tag(
     width: str | None = None,
     has_light: bool = False,
 ) -> str:
+    safe_prefix = esc(prefix)
+    safe_fname = esc(fname)
     w_attr = f' width="{width}"' if width else ""
-    img = f'<img src="{prefix}/{fname}"{w_attr} alt="{alt}"/>'
+    img = f'<img src="{safe_prefix}/{safe_fname}"{w_attr} alt="{alt}"/>'
     if not has_light:
         return img
-    light_fname = _light_svg_name(fname)
+    light_fname = esc(_light_svg_name(fname))
     return (
         "<picture>"
-        f'<source media="(prefers-color-scheme: light)" srcset="{prefix}/{light_fname}"/>'
+        f'<source media="(prefers-color-scheme: light)" srcset="{safe_prefix}/{light_fname}"/>'
         f"{img}"
         "</picture>"
     )
@@ -1448,6 +1544,42 @@ def splice_readme_markers(existing: str, rendered_block: str) -> str:
     return wrapped + "\n\n" + existing.lstrip("\n")
 
 
+def _has_light_mode(spec: dict[str, Any]) -> bool:
+    if "light_palette" in spec and spec["light_palette"] is None:
+        return False
+    return bool(spec.get("light_palette") or spec.get("light_palette_overrides"))
+
+
+def _protected_mark_path(spec: dict[str, Any], base_dir: Path | None) -> Path | None:
+    hero = spec.get("hero")
+    if not isinstance(hero, dict):
+        return None
+    mark = hero.get("mark")
+    if not isinstance(mark, dict) or not mark.get("svg_file"):
+        return None
+    src = Path(str(mark["svg_file"]))
+    if not src.is_absolute() and base_dir is not None:
+        src = base_dir / src
+    try:
+        return src.resolve()
+    except OSError:
+        return None
+
+
+def _is_orphan_candidate(path: Path, svgs: dict[str, str], protected_mark: Path | None) -> bool:
+    if path.is_symlink() or not path.is_file():
+        return False
+    if not is_managed_svg_name(path.name) or path.name in svgs:
+        return False
+    if protected_mark is not None:
+        try:
+            if path.resolve() == protected_mark:
+                return False
+        except OSError:
+            pass
+    return True
+
+
 def render_bundle(
     spec: dict[str, Any],
     asset_prefix: str = "./assets",
@@ -1456,7 +1588,7 @@ def render_bundle(
 ) -> tuple[dict[str, str], str]:
     """Render all SVG modules and README markdown block in memory."""
     palette = resolve_palette(spec)
-    has_light = bool(spec.get("light_palette"))
+    has_light = _has_light_mode(spec)
     light_palette = (
         resolve_palette(
             spec,
@@ -1477,6 +1609,10 @@ def render_bundle(
             raise ValueError(f"layout check failed:\n  - {joined}")
 
     def emit(filename: str, svg_text: str) -> None:
+        if filename in svgs:
+            raise ValueError(
+                f"duplicate SVG output filename {filename!r}; set an explicit 'slug' to disambiguate"
+            )
         if check:
             validate_svg(svg_text, filename)
         svgs[filename] = svg_text
@@ -1533,6 +1669,7 @@ def verify_from_spec(
         raise ValueError("pass either readme_path or update_readme_path, not both")
 
     svgs, readme_block = render_bundle(spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir)
+    protected_mark = _protected_mark_path(spec, base_dir)
     drifts: list[str] = []
 
     for fname, expected in svgs.items():
@@ -1544,7 +1681,7 @@ def verify_from_spec(
 
     if out_dir.is_dir():
         for existing in sorted(out_dir.iterdir()):
-            if existing.is_file() and is_managed_svg_name(existing.name) and existing.name not in svgs:
+            if _is_orphan_candidate(existing, svgs, protected_mark):
                 drifts.append(f"orphaned SVG: {existing}")
 
     readme_text: str | None = None
@@ -1616,8 +1753,9 @@ def build_from_spec(
         written.append(dest)
 
     if clean:
+        protected_mark = _protected_mark_path(spec, base_dir)
         for existing in sorted(out_dir.iterdir()):
-            if existing.is_file() and is_managed_svg_name(existing.name) and existing.name not in svgs:
+            if _is_orphan_candidate(existing, svgs, protected_mark):
                 existing.unlink()
 
     if readme_path is not None and final_readme is not None:
@@ -1650,22 +1788,99 @@ CSS_TOKEN_ALIASES: dict[str, tuple[str, ...]] = {
 
 
 def normalize_css_color(raw: str) -> str | None:
-    """Normalize #rgb, #rrggbb, or rgb(r, g, b) CSS color values to #rrggbb."""
-    val = raw.strip().lower()
+    """Normalize opaque #rgb, #rrggbb, or rgb(r, g, b) CSS colors to #rrggbb."""
+    val = re.sub(r"\s*!important\s*$", "", raw.strip(), flags=re.IGNORECASE).strip().lower()
     if re.fullmatch(r"#[0-9a-f]{6}", val):
         return val
     m3 = re.fullmatch(r"#([0-9a-f])([0-9a-f])([0-9a-f])", val)
     if m3:
         return "#" + "".join(ch * 2 for ch in m3.groups())
     m_rgb = re.fullmatch(
-        r"rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*[0-9.%]+)?\s*\)",
+        r"rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*([0-9.]+%?))?\s*\)",
         val,
     )
     if m_rgb:
-        nums = [int(x) for x in m_rgb.groups()]
+        nums = [int(x) for x in m_rgb.groups()[:3]]
+        alpha_raw = m_rgb.group(4)
+        if alpha_raw is not None:
+            try:
+                alpha = float(alpha_raw[:-1]) / 100.0 if alpha_raw.endswith("%") else float(alpha_raw)
+            except ValueError:
+                return None
+            # Reject translucent overlays so rgba(..., 0.08) never collapses into solid #ffffff.
+            if alpha < 0.9:
+                return None
         if all(0 <= n <= 255 for n in nums):
             return f"#{nums[0]:02x}{nums[1]:02x}{nums[2]:02x}"
     return None
+
+
+def _parse_css_var_call(val: str) -> tuple[str, str | None] | None:
+    """Parse var(--name) or var(--name, fallback) supporting nested parentheses."""
+    s = re.sub(r"\s*!important\s*$", "", val.strip(), flags=re.IGNORECASE).strip()
+    if not s.lower().startswith("var(") or not s.endswith(")"):
+        return None
+    inner = s[4:-1].strip()
+    if not inner.startswith("--"):
+        return None
+    depth = 0
+    comma_idx = -1
+    for i, ch in enumerate(inner):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif ch == "," and depth == 0:
+            comma_idx = i
+            break
+    if depth != 0:
+        return None
+    if comma_idx == -1:
+        name = inner[2:].strip()
+        fallback = None
+    else:
+        name = inner[2:comma_idx].strip()
+        fallback = inner[comma_idx + 1 :].strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        return None
+    return name.lower(), fallback
+
+
+def _strip_light_theme_css_blocks(css_text: str) -> str:
+    """Remove [data-theme='light'], .light, and prefers-color-scheme: light blocks."""
+    out: list[str] = []
+    i = 0
+    n = len(css_text)
+    light_sel_re = re.compile(
+        r"(?:prefers-color-scheme\s*:\s*light|data-theme\s*=\s*['\"]?light['\"]?|\.light\b|\.theme-light\b)",
+        re.IGNORECASE,
+    )
+    while i < n:
+        brace = css_text.find("{", i)
+        if brace == -1:
+            out.append(css_text[i:])
+            break
+        prelude = css_text[i:brace]
+        # Walk balanced braces to find end of this block.
+        depth = 1
+        j = brace + 1
+        while j < n and depth > 0:
+            if css_text[j] == "{":
+                depth += 1
+            elif css_text[j] == "}":
+                depth -= 1
+            j += 1
+        if light_sel_re.search(prelude):
+            i = j
+            continue
+        out.append(prelude)
+        out.append("{")
+        out.append(_strip_light_theme_css_blocks(css_text[brace + 1 : j - 1]))
+        out.append("}")
+        i = j
+    return "".join(out)
 
 
 def extract_palette_from_css(
@@ -1677,21 +1892,26 @@ def extract_palette_from_css(
         valid = ", ".join(sorted(PALETTES))
         raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
     cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    if base_palette != "warm-paper":
+        cleaned = _strip_light_theme_css_blocks(cleaned)
     raw_vars: dict[str, str] = {}
-    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+);", cleaned):
+    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+)(?:;|(?=\s*\}))", cleaned):
         raw_vars[m.group(1).strip().lower()] = m.group(2).strip()
 
     resolved_colors: dict[str, str] = {}
     for name, val in raw_vars.items():
         target_val = val
-        for _ in range(4):
-            var_ref = re.fullmatch(r"var\(\s*--([A-Za-z0-9_-]+)\s*(?:,[^)]+)?\)", target_val)
-            if not var_ref:
+        for _ in range(6):
+            parsed_var = _parse_css_var_call(target_val)
+            if not parsed_var:
                 break
-            ref_name = var_ref.group(1).lower()
-            if ref_name not in raw_vars:
+            ref_name, fallback = parsed_var
+            if ref_name in raw_vars:
+                target_val = raw_vars[ref_name]
+            elif fallback is not None:
+                target_val = fallback
+            else:
                 break
-            target_val = raw_vars[ref_name]
         color = normalize_css_color(target_val)
         if color:
             resolved_colors[name] = color
@@ -1713,6 +1933,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="markframe",
         description="Render webpage-grade, GitHub-safe SVG modules and README layouts.",
+        epilog=(
+            "subcommands:\n"
+            "  render <spec.json>   Render SVGs and README (default when a spec path is passed)\n"
+            "  init [repo]          Deterministically scaffold a starter spec.json from repo files\n"
+            "  theme --from-css F   Extract a reusable theme JSON from CSS custom properties\n"
+            "  preview <spec.json>  Serve a live-reloading GitHub-styled local preview"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("spec", nargs="?", help="Path to markframe JSON spec file.")
     parser.add_argument("-o", "--out", default="./assets", help="Directory for generated SVG files.")
@@ -1807,16 +2035,28 @@ def _fit_wrapped_lines(
     bold: bool = False,
 ) -> list[str]:
     clean = " ".join(text.split()).strip()
-    if not clean:
+    if not clean or max_lines <= 0:
         return []
-    lines = wrap_text_lines(clean, max_px, max_lines, font_size, family=family, bold=bold)
-    if lines and measure_text_px(lines[-1], font_size, family=family, bold=bold) > max_px:
-        lines[-1] = _fit_single_line(lines[-1], max_px - 10, font_size, family=family, bold=bold)
-        if lines[-1] and not lines[-1].endswith((".", "!", "?", "...")):
-            candidate = lines[-1].rstrip(",;:- ") + "..."
-            if measure_text_px(candidate, font_size, family=family, bold=bold) <= max_px:
-                lines[-1] = candidate
-    return [line for line in lines if line]
+    # Clamp any single unbreakable token (e.g. long URL or package name) before wrapping.
+    safe_words = [
+        _fit_single_line(word, max_px, font_size, family=family, bold=bold)
+        if measure_text_px(word, font_size, family=family, bold=bold) > max_px
+        else word
+        for word in clean.split()
+    ]
+    lines = wrap_text_lines(" ".join(safe_words), max_px, max_lines, font_size, family=family, bold=bold)
+    clamped: list[str] = []
+    for idx, line in enumerate(lines):
+        if measure_text_px(line, font_size, family=family, bold=bold) > max_px:
+            fitted = _fit_single_line(line, max_px - 12, font_size, family=family, bold=bold)
+            if idx == len(lines) - 1 and fitted and not fitted.endswith((".", "!", "?", "...")):
+                candidate = fitted.rstrip(",;:- ") + "..."
+                if measure_text_px(candidate, font_size, family=family, bold=bold) <= max_px:
+                    fitted = candidate
+            line = fitted
+        if line:
+            clamped.append(line)
+    return clamped
 
 
 def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, str]]]:
@@ -1831,31 +2071,45 @@ def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, 
 
     h1 = ""
     h2s: list[tuple[str, str]] = []
+    heading_counts: dict[str, int] = {}
     para_lines: list[str] = []
-    in_fence = False
+    fence_char = ""
+    fence_len = 0
     found_para = False
 
     for raw_line in text.splitlines():
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
+                fence_char, fence_len = "", 0
+            if para_lines:
+                found_para = True
+            continue
+        if fence_char:
+            continue
+        m_any_h = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", raw_line)
+        if m_any_h:
+            hashes, raw_heading = m_any_h.group(1), m_any_h.group(2)
+            base_slug = github_heading_slug(raw_heading)
+            unique_slug = ""
+            if base_slug:
+                seen = heading_counts.get(base_slug, 0)
+                heading_counts[base_slug] = seen + 1
+                unique_slug = base_slug if seen == 0 else f"{base_slug}-{seen}"
+            if len(hashes) == 1 and not h1:
+                h1 = _strip_markdown_inline(raw_heading)
+                continue
+            if len(hashes) == 2:
+                if para_lines:
+                    found_para = True
+                heading = _strip_markdown_inline(raw_heading)
+                if heading and unique_slug:
+                    h2s.append((heading, unique_slug))
+                continue
         stripped = raw_line.strip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            if para_lines:
-                found_para = True
-            continue
-        if in_fence:
-            continue
-        if stripped.startswith("# ") and not h1:
-            h1 = _strip_markdown_inline(stripped[2:])
-            continue
-        m_h2 = re.match(r"^##\s+(.+?)\s*#*\s*$", stripped)
-        if m_h2:
-            if para_lines:
-                found_para = True
-            heading = _strip_markdown_inline(m_h2.group(1))
-            slug = github_heading_slug(m_h2.group(1))
-            if heading and slug:
-                h2s.append((heading, slug))
-            continue
         if not found_para:
             if not stripped:
                 if para_lines:
@@ -2096,12 +2350,15 @@ def scaffold_spec_from_repo(
         ("Skill", "SKILL.md"),
     ]
     used_nav_urls: set[str] = set()
+    used_nav_slugs: set[str] = set()
     for label, rel_path in canonical_docs:
         if len(nav) >= 4:
             break
-        if (resolved_repo / rel_path).exists():
+        item_slug = slugify(label)
+        if (resolved_repo / rel_path).exists() and item_slug not in used_nav_slugs:
             nav.append({"label": label, "url": f"./{rel_path}", "accent": nav_accents[len(nav) % len(nav_accents)]})
             used_nav_urls.add(f"./{rel_path}")
+            used_nav_slugs.add(item_slug)
     for heading, slug in h2s:
         if len(nav) >= 4:
             break
@@ -2109,9 +2366,14 @@ def scaffold_spec_from_repo(
         if url in used_nav_urls:
             continue
         short_label = _fit_single_line(heading, 140, 12.0, family="sans")
-        if short_label:
-            nav.append({"label": short_label, "url": url, "accent": nav_accents[len(nav) % len(nav_accents)]})
-            used_nav_urls.add(url)
+        if not short_label:
+            continue
+        item_slug = slugify(short_label)
+        if item_slug in used_nav_slugs or item_slug.endswith("-light"):
+            continue
+        nav.append({"label": short_label, "url": url, "accent": nav_accents[len(nav) % len(nav_accents)]})
+        used_nav_urls.add(url)
+        used_nav_slugs.add(item_slug)
 
     while nav and (sum(nav_pill_width(item) for item in nav) + 6 * max(0, len(nav) - 1)) > 860:
         nav.pop()
@@ -2129,11 +2391,15 @@ def scaffold_spec_from_repo(
         ("crates", "RUST CRATES", "Workspace Crates", "Modular Rust crates and native library targets."),
     ]
     cards: list[dict[str, Any]] = []
+    used_card_slugs: set[str] = set()
     for dname, eyebrow_txt, title_txt, desc_txt in dir_catalog:
         if len(cards) >= 4:
             break
         dpath = resolved_repo / dname
         if not dpath.is_dir():
+            continue
+        c_slug = slugify(dname)
+        if c_slug in used_card_slugs:
             continue
         entries = [p for p in dpath.iterdir() if not p.name.startswith(".")]
         footer = _fit_single_line(
@@ -2144,7 +2410,7 @@ def scaffold_spec_from_repo(
         )
         cards.append(
             {
-                "slug": slugify(dname),
+                "slug": c_slug,
                 "eyebrow": eyebrow_txt,
                 "title": _fit_single_line(title_txt, 378, 19, family="serif", bold=True),
                 "url": f"./{dname}/",
@@ -2153,14 +2419,18 @@ def scaffold_spec_from_repo(
                 "footer": footer,
             }
         )
+        used_card_slugs.add(c_slug)
 
     if len(cards) < 2:
         for heading, slug in h2s:
             if len(cards) >= 2:
                 break
+            c_slug = slugify(slug)
+            if c_slug in used_card_slugs or c_slug.endswith("-light"):
+                continue
             cards.append(
                 {
-                    "slug": slugify(slug),
+                    "slug": c_slug,
                     "eyebrow": "SECTION",
                     "title": _fit_single_line(heading, 378, 19, family="serif", bold=True),
                     "url": f"#{slug}",
@@ -2169,11 +2439,14 @@ def scaffold_spec_from_repo(
                     "footer": _fit_single_line(f"README  ·  #{slug}", 378, 10.5, family="mono"),
                 }
             )
+            used_card_slugs.add(c_slug)
 
     if len(cards) == 3:
         cards = cards[:2]
 
-    spec: dict[str, Any] = {}
+    spec: dict[str, Any] = {
+        "$schema": "https://raw.githubusercontent.com/grassclaw/markframe/main/spec.schema.json",
+    }
     if extends:
         spec["extends"] = extends
     else:
@@ -2201,7 +2474,7 @@ def _spec_watch_paths(spec_path: Path) -> list[Path]:
                 if not p.is_absolute():
                     p = (spec_path.resolve().parent / p).resolve()
                 paths.append(p)
-    except (ValueError, json.JSONDecodeError, OSError):
+    except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError, OSError):
         pass
     return paths
 
@@ -2218,13 +2491,124 @@ def _watch_fingerprint(paths: list[Path]) -> str:
     return h.hexdigest()[:16]
 
 
+def _render_preview_footer_line(line: str) -> str:
+    """Safely render a single Markdown footer line to escaped HTML for preview."""
+    stripped = line.strip()
+    is_sub = False
+    m_sub = re.fullmatch(r"<sub>(.*)</sub>", stripped, flags=re.IGNORECASE | re.DOTALL)
+    if m_sub:
+        is_sub = True
+        stripped = m_sub.group(1)
+
+    escaped = esc(stripped)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+
+    def _safe_md_link(match: re.Match[str]) -> str:
+        label_html = match.group(1)
+        raw_url = match.group(2).replace("&amp;", "&").replace("&quot;", '"')
+        if not is_safe_url(raw_url):
+            return label_html
+        return f'<a href="{esc(raw_url)}">{label_html}</a>'
+
+    escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _safe_md_link, escaped)
+    if is_sub:
+        return f"<sub>{escaped}</sub>"
+    return escaped
+
+
+def _render_preview_body(
+    spec: dict[str, Any],
+    svgs: dict[str, str],
+    standalone: bool,
+    version_token: str,
+) -> str:
+    """Build sanitized HTML preview sections directly from validated SVGs and spec."""
+    has_light = _has_light_mode(spec)
+
+    def asset_uri(fname: str) -> str | None:
+        if fname not in svgs:
+            return None
+        if standalone:
+            b64 = base64.b64encode(svgs[fname].encode("utf-8")).decode("ascii")
+            return f"data:image/svg+xml;base64,{b64}"
+        return f"/assets/{esc(fname)}?v={esc(version_token)}"
+
+    def preview_img(fname: str, alt: str, width: str | None = None) -> str:
+        dark_uri = asset_uri(fname)
+        if dark_uri is None:
+            return f'<span class="mf-missing">[blocked invalid SVG: {esc(fname)}]</span>'
+        w_attr = f' width="{width}"' if width else ""
+        img = f'<img src="{dark_uri}"{w_attr} alt="{esc(alt)}"/>'
+        if not has_light:
+            return img
+        light_uri = asset_uri(_light_svg_name(fname))
+        if light_uri is None:
+            return img
+        return (
+            "<picture>"
+            f'<source media="(prefers-color-scheme: light)" srcset="{light_uri}"/>'
+            f"{img}"
+            "</picture>"
+        )
+
+    def wrap_link(html_inner: str, url: Any) -> str:
+        if url and is_safe_url(str(url)):
+            return f'<a href="{esc(str(url))}">{html_inner}</a>'
+        return html_inner
+
+    sections: list[str] = []
+    if "hero" in spec:
+        hero = spec["hero"]
+        img = preview_img("hero.svg", derive_hero_alt(hero), width="100%")
+        sections.append(f'<p align="center">\n  {wrap_link(img, hero.get("url"))}\n</p>')
+
+    nav_items = spec.get("nav", [])
+    if nav_items:
+        pills = []
+        for item in nav_items:
+            fname = f"nav-{slugify(item.get('slug') or item['label'])}.svg"
+            pills.append("  " + wrap_link(preview_img(fname, str(item["label"])), item.get("url")))
+        sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
+
+    if "feature" in spec:
+        feat = spec["feature"]
+        alt = str(feat.get("alt") or feat.get("title", "Featured work"))
+        img = preview_img("feature.svg", alt, width="100%")
+        sections.append(f'<p align="center">\n  {wrap_link(img, feat.get("url"))}\n</p>')
+
+    cards = spec.get("cards", [])
+    if cards:
+        rows: list[str] = []
+        for idx in range(0, len(cards), 2):
+            pair = cards[idx : idx + 2]
+            cells = []
+            for card in pair:
+                fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
+                alt = str(card.get("alt") or card.get("title", "Card"))
+                cells.append("  " + wrap_link(preview_img(fname, alt, width="48.8%"), card.get("url")))
+            rows.append("&nbsp;\n".join(cells))
+        sections.append('<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>")
+
+    footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
+    if spec.get("attribution", True):
+        footer_lines.append("<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>")
+
+    if footer_lines:
+        rendered_footer = "\n".join(f"<p>{_render_preview_footer_line(line)}</p>" for line in footer_lines)
+        sections.append(f'<hr/>\n<div align="center">\n{rendered_footer}\n</div>')
+    elif spec.get("divider", False):
+        sections.append("<hr/>")
+
+    return "\n\n".join(sections)
+
+
 def build_preview_html(
     spec_path: Path,
     standalone: bool = False,
     version_token: str = "0",
 ) -> tuple[str, dict[str, str]]:
-    """Build a GitHub-styled HTML preview page and in-memory SVG map for a spec."""
-    svgs: dict[str, str] = {}
+    """Build a GitHub-styled HTML preview page and validated in-memory SVG map."""
+    safe_svgs: dict[str, str] = {}
     diagnostics: list[str] = []
     body_html = ""
     title_label = spec_path.name
@@ -2233,46 +2617,29 @@ def build_preview_html(
     try:
         spec = load_spec(spec_path)
         diagnostics = validate_layout(spec)
-        svgs, readme_block = render_bundle(
+        raw_svgs, _ = render_bundle(
             spec,
             asset_prefix="/assets",
             check=False,
             base_dir=spec_path.resolve().parent,
         )
-        has_light = bool(spec.get("light_palette"))
-        for fname, svg_text in svgs.items():
+        has_light = _has_light_mode(spec)
+        for fname, svg_text in raw_svgs.items():
             try:
                 validate_svg(svg_text, fname)
+                safe_svgs[fname] = svg_text
             except ValueError as exc:
                 diagnostics.append(str(exc))
 
-        if standalone:
-            rendered = readme_block
-            for fname, svg_text in svgs.items():
-                b64 = base64.b64encode(svg_text.encode("utf-8")).decode("ascii")
-                rendered = rendered.replace(f"/assets/{fname}", f"data:image/svg+xml;base64,{b64}")
-            body_html = rendered
-        else:
-            rendered = readme_block
-            for fname in svgs:
-                rendered = rendered.replace(f"/assets/{fname}", f"/assets/{fname}?v={version_token}")
-            body_html = rendered
-    except (ValueError, json.JSONDecodeError, OSError) as exc:
-        diagnostics.append(str(exc))
-
-    # Render simple markdown footer/hr cleanly inside HTML preview.
-    body_html = re.sub(r"(?m)^---\s*$", "<hr/>", body_html)
-    body_html = re.sub(
-        r"\[([^\]]+)\]\((https?://[^)]+)\)",
-        lambda m: f'<a href="{esc(m.group(2))}">{esc(m.group(1))}</a>',
-        body_html,
-    )
+        body_html = _render_preview_body(spec, safe_svgs, standalone=standalone, version_token=version_token)
+    except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError, OSError) as exc:
+        diagnostics.append(f"{type(exc).__name__}: {exc}")
 
     if diagnostics:
         items = "".join(f"<li>{esc(err)}</li>" for err in diagnostics)
         diag_html = f'<div class="mf-diag mf-diag-err"><strong>Layout / Validation Issues ({len(diagnostics)})</strong><ul>{items}</ul></div>'
     else:
-        diag_html = f'<div class="mf-diag mf-diag-ok"><strong>All checks passing</strong> &middot; {len(svgs)} SVG module(s) &middot; GitHub-safe XML &amp; pixel bounds verified</div>'
+        diag_html = f'<div class="mf-diag mf-diag-ok"><strong>All checks passing</strong> &middot; {len(safe_svgs)} SVG module(s) &middot; GitHub-safe XML &amp; pixel bounds verified</div>'
 
     poll_script = (
         ""
@@ -2315,6 +2682,7 @@ setInterval(async () => {{
   .markdown-body img {{ max-width: 100%; height: auto; vertical-align: middle; }}
   .markdown-body hr {{ border: 0; border-top: 1px solid var(--line); margin: 20px 0; }}
   .markdown-body a {{ color: #58a6ff; text-decoration: none; }}
+  .mf-missing {{ display: inline-block; padding: 8px 12px; border: 1px dashed #f85149; border-radius: 6px; color: #f85149; font-size: 12px; }}
   .mf-diag {{ margin-bottom: 16px; padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; }}
   .mf-diag-ok {{ background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }}
   .mf-diag-err {{ background: rgba(248, 81, 73, 0.14); border: 1px solid rgba(248, 81, 73, 0.55); }}
@@ -2342,43 +2710,118 @@ setInterval(async () => {{
     </article>
   </div>
 <script>
-document.querySelectorAll('[data-set-width]').forEach((btn) => {{
-  btn.addEventListener('click', () => {{
-    document.querySelectorAll('[data-set-width]').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('mfWrap').setAttribute('data-width', btn.dataset.setWidth);
+function applyWidth(w) {{
+  document.querySelectorAll('[data-set-width]').forEach((b) => {{
+    b.classList.toggle('active', b.dataset.setWidth === w);
   }});
-}});
-document.querySelectorAll('picture').forEach((pic) => {{
-  const src = pic.querySelector('source');
-  const img = pic.querySelector('img');
-  if (src && img) {{
-    img.dataset.darkSrc = img.getAttribute('src') || '';
-    img.dataset.lightSrc = src.getAttribute('srcset') || '';
-    src.dataset.origMedia = src.getAttribute('media') || '';
-  }}
+  document.getElementById('mfWrap').setAttribute('data-width', w);
+  try {{ sessionStorage.setItem('mfWidth', w); }} catch (_) {{}}
+}}
+function applyTheme(mode) {{
+  document.querySelectorAll('[data-set-theme]').forEach((b) => {{
+    b.classList.toggle('active', b.dataset.setTheme === mode);
+  }});
+  document.body.setAttribute('data-theme', mode);
+  document.querySelectorAll('picture').forEach((pic) => {{
+    const src = pic.querySelector('source');
+    if (src) src.setAttribute('media', mode === 'light' ? 'all' : 'not all');
+  }});
+  try {{ sessionStorage.setItem('mfTheme', mode); }} catch (_) {{}}
+}}
+document.querySelectorAll('[data-set-width]').forEach((btn) => {{
+  btn.addEventListener('click', () => applyWidth(btn.dataset.setWidth));
 }});
 document.querySelectorAll('[data-set-theme]').forEach((btn) => {{
-  btn.addEventListener('click', () => {{
-    document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    const mode = btn.dataset.setTheme;
-    document.body.setAttribute('data-theme', mode);
-    document.querySelectorAll('picture').forEach((pic) => {{
-      const src = pic.querySelector('source');
-      const img = pic.querySelector('img');
-      if (src && img && img.dataset.lightSrc) {{
-        src.setAttribute('media', mode === 'light' ? 'all' : 'not all');
-      }}
-    }});
-  }});
+  btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
 }});
+let initialWidth = '896';
+let initialTheme = 'dark';
+try {{
+  initialWidth = sessionStorage.getItem('mfWidth') || initialWidth;
+  initialTheme = sessionStorage.getItem('mfTheme') || initialTheme;
+}} catch (_) {{}}
+applyWidth(initialWidth);
+applyTheme(initialTheme);
 </script>
 {poll_script}
 </body>
 </html>
 """
-    return page, svgs
+    return page, safe_svgs
+
+
+def handle_preview_request(
+    spec_path: Path,
+    raw_path: str,
+    cache: dict[str, Any],
+    cache_lock: threading.Lock,
+) -> tuple[int, dict[str, str], bytes]:
+    """Handle a preview HTTP GET request cleanly (testable without sockets)."""
+    parsed = urlparse(raw_path)
+    version = _watch_fingerprint(_spec_watch_paths(spec_path))
+    if parsed.path == "/api/version":
+        payload = json.dumps({"version": version}).encode("utf-8")
+        return 200, {"Content-Type": "application/json", "Cache-Control": "no-store"}, payload
+
+    with cache_lock:
+        if cache.get("version") != version:
+            html_doc, svgs = build_preview_html(spec_path, standalone=False, version_token=version)
+            cache["version"] = version
+            cache["html"] = html_doc
+            cache["svgs"] = svgs
+        html_doc = cache["html"]
+        svgs = cache["svgs"]
+
+    if parsed.path == "/":
+        return (
+            200,
+            {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+            html_doc.encode("utf-8"),
+        )
+
+    if parsed.path.startswith("/assets/"):
+        fname = parsed.path[len("/assets/") :]
+        if fname in svgs:
+            return (
+                200,
+                {
+                    "Content-Type": "image/svg+xml; charset=utf-8",
+                    "Content-Security-Policy": "sandbox",
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "no-store",
+                },
+                svgs[fname].encode("utf-8"),
+            )
+
+    return 404, {"Content-Type": "text/plain; charset=utf-8"}, b"not found"
+
+
+def create_preview_server(spec_path: Path, host: str = "127.0.0.1", port: int = 4173) -> ThreadingHTTPServer:
+    """Create a cached, sandboxed loopback HTTP preview server for a spec."""
+    cache: dict[str, Any] = {"version": None, "html": "", "svgs": {}}
+    cache_lock = threading.Lock()
+
+    class PreviewServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+
+    class PreviewHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *log_args: Any) -> None:  # noqa: A002
+            return
+
+        def do_GET(self) -> None:  # noqa: N802
+            status, headers, payload = handle_preview_request(spec_path, self.path, cache, cache_lock)
+            self.send_response(status)
+            for key, val in headers.items():
+                self.send_header(key, val)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    return PreviewServer((host, port), PreviewHandler)
 
 
 def cmd_preview(argv: list[str]) -> int:
@@ -2409,50 +2852,7 @@ def cmd_preview(argv: list[str]) -> int:
         print(f"wrote preview snapshot to {dest}")
         return 0
 
-    class PreviewHandler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *log_args: Any) -> None:  # noqa: A002
-            return
-
-        def do_GET(self) -> None:  # noqa: N802
-            parsed = urlparse(self.path)
-            version = _watch_fingerprint(_spec_watch_paths(spec_path))
-            if parsed.path == "/api/version":
-                payload = json.dumps({"version": version}).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-                return
-
-            html_doc, svgs = build_preview_html(spec_path, standalone=False, version_token=version)
-            if parsed.path == "/":
-                payload = html_doc.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-                return
-
-            if parsed.path.startswith("/assets/"):
-                fname = parsed.path[len("/assets/") :]
-                if fname in svgs:
-                    payload = svgs[fname].encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
-                    self.send_header("Cache-Control", "no-store")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
-                    return
-
-            self.send_response(404)
-            self.end_headers()
-
-    server = HTTPServer((args.host, args.port), PreviewHandler)
+    server = create_preview_server(spec_path, host=args.host, port=args.port)
     print(f"markframe preview listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
     try:
         server.serve_forever()
@@ -2509,9 +2909,15 @@ def cmd_init(argv: list[str]) -> int:
         try:
             loaded = load_spec(spec_out)
             out_dir = spec_out.resolve().parent
-            rel_raw = Path(os.path.relpath(out_dir, repo_dir)).as_posix()
-            rel_prefix = "." if rel_raw == "." else f"./{rel_raw.lstrip('./')}"
             update_md = Path(args.update_readme) if args.update_readme else None
+            prefix_anchor = update_md.resolve().parent if update_md is not None else repo_dir
+            rel_raw = Path(os.path.relpath(out_dir, prefix_anchor)).as_posix()
+            if rel_raw == ".":
+                rel_prefix = "."
+            elif rel_raw.startswith(("./", "../")):
+                rel_prefix = rel_raw
+            else:
+                rel_prefix = f"./{rel_raw}"
             written = build_from_spec(
                 loaded,
                 out_dir,

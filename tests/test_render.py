@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -363,9 +364,55 @@ class TestMarkframe(unittest.TestCase):
             hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
             self.assertIn('y="148"', hero_svg)
             self.assertIn('y="167"', hero_svg)
+            card_svg = (out_dir / "card-measured-wrapping.svg").read_text(encoding="utf-8")
+            self.assertIn('y="80"', card_svg)
+            self.assertIn('y="98"', card_svg)
             readme_text = readme.read_text(encoding="utf-8")
             self.assertIn('alt="RELAY -- Built to fit. Never clipped."', readme_text)
             self.assertNotIn('alt="Header"', readme_text)
+
+            # auto_wrap=True re-wraps array inputs and feature pillars cleanly.
+            wrapped_spec = {
+                "palette": "spectral-navy",
+                "auto_wrap": True,
+                "hero": {
+                    "eyebrow": "WRAP",
+                    "headline": ["Clean", "wrapping."],
+                    "subtitle": ["A long first line that should flow", "smoothly across two lines."],
+                },
+                "feature": {
+                    "eyebrow": "FEATURE",
+                    "title": "Auto-wrap pillars",
+                    "lead": "Testing pillar wrapping.",
+                    "lead_emphasis": "Zero clipping.",
+                    "pillars": [
+                        {
+                            "label": "01 WRAP",
+                            "lines": "Pillar text wraps cleanly into three narrow lines inside each box.",
+                        },
+                        {"label": "02 FIT", "lines": ["Short line."]},
+                        {"label": "03 CHECK", "lines": ["Short line."]},
+                        {"label": "04 PASS", "lines": ["Short line."]},
+                    ],
+                },
+                "attribution": False,
+            }
+            out_dir2 = tmp_path / "assets2"
+            render.build_from_spec(wrapped_spec, out_dir2, check=True)
+            feat_svg = (out_dir2 / "feature.svg").read_text(encoding="utf-8")
+            self.assertIn('y="63"', feat_svg)
+            self.assertIn('y="79"', feat_svg)
+
+        # wrap_text_lines must preserve trailing overflow so validate_layout flags it.
+        overflow = render.wrap_text_lines(
+            "word " * 40,
+            max_px=120,
+            max_lines=2,
+            font_size=12,
+            family="sans",
+        )
+        self.assertEqual(len(overflow), 2)
+        self.assertGreater(render.measure_text_px(overflow[-1], 12, family="sans"), 120)
 
     def test_validate_layout_rejects_collisions_and_overflows(self) -> None:
         bad_spec = {
@@ -476,9 +523,10 @@ class TestMarkframe(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0, res.stderr)
 
-            # Mutating one SVG causes --verify to fail non-zero without rewriting.
+            # Mutating one SVG causes --verify to fail non-zero without rewriting disk.
             hero_file = out_dir / "hero.svg"
-            hero_file.write_text(hero_file.read_text(encoding="utf-8") + "\n<!-- drift -->\n", encoding="utf-8")
+            drifted_content = hero_file.read_text(encoding="utf-8") + "\n<!-- drift -->\n"
+            hero_file.write_text(drifted_content, encoding="utf-8")
             bad = subprocess.run(
                 [
                     sys.executable,
@@ -495,12 +543,144 @@ class TestMarkframe(unittest.TestCase):
             )
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("drifted SVG", bad.stderr)
+            self.assertEqual(hero_file.read_text(encoding="utf-8"), drifted_content)
 
-            # Broken local link fails --check-links.
-            spec["nav"].append({"label": "Missing", "url": "./docs/NOPE.md"})
-            link_errs = render.validate_links(spec, tmp_path, readme_text=readme.read_text(encoding="utf-8"))
-            self.assertEqual(len(link_errs), 1)
-            self.assertIn("NOPE.md", link_errs[0])
+            # Re-render cleanly, then mutate README block to verify README drift detection.
+            render.build_from_spec(
+                spec, out_dir, update_readme_path=readme, asset_prefix="./assets", check=True
+            )
+            readme_orig = readme.read_text(encoding="utf-8")
+            readme.write_text(readme_orig.replace("hero.svg", "stale-hero.svg"), encoding="utf-8")
+            md_drifts = render.verify_from_spec(
+                spec, out_dir, update_readme_path=readme, asset_prefix="./assets"
+            )
+            self.assertTrue(any("drifted README block" in d for d in md_drifts))
+
+    def test_validate_links_rejects_escape_and_broken_anchors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (root / "docs").mkdir()
+            (root / "docs" / "GUIDE.md").write_text(
+                "# Guide\n\n## _Italic_ Heading\n\n    # indented code comment\n",
+                encoding="utf-8",
+            )
+            outside = Path(tmp) / "secret.md"
+            outside.write_text("# Outside\n", encoding="utf-8")
+            readme_text = "# Title\n\n## Real Section\n\n```sh\n# not a heading\n~~~\n```\n"
+
+            # Valid query string + italic anchor pass.
+            ok_spec = {
+                "nav": [
+                    {"label": "Section", "url": "#real-section"},
+                    {"label": "Guide", "url": "./docs/GUIDE.md?plain=1#italic-heading"},
+                ]
+            }
+            self.assertEqual(render.validate_links(ok_spec, root, readme_text=readme_text), [])
+
+            # Absolute path, parent traversal, javascript:, missing README & file anchors all fail.
+            bad_spec = {
+                "nav": [
+                    {"label": "Abs", "url": "/etc/hosts"},
+                    {"label": "Escape", "url": "../secret.md"},
+                    {"label": "XSS", "url": "javascript:alert(1)"},
+                    {"label": "BadAnch", "url": "#missing-anchor"},
+                    {"label": "CodeAnch", "url": "#not-a-heading"},
+                    {"label": "BadFileAnch", "url": "./docs/GUIDE.md#missing-anchor"},
+                    {"label": "IndentedAnch", "url": "./docs/GUIDE.md#indented-code-comment"},
+                ]
+            }
+            errs = render.validate_links(bad_spec, root, readme_text=readme_text)
+            joined = "\n".join(errs)
+            self.assertEqual(len(errs), 7, joined)
+            self.assertIn("absolute local path", joined)
+            self.assertIn("escapes repository root", joined)
+            self.assertIn("disallowed URL scheme", joined)
+            self.assertIn("#missing-anchor", joined)
+
+    def test_duplicate_slugs_and_light_suffix_collisions_rejected(self) -> None:
+        dup_nav = {
+            "palette": "spectral-navy",
+            "hero": {"eyebrow": "TEST", "headline": ["Dup."]},
+            "nav": [
+                {"label": "Design", "url": "https://example.com/a"},
+                {"label": "Design", "url": "https://example.com/b"},
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx:
+            render.render_bundle(dup_nav, check=True)
+        self.assertIn("duplicate SVG output filename", str(ctx.exception))
+
+        light_clash = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "hero": {"eyebrow": "TEST", "headline": ["Light."]},
+            "nav": [
+                {"label": "Docs", "url": "https://example.com/a"},
+                {"label": "Docs Light", "url": "https://example.com/b"},
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx2:
+            render.render_bundle(light_clash, check=True)
+        self.assertIn("nav-docs-light.svg", str(ctx2.exception))
+
+    def test_validate_svg_allows_harmless_text_and_clean_preserves_mark(self) -> None:
+        # Harmless prose containing '--only=fast' must not trigger event-handler rejection.
+        spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "eyebrow": "CLI",
+                "headline": ["Safe text."],
+                "subtitle": ["Run with --only=fast and --onboard=true cleanly."],
+            },
+        }
+        svgs, _ = render.render_bundle(spec, check=True)
+        self.assertIn("--only=fast", svgs["hero.svg"])
+
+        # Clean & verify must not unlink hero.mark.svg_file or symlinks in --out.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_dir = tmp_path / "assets"
+            out_dir.mkdir()
+            mark_file = out_dir / "feature.svg"
+            mark_file.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                '<path d="M 1 1 L 9 1 L 5 9 Z"/></svg>',
+                encoding="utf-8",
+            )
+            outside_svg = tmp_path / "external.svg"
+            outside_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            sym = out_dir / "nav-sym.svg"
+            sym.symlink_to(outside_svg)
+
+            mark_spec = {
+                "palette": "spectral-navy",
+                "hero": {
+                    "wordmark": "MARK",
+                    "eyebrow": "PROTECT",
+                    "mark": {"svg_file": "feature.svg"},
+                    "headline": ["Safe mark."],
+                },
+            }
+            render.build_from_spec(mark_spec, out_dir, check=True, clean=True, base_dir=out_dir)
+            self.assertTrue(mark_file.is_file())
+            self.assertTrue(sym.is_symlink())
+            self.assertEqual(render.verify_from_spec(mark_spec, out_dir, base_dir=out_dir), [])
+
+    def test_narrow_explicit_pill_width_rejected(self) -> None:
+        spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "eyebrow": "TEST",
+                "headline": ["Widths."],
+                "chips": [{"label": "Long Chip Label", "width": 40}],
+            },
+            "nav": [{"label": "Documentation", "url": "https://example.com", "width": 40}],
+        }
+        errs = render.validate_layout(spec)
+        joined = "\n".join(errs)
+        self.assertIn("hero.chips[0] explicit width", joined)
+        self.assertIn("nav[0] explicit width", joined)
 
     def test_extends_theme_inheritance_cycle_detection_and_light_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -570,16 +750,58 @@ class TestMarkframe(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render.load_spec(cyc_a)
 
+            # List-form extends, inline mark override clearing parent svg_file, light_palette_overrides, and bad types.
+            extra_theme = tmp_path / "extra.json"
+            extra_theme.write_text(
+                json.dumps({"light_palette_overrides": {"cyan": "#0369a1"}}),
+                encoding="utf-8",
+            )
+            inline_child = tmp_path / "inline.json"
+            inline_child.write_text(
+                json.dumps(
+                    {
+                        "extends": ["org-brand/theme.json", "extra.json"],
+                        "hero": {
+                            "wordmark": "INLINE",
+                            "eyebrow": "OVERRIDE",
+                            "mark": {"view_box": "0 0 10 10", "path": "M 0 0 L 10 10 L 0 10 Z"},
+                            "headline": ["Inline path."],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            loaded_inline = render.load_spec(inline_child)
+            self.assertNotIn("svg_file", loaded_inline["hero"]["mark"])
+            self.assertNotIn("preserve_colors", loaded_inline["hero"]["mark"])
+            svgs_inline, _ = render.render_bundle(loaded_inline, check=True)
+            self.assertIn("#0369a1", svgs_inline["hero-light.svg"])
+
+            for bad_ext in (123, {"a": 1}):
+                bad_file = tmp_path / "bad_ext.json"
+                bad_file.write_text(json.dumps({"extends": bad_ext}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    render.load_spec(bad_file)
+
     def test_theme_cli_extracts_css_tokens(self) -> None:
         css = """
         /* Brand tokens */
         :root {
           --raw-accent: #38bdf8;
-          --background: #0a101d;
+          --background: #0a101d !important;
           --surface: #121c2e;
           --border: rgb(36, 51, 86);
+          --border-light: rgba(255, 255, 255, 0.08);
           --text-primary: #fff;
-          --accent: var(--raw-accent);
+          --accent: var(--raw-accent, rgb(1, 2, 3));
+          --blue: var(--missing-var, rgb(10, 20, 30))
+        }
+        [data-theme="light"] {
+          --background: #ffffff;
+          --text-primary: #000000;
+        }
+        @media (prefers-color-scheme: light) {
+          :root { --surface: #fafafa; }
         }
         """
         with tempfile.TemporaryDirectory() as tmp:
@@ -604,14 +826,16 @@ class TestMarkframe(unittest.TestCase):
                 text=True,
                 check=True,
             )
-            self.assertIn("5 token override(s)", res.stdout)
+            self.assertIn("6 token override(s)", res.stdout)
             theme = json.loads(out_file.read_text(encoding="utf-8"))
             self.assertEqual(theme["palette"], "github-slate")
             self.assertEqual(theme["palette_overrides"]["bg"], "#0a101d")
             self.assertEqual(theme["palette_overrides"]["card"], "#121c2e")
             self.assertEqual(theme["palette_overrides"]["border"], "#243356")
+            self.assertNotIn("border_light", theme["palette_overrides"])
             self.assertEqual(theme["palette_overrides"]["fg"], "#ffffff")
             self.assertEqual(theme["palette_overrides"]["cyan"], "#38bdf8")
+            self.assertEqual(theme["palette_overrides"]["blue"], "#0a141e")
 
     def test_init_scaffolds_valid_spec_and_renders_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -685,7 +909,27 @@ class TestMarkframe(unittest.TestCase):
             )
             self.assertEqual(verify.returncode, 0, verify.stderr)
 
-    def test_preview_export_html_and_diagnostics(self) -> None:
+    def test_init_deduplicates_slugs_and_clamps_long_unbreakable_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "edge-repo"
+            (repo / "src").mkdir(parents=True)
+            (repo / "SKILL.md").write_text("# Skill\n", encoding="utf-8")
+            (repo / "README.md").write_text(
+                "# https://example.com/organization/very-long-repository-name-exceeding-480px-width\n\n"
+                "https://example.com/organization/another-extremely-long-unbreakable-url-exceeding-480px-width tail.\n\n"
+                "## Skill\n\n## Src\n\n## Src\n",
+                encoding="utf-8",
+            )
+            spec = render.scaffold_spec_from_repo(repo)
+            self.assertEqual(render.validate_layout(spec), [])
+            svgs, _ = render.render_bundle(spec, check=True)
+            self.assertIn("hero.svg", svgs)
+            self.assertEqual(
+                render.validate_links(spec, repo, readme_text=(repo / "README.md").read_text(encoding="utf-8")),
+                [],
+            )
+
+    def test_preview_sanitizes_footer_urls_and_serves_live_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             out_html = tmp_path / "preview.html"
@@ -708,37 +952,131 @@ class TestMarkframe(unittest.TestCase):
             self.assertIn("data:image/svg+xml;base64,", html_text)
             self.assertIn("Desktop 896px", html_text)
 
-            # Broken layout shows diagnostics banner instead of crashing preview.
-            bad_spec = tmp_path / "bad.json"
-            bad_spec.write_text(
+            # Untrusted spec: XSS in footer, javascript: URL, markdown link inside alt, invalid layout.
+            xss_spec = tmp_path / "untrusted.json"
+            xss_spec.write_text(
+                json.dumps(
+                    {
+                        "palette": "spectral-navy",
+                        "light_palette": "warm-paper",
+                        "hero": {
+                            "eyebrow": "TEST",
+                            "headline": ["Safe preview."],
+                            "alt": "See [docs](https://example.com) now",
+                            "url": "javascript:alert(1)",
+                            "schematic": {
+                                "status": "status string far too wide for the 264px schematic bar"
+                            },
+                        },
+                        "footer_lines": [
+                            "<script>alert('xss')</script>",
+                            "[bad](javascript:alert(2)) and [good](https://example.com)",
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bad_html, safe_svgs = render.build_preview_html(xss_spec, standalone=True)
+            self.assertIn("Layout / Validation Issues", bad_html)
+            self.assertIn("hero.schematic.status", bad_html)
+            self.assertNotIn("<script>alert('xss')</script>", bad_html)
+            self.assertIn("&lt;script&gt;alert('xss')&lt;/script&gt;", bad_html)
+            self.assertNotIn('href="javascript:', bad_html)
+            self.assertIn('alt="See [docs](https://example.com) now"', bad_html)
+            self.assertIn('<a href="https://example.com">good</a>', bad_html)
+            self.assertIn("applyTheme(initialTheme);", bad_html)
+            self.assertIn("hero.svg", safe_svgs)
+
+            # Malformed mid-edit spec surfaces cleanly in diagnostics instead of raising.
+            malformed = tmp_path / "malformed.json"
+            malformed.write_text(json.dumps({"nav": [{"label": "NoUrl"}]}), encoding="utf-8")
+            mal_html, mal_svgs = render.build_preview_html(malformed, standalone=True)
+            self.assertIn("Layout / Validation Issues", mal_html)
+            self.assertEqual(mal_svgs, {})
+
+            # Exercise preview HTTP request handler hermetically (/, /assets/hero.svg, /api/version, 404, CSP headers).
+            cache: dict[str, object] = {}
+            lock = threading.Lock()
+            st, hdrs, payload = render.handle_preview_request(ROOT / "spec.json", "/api/version", cache, lock)
+            self.assertEqual(st, 200)
+            self.assertIn("version", json.loads(payload.decode("utf-8")))
+
+            st, hdrs, payload = render.handle_preview_request(ROOT / "spec.json", "/", cache, lock)
+            self.assertEqual(st, 200)
+            self.assertIn("All checks passing", payload.decode("utf-8"))
+            self.assertEqual(hdrs.get("X-Content-Type-Options"), "nosniff")
+
+            st, hdrs, payload = render.handle_preview_request(
+                ROOT / "spec.json", "/assets/hero.svg?v=1", cache, lock
+            )
+            self.assertEqual(st, 200)
+            self.assertIn("<svg", payload.decode("utf-8"))
+            self.assertEqual(hdrs.get("Content-Security-Policy"), "sandbox")
+            self.assertEqual(hdrs.get("X-Content-Type-Options"), "nosniff")
+
+            st, _, _ = render.handle_preview_request(
+                ROOT / "spec.json", "/assets/does-not-exist.svg", cache, lock
+            )
+            self.assertEqual(st, 404)
+
+            # An SVG failing validate_svg must be omitted from /assets/ rather than served.
+            bad_svg_spec = tmp_path / "bad_svg.json"
+            bad_svg_spec.write_text(
                 json.dumps(
                     {
                         "palette": "spectral-navy",
                         "hero": {
-                            "eyebrow": "BAD",
+                            "eyebrow": "UNSAFE",
                             "headline": ["Test"],
-                            "schematic": {
-                                "status": "status string far too wide for the 264px schematic bar"
-                            },
+                            "subtitle": ["javascript:alert(1)"],
                         },
                     }
                 ),
                 encoding="utf-8",
             )
-            bad_html, _ = render.build_preview_html(bad_spec, standalone=True)
-            self.assertIn("Layout / Validation Issues", bad_html)
-            self.assertIn("hero.schematic.status", bad_html)
+            bad_cache: dict[str, object] = {}
+            st, _, bad_body = render.handle_preview_request(bad_svg_spec, "/", bad_cache, lock)
+            self.assertEqual(st, 200)
+            self.assertIn("blocked invalid SVG: hero.svg", bad_body.decode("utf-8"))
+            st, _, _ = render.handle_preview_request(bad_svg_spec, "/assets/hero.svg", bad_cache, lock)
+            self.assertEqual(st, 404)
 
-    def test_json_schema_matches_palettes_and_bundled_specs(self) -> None:
+    def test_json_schema_matches_palettes_and_nested_specs(self) -> None:
         schema = json.loads((ROOT / "spec.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(
             set(schema["$defs"]["paletteName"]["enum"]),
             set(render.PALETTES.keys()),
         )
-        allowed_top = set(schema["properties"].keys())
-        for spec_file in (ROOT / "spec.json", ROOT / "examples" / "security-architect" / "spec.json"):
-            data = json.loads(spec_file.read_text(encoding="utf-8"))
-            self.assertTrue(set(data.keys()).issubset(allowed_top), f"unexpected keys in {spec_file}")
+        palette_tokens = set(render.PALETTES["spectral-navy"].keys())
+        self.assertEqual(
+            set(schema["$defs"]["paletteOverrides"]["properties"].keys()),
+            palette_tokens,
+        )
+
+        def assert_keys_match(obj: dict[str, object], node: dict[str, object], path: str) -> None:
+            props = node.get("properties")
+            if isinstance(props, dict):
+                unknown = set(obj.keys()) - set(props.keys())
+                self.assertEqual(unknown, set(), f"unknown keys at {path}: {unknown}")
+                for key, val in obj.items():
+                    sub = props[key]
+                    if isinstance(val, dict) and isinstance(sub, dict):
+                        assert_keys_match(val, sub, f"{path}.{key}")
+                    elif isinstance(val, list) and isinstance(sub, dict) and isinstance(sub.get("items"), dict):
+                        for idx, item in enumerate(val):
+                            if isinstance(item, dict):
+                                assert_keys_match(item, sub["items"], f"{path}.{key}[{idx}]")
+
+        scaffolded = render.scaffold_spec_from_repo(ROOT)
+        for label, data in (
+            ("spec.json", json.loads((ROOT / "spec.json").read_text(encoding="utf-8"))),
+            (
+                "examples/security-architect/spec.json",
+                json.loads((ROOT / "examples" / "security-architect" / "spec.json").read_text(encoding="utf-8")),
+            ),
+            ("scaffold_spec_from_repo(ROOT)", scaffolded),
+        ):
+            assert_keys_match(data, schema, label)
 
 
 if __name__ == "__main__":
