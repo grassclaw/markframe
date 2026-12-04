@@ -323,6 +323,185 @@ class TestMarkframe(unittest.TestCase):
             second = readme.read_text(encoding="utf-8")
             self.assertEqual(first, second)
 
+    def test_glyph_metrics_auto_wrap_and_alt_derivation(self) -> None:
+        narrow = render.measure_text_px("iiiiii", 12, family="sans")
+        wide = render.measure_text_px("WWWWWW", 12, family="sans")
+        self.assertLess(narrow, wide * 0.4)
+
+        spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "wordmark": "RELAY",
+                "eyebrow": "DETERMINISTIC ENGINE",
+                "headline": ["Built to fit.", "Never clipped."],
+                "subtitle": (
+                    "Plain string subtitles wrap cleanly across two lines "
+                    "using proportional glyph metrics before SVG emission."
+                ),
+                "chips": [{"label": "Zero Deps", "accent": "cyan"}],
+                "schematic": {"status": "layout: verified"},
+            },
+            "cards": [
+                {
+                    "eyebrow": "WRAP TEST",
+                    "title": "Measured Wrapping",
+                    "url": "https://example.com/wrap",
+                    "lines": (
+                        "Card body paragraphs wrap deterministically into two "
+                        "lines that fit within the 378px card column."
+                    ),
+                    "footer": "AUTO-WRAPPED",
+                }
+            ],
+            "attribution": False,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_dir = tmp_path / "assets"
+            readme = tmp_path / "README.md"
+            render.build_from_spec(spec, out_dir, readme_path=readme, check=True)
+            hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
+            self.assertIn('y="148"', hero_svg)
+            self.assertIn('y="167"', hero_svg)
+            readme_text = readme.read_text(encoding="utf-8")
+            self.assertIn('alt="RELAY -- Built to fit. Never clipped."', readme_text)
+            self.assertNotIn('alt="Header"', readme_text)
+
+    def test_validate_layout_rejects_collisions_and_overflows(self) -> None:
+        bad_spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "eyebrow": "TEST",
+                "headline": ["Short."],
+                "subtitle": [
+                    "This single explicit subtitle line is deliberately far too long to fit left of the schematic box."
+                ],
+                "chips": [
+                    {"label": "Very Wide Chip Number One"},
+                    {"label": "Very Wide Chip Number Two"},
+                    {"label": "Very Wide Chip Number Three"},
+                ],
+                "schematic": {
+                    "status": "status: this monospace string overflows the 264px status bar"
+                },
+            },
+            "cards": [
+                {
+                    "eyebrow": "CARD",
+                    "title": "An Excessively Long Card Title That Overflows The 422px Card",
+                    "lines": ["Ok."],
+                    "footer": "OK",
+                }
+            ],
+        }
+        errors = render.validate_layout(bad_spec)
+        joined = "\n".join(errors)
+        self.assertIn("hero.subtitle[0]", joined)
+        self.assertIn("hero.chips", joined)
+        self.assertIn("hero.schematic.status", joined)
+        self.assertIn("cards[0].title", joined)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                render.build_from_spec(bad_spec, Path(tmp) / "assets", check=True)
+
+    def test_verify_clean_and_check_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "docs").mkdir()
+            (tmp_path / "docs" / "GUIDE.md").write_text("# Guide\n\n## Setup Steps\n", encoding="utf-8")
+            readme = tmp_path / "README.md"
+            readme.write_text("## Install Guide\n\nRun it.\n", encoding="utf-8")
+            out_dir = tmp_path / "assets"
+            out_dir.mkdir()
+            # Unmanaged logo file must survive --clean; stale nav pill must be deleted.
+            (out_dir / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            (out_dir / "nav-old-link.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+
+            spec = {
+                "palette": "github-slate",
+                "hero": {
+                    "wordmark": "KIT",
+                    "eyebrow": "VERIFY GATE",
+                    "headline": ["Zero drift."],
+                    "subtitle": ["Byte-for-byte sync check."],
+                },
+                "nav": [
+                    {"label": "Install", "url": "#install-guide", "accent": "cyan"},
+                    {"label": "Guide", "url": "./docs/GUIDE.md#setup-steps", "accent": "teal"},
+                ],
+                "attribution": False,
+                "divider": True,
+            }
+            spec_path = tmp_path / "spec.json"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+
+            # Before clean render, verify detects missing SVGs and orphan.
+            drifts = render.verify_from_spec(
+                spec, out_dir, update_readme_path=readme, asset_prefix="./assets", check_links=True
+            )
+            self.assertTrue(any("missing SVG" in d for d in drifts))
+            self.assertTrue(any("orphaned SVG" in d for d in drifts))
+
+            # Render with --clean removes nav-old-link.svg but keeps logo.svg.
+            render.build_from_spec(
+                spec,
+                out_dir,
+                update_readme_path=readme,
+                asset_prefix="./assets",
+                check=True,
+                clean=True,
+                check_links=True,
+            )
+            self.assertTrue((out_dir / "logo.svg").is_file())
+            self.assertFalse((out_dir / "nav-old-link.svg").exists())
+
+            # CLI --verify passes cleanly.
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    str(spec_path),
+                    "-o",
+                    str(out_dir),
+                    "--update-readme",
+                    str(readme),
+                    "--asset-prefix",
+                    "./assets",
+                    "--verify",
+                    "--check-links",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+            # Mutating one SVG causes --verify to fail non-zero without rewriting.
+            hero_file = out_dir / "hero.svg"
+            hero_file.write_text(hero_file.read_text(encoding="utf-8") + "\n<!-- drift -->\n", encoding="utf-8")
+            bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    str(spec_path),
+                    "-o",
+                    str(out_dir),
+                    "--update-readme",
+                    str(readme),
+                    "--verify",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("drifted SVG", bad.stderr)
+
+            # Broken local link fails --check-links.
+            spec["nav"].append({"label": "Missing", "url": "./docs/NOPE.md"})
+            link_errs = render.validate_links(spec, tmp_path, readme_text=readme.read_text(encoding="utf-8"))
+            self.assertEqual(len(link_errs), 1)
+            self.assertIn("NOPE.md", link_errs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

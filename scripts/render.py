@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,52 @@ MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
 README_START_MARKER = "<!-- markframe:start -->"
 README_END_MARKER = "<!-- markframe:end -->"
+
+# Cross-platform proportional glyph advance widths (in em units, calibrated
+# against Helvetica/Arial for sans and Georgia for serif, with a 4% safety
+# factor so layouts verified on macOS do not clip on Windows or Linux).
+CROSS_PLATFORM_MARGIN = 1.04
+MONO_ADVANCE_EM = 0.62
+
+SANS_WIDTHS: dict[str, float] = {
+    " ": 0.278, "!": 0.278, '"': 0.355, "#": 0.556, "$": 0.556, "%": 0.889,
+    "&": 0.667, "'": 0.191, "(": 0.333, ")": 0.333, "*": 0.389, "+": 0.584,
+    ",": 0.278, "-": 0.333, ".": 0.278, "/": 0.278,
+    "0": 0.556, "1": 0.556, "2": 0.556, "3": 0.556, "4": 0.556,
+    "5": 0.556, "6": 0.556, "7": 0.556, "8": 0.556, "9": 0.556,
+    ":": 0.278, ";": 0.278, "<": 0.584, "=": 0.584, ">": 0.584, "?": 0.556,
+    "@": 1.015,
+    "A": 0.667, "B": 0.667, "C": 0.722, "D": 0.722, "E": 0.667, "F": 0.611,
+    "G": 0.778, "H": 0.722, "I": 0.278, "J": 0.500, "K": 0.667, "L": 0.556,
+    "M": 0.833, "N": 0.722, "O": 0.778, "P": 0.667, "Q": 0.778, "R": 0.722,
+    "S": 0.667, "T": 0.611, "U": 0.722, "V": 0.667, "W": 0.944, "X": 0.667,
+    "Y": 0.667, "Z": 0.611,
+    "[": 0.278, "\\": 0.278, "]": 0.278, "^": 0.469, "_": 0.556, "`": 0.333,
+    "a": 0.556, "b": 0.556, "c": 0.500, "d": 0.556, "e": 0.556, "f": 0.278,
+    "g": 0.556, "h": 0.556, "i": 0.222, "j": 0.222, "k": 0.500, "l": 0.222,
+    "m": 0.833, "n": 0.556, "o": 0.556, "p": 0.556, "q": 0.556, "r": 0.333,
+    "s": 0.500, "t": 0.278, "u": 0.556, "v": 0.500, "w": 0.722, "x": 0.500,
+    "y": 0.500, "z": 0.500,
+    "{": 0.334, "|": 0.260, "}": 0.334, "~": 0.584,
+    "·": 0.278, "—": 1.000, "–": 0.556, "↗": 0.750, "§": 0.556,
+    "●": 0.600, "▲": 0.750, "■": 0.600,
+}
+
+SERIF_WIDTHS: dict[str, float] = {
+    **SANS_WIDTHS,
+    " ": 0.250, "a": 0.500, "b": 0.556, "c": 0.444, "d": 0.556, "e": 0.480,
+    "f": 0.333, "g": 0.500, "h": 0.580, "i": 0.289, "j": 0.289, "k": 0.540,
+    "l": 0.289, "m": 0.850, "n": 0.580, "o": 0.530, "p": 0.560, "q": 0.550,
+    "r": 0.410, "s": 0.430, "t": 0.340, "u": 0.570, "v": 0.500, "w": 0.740,
+    "x": 0.510, "y": 0.510, "z": 0.450,
+    "A": 0.680, "B": 0.650, "C": 0.660, "D": 0.740, "E": 0.650, "F": 0.600,
+    "G": 0.730, "H": 0.790, "I": 0.380, "J": 0.520, "K": 0.700, "L": 0.600,
+    "M": 0.920, "N": 0.760, "O": 0.750, "P": 0.610, "Q": 0.750, "R": 0.700,
+    "S": 0.560, "T": 0.620, "U": 0.750, "V": 0.680, "W": 0.980, "X": 0.680,
+    "Y": 0.630, "Z": 0.620,
+}
+
+MANAGED_SVG_RE = re.compile(r"^(?:hero|feature|nav-[a-z0-9-]+|card-[a-z0-9-]+)(?:-light)?\.svg$")
 
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
 SAFE_PATH_D_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$")
@@ -234,6 +281,390 @@ def esc(value: str) -> str:
     return escape(value, {'"': "&quot;"})
 
 
+def is_managed_svg_name(filename: str) -> bool:
+    return bool(MANAGED_SVG_RE.fullmatch(filename))
+
+
+def measure_text_px(
+    text: str,
+    font_size: float,
+    family: str = "sans",
+    bold: bool = False,
+    letter_spacing: float = 0.0,
+) -> float:
+    """Estimate rendered SVG text width in px using proportional glyph metrics."""
+    if not text:
+        return 0.0
+    if family == "mono":
+        total_em = sum(
+            1.0 if unicodedata.east_asian_width(ch) in ("W", "F") else MONO_ADVANCE_EM
+            for ch in text
+        )
+        return total_em * font_size + letter_spacing * max(0, len(text) - 1)
+
+    table = SERIF_WIDTHS if family == "serif" else SANS_WIDTHS
+    total_em = 0.0
+    for ch in text:
+        if ch in table:
+            total_em += table[ch]
+        elif unicodedata.east_asian_width(ch) in ("W", "F"):
+            total_em += 1.0
+        else:
+            total_em += 0.56
+    weight_mult = 1.06 if bold else 1.0
+    return total_em * font_size * weight_mult * CROSS_PLATFORM_MARGIN + letter_spacing * max(
+        0, len(text) - 1
+    )
+
+
+def wrap_text_lines(
+    text: str,
+    max_px: float,
+    max_lines: int,
+    font_size: float,
+    family: str = "sans",
+    bold: bool = False,
+) -> list[str]:
+    """Deterministically word-wrap a string to fit within max_px and max_lines.
+
+    Never drops trailing words: if text cannot fit within max_lines, the
+    overflow remains on the last line so validate_layout() flags it explicitly.
+    """
+    words = text.split()
+    if not words or max_lines <= 0:
+        return []
+    lines: list[str] = []
+    idx = 0
+    while idx < len(words) and len(lines) < max_lines:
+        if len(lines) == max_lines - 1:
+            lines.append(" ".join(words[idx:]))
+            break
+        current = words[idx]
+        idx += 1
+        while idx < len(words):
+            candidate = f"{current} {words[idx]}"
+            if measure_text_px(candidate, font_size, family=family, bold=bold) <= max_px:
+                current = candidate
+                idx += 1
+            else:
+                break
+        lines.append(current)
+    return lines
+
+
+def resolve_lines(
+    raw: Any,
+    max_px: float,
+    max_lines: int,
+    font_size: float,
+    family: str = "sans",
+    bold: bool = False,
+    auto_wrap: bool = False,
+) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return wrap_text_lines(raw, max_px, max_lines, font_size, family=family, bold=bold)
+    items = [str(line) for line in raw if str(line).strip()]
+    if auto_wrap and items:
+        return wrap_text_lines(" ".join(items), max_px, max_lines, font_size, family=family, bold=bold)
+    return items[:max_lines]
+
+
+def chip_width(chip: dict[str, Any]) -> int:
+    if chip.get("width"):
+        return int(chip["width"])
+    label = str(chip["label"])
+    return max(76, round(measure_text_px(label, 11.5, family="sans") + 39))
+
+
+def nav_pill_width(item: dict[str, Any]) -> int:
+    if item.get("width"):
+        return int(item["width"])
+    label = str(item["label"])
+    return max(76, round(measure_text_px(label, 12.0, family="sans") + 40))
+
+
+def feature_cta_width(cta: str) -> int:
+    return max(84, round(measure_text_px(cta, 10.5, family="mono", bold=True) + 28))
+
+
+def derive_hero_alt(hero: dict[str, Any]) -> str:
+    explicit = (hero.get("alt") or "").strip()
+    if explicit:
+        return explicit
+    wordmark = str(hero.get("wordmark", "")).strip()
+    raw_hl = hero.get("headline", [])
+    if isinstance(raw_hl, str):
+        hl_text = raw_hl.strip()
+    else:
+        hl_text = " ".join(str(x).strip() for x in raw_hl if str(x).strip())
+    if wordmark and hl_text:
+        return f"{wordmark} -- {hl_text}"
+    if hl_text:
+        return hl_text
+    if wordmark:
+        return wordmark
+    return "Header"
+
+
+def github_heading_slug(heading: str) -> str:
+    """Compute GitHub's Markdown anchor slug for a heading line."""
+    text = re.sub(r"`([^`]*)`", r"\1", heading)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    out: list[str] = []
+    for ch in text.strip().lower():
+        if ch.isalnum() or ch in ("-", "_"):
+            out.append(ch)
+        elif ch.isspace():
+            out.append("-")
+    return "".join(out)
+
+
+def extract_markdown_anchors(md_text: str) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    in_fence = False
+    for line in md_text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", stripped)
+        if not m:
+            continue
+        base = github_heading_slug(m.group(1))
+        if not base:
+            continue
+        seen = counts.get(base, 0)
+        counts[base] = seen + 1
+        anchors.add(base if seen == 0 else f"{base}-{seen}")
+    return anchors
+
+
+def validate_layout(spec: dict[str, Any]) -> list[str]:
+    """Validate text widths and geometric bounds against SVG box dimensions."""
+    errors: list[str] = []
+    auto_wrap = bool(spec.get("auto_wrap", False))
+
+    if "hero" in spec:
+        hero = spec["hero"]
+        hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
+        has_lockup = bool(hero.get("mark"))
+        has_schematic = bool(hero.get("schematic"))
+        max_x = 516 if has_schematic else 824
+        left_max_w = max_x - 36
+        header_x = 86 if has_lockup else 36
+        header_max_w = max_x - header_x
+
+        wordmark = str(hero.get("wordmark", ""))
+        if has_lockup and wordmark:
+            w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
+            if w > header_max_w:
+                errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
+
+        eyebrow = str(hero.get("eyebrow", ""))
+        if eyebrow:
+            eb_size = 10.5 if (has_lockup and wordmark) else 11.0
+            eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
+            w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
+            if w > header_max_w:
+                errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
+
+        hl_size = 29 if has_lockup else 30
+        raw_hl = hero.get("headline", [])
+        if isinstance(raw_hl, list) and not hero_wrap and len(raw_hl) > 2:
+            errors.append(f"hero.headline has {len(raw_hl)} lines (max 2)")
+        headlines = resolve_lines(raw_hl, left_max_w, 2, hl_size, family="serif", bold=True, auto_wrap=hero_wrap)
+        for idx, line in enumerate(headlines):
+            w = measure_text_px(line, hl_size, family="serif", bold=True)
+            if w > left_max_w:
+                errors.append(f"hero.headline[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
+
+        raw_sub = hero.get("subtitle", [])
+        if isinstance(raw_sub, list) and not hero_wrap and len(raw_sub) > 2:
+            errors.append(f"hero.subtitle has {len(raw_sub)} lines (max 2)")
+        subtitles = resolve_lines(raw_sub, left_max_w, 2, 13.5, family="sans", auto_wrap=hero_wrap)
+        for idx, line in enumerate(subtitles):
+            w = measure_text_px(line, 13.5, family="sans")
+            if w > left_max_w:
+                errors.append(f"hero.subtitle[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
+
+        chips = hero.get("chips", [])
+        if len(chips) > 4:
+            errors.append(f"hero.chips has {len(chips)} items (max 4)")
+        if chips:
+            total_chips_w = sum(chip_width(c) for c in chips[:4]) + 10 * max(0, min(len(chips), 4) - 1)
+            if 36 + total_chips_w > max_x:
+                errors.append(
+                    f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
+                )
+
+        schematic = hero.get("schematic")
+        if schematic:
+            s_title = str(schematic.get("title", "ARCHITECTURE"))
+            w = measure_text_px(s_title, 10, family="mono", letter_spacing=1.2)
+            if w > 264:
+                errors.append(f"hero.schematic.title overflows ({w:.0f}px > 264px)")
+
+            left = schematic.get("left", {"title": "INPUT", "sub": "parsed"})
+            for field, size, fam, bold in (
+                ("title", 10.5, "mono", True),
+                ("sub", 10.0, "sans", False),
+            ):
+                val = str(left.get(field, ""))
+                w = measure_text_px(val, size, family=fam, bold=bold)
+                if w > 72:
+                    errors.append(f"hero.schematic.left.{field} overflows node ({w:.0f}px > 72px): {val!r}")
+
+            center = schematic.get("center", {"title": "CORE", "sub1": "policy", "sub2": "gate"})
+            for field, size, fam, bold in (
+                ("title", 10.5, "mono", True),
+                ("sub1", 10.0, "sans", False),
+                ("sub2", 10.0, "sans", False),
+            ):
+                val = str(center.get(field, ""))
+                w = measure_text_px(val, size, family=fam, bold=bold)
+                if w > 76:
+                    errors.append(f"hero.schematic.center.{field} overflows node ({w:.0f}px > 76px): {val!r}")
+
+            right = schematic.get("right", {"title": "OUT", "sub": "verified"})
+            for field, size, fam, bold in (
+                ("title", 10.0, "mono", True),
+                ("sub", 10.0, "sans", False),
+            ):
+                val = str(right.get(field, ""))
+                w = measure_text_px(val, size, family=fam, bold=bold)
+                if w > 50:
+                    errors.append(f"hero.schematic.right.{field} overflows node ({w:.0f}px > 50px): {val!r}")
+
+            status = str(schematic.get("status", "status: nominal"))
+            w = measure_text_px(status, 10, family="mono")
+            if w > 231:
+                errors.append(f"hero.schematic.status overflows status bar ({w:.0f}px > 231px): {status!r}")
+
+    nav_items = spec.get("nav", [])
+    if nav_items:
+        total_nav_w = sum(nav_pill_width(item) for item in nav_items) + 6 * max(0, len(nav_items) - 1)
+        if total_nav_w > 860:
+            errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
+
+    if "feature" in spec:
+        feat = spec["feature"]
+        feat_wrap = bool(feat.get("auto_wrap", auto_wrap))
+        cta_raw = str(feat.get("cta", "OPEN ↗"))
+        cta_x = 832 - feature_cta_width(cta_raw)
+        eb = str(feat.get("eyebrow", ""))
+        eb_w = measure_text_px(eb, 10.5, family="mono", bold=True, letter_spacing=1.4)
+        if 28 + eb_w > cta_x - 12:
+            errors.append(f"feature.eyebrow collides with CTA pill ({28 + eb_w:.0f}px > {cta_x - 12}px)")
+
+        for field, size, fam, bold in (
+            ("title", 20.5, "serif", True),
+            ("lead", 13.0, "sans", False),
+            ("lead_emphasis", 13.0, "sans", False),
+        ):
+            val = str(feat.get(field, ""))
+            w = measure_text_px(val, size, family=fam, bold=bold)
+            if w > 804:
+                errors.append(f"feature.{field} overflows 804px ({w:.0f}px > 804px)")
+
+        pillars = feat.get("pillars", [])
+        if not pillars or len(pillars) > 4:
+            errors.append(f"feature.pillars must have 1 to 4 items, got {len(pillars)}")
+        else:
+            n = len(pillars)
+            card_w = (804 - 12 * (n - 1)) // n
+            inner_w = card_w - 24
+            for pi, pillar in enumerate(pillars):
+                p_label = str(pillar.get("label", f"0{pi + 1}"))
+                lw = measure_text_px(p_label, 10, family="mono", bold=True)
+                if lw > inner_w:
+                    errors.append(f"feature.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
+                raw_pl = pillar.get("lines", [])
+                if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
+                    errors.append(f"feature.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
+                p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
+                for li, line in enumerate(p_lines):
+                    w = measure_text_px(line, 12.0, family="sans")
+                    if w > inner_w:
+                        errors.append(
+                            f"feature.pillars[{pi}].lines[{li}] overflows ({w:.0f}px > {inner_w}px): {line!r}"
+                        )
+
+    for ci, card in enumerate(spec.get("cards", [])):
+        card_wrap = bool(card.get("auto_wrap", auto_wrap))
+        eb = str(card.get("eyebrow", ""))
+        eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
+        if eb_w > 342:
+            errors.append(f"cards[{ci}].eyebrow overflows ({eb_w:.0f}px > 342px)")
+        title = str(card.get("title", ""))
+        tw = measure_text_px(title, 19, family="serif", bold=True)
+        if tw > 378:
+            errors.append(f"cards[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
+        raw_cl = card.get("lines", [])
+        if isinstance(raw_cl, list) and not card_wrap and len(raw_cl) > 2:
+            errors.append(f"cards[{ci}].lines has {len(raw_cl)} lines (max 2)")
+        c_lines = resolve_lines(raw_cl, 378, 2, 12.5, family="sans", auto_wrap=card_wrap)
+        for li, line in enumerate(c_lines):
+            w = measure_text_px(line, 12.5, family="sans")
+            if w > 378:
+                errors.append(f"cards[{ci}].lines[{li}] overflows ({w:.0f}px > 378px): {line!r}")
+        footer = str(card.get("footer", ""))
+        fw = measure_text_px(footer, 10.5, family="mono")
+        if fw > 378:
+            errors.append(f"cards[{ci}].footer overflows ({fw:.0f}px > 378px): {footer!r}")
+
+    return errors
+
+
+def validate_links(
+    spec: dict[str, Any],
+    repo_root: Path,
+    readme_text: str | None = None,
+) -> list[str]:
+    """Validate that local relative URLs and in-README anchor links resolve."""
+    errors: list[str] = []
+    urls: list[tuple[str, str]] = []
+    if "hero" in spec and spec["hero"].get("url"):
+        urls.append(("hero.url", str(spec["hero"]["url"])))
+    for idx, item in enumerate(spec.get("nav", [])):
+        if item.get("url"):
+            urls.append((f"nav[{idx}].url", str(item["url"])))
+    if "feature" in spec and spec["feature"].get("url"):
+        urls.append(("feature.url", str(spec["feature"]["url"])))
+    for idx, card in enumerate(spec.get("cards", [])):
+        if card.get("url"):
+            urls.append((f"cards[{idx}].url", str(card["url"])))
+
+    readme_anchors = extract_markdown_anchors(readme_text) if readme_text is not None else None
+    resolved_root = repo_root.resolve()
+
+    for field, url in urls:
+        if url.startswith(("http://", "https://", "mailto:")):
+            continue
+        if url.startswith("#"):
+            if readme_anchors is not None:
+                frag = url[1:].strip().lower()
+                if frag not in readme_anchors:
+                    errors.append(f"{field}: anchor {url!r} not found in README headings")
+            continue
+        path_part, _, frag = url.partition("#")
+        target = (resolved_root / path_part).resolve()
+        if not target.exists():
+            errors.append(f"{field}: local target does not exist: {url!r}")
+            continue
+        if frag and target.is_file() and target.suffix.lower() in (".md", ".markdown"):
+            target_anchors = extract_markdown_anchors(target.read_text(encoding="utf-8", errors="ignore"))
+            if frag.strip().lower() not in target_anchors:
+                errors.append(f"{field}: anchor #{frag} not found in {path_part}")
+
+    return errors
+
+
 def validate_svg(svg_text: str, filename: str = "<memory>") -> None:
     if not svg_text.strip():
         raise ValueError(f"{filename}: empty SVG output")
@@ -416,21 +847,41 @@ def load_mark_geometry(mark: dict[str, Any], base_dir: Path | None = None) -> tu
     return str(view_box).strip(), sanitized
 
 
-def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None = None) -> str:
+def render_hero(
+    hero: dict[str, Any],
+    p: dict[str, str],
+    base_dir: Path | None = None,
+    auto_wrap: bool = False,
+) -> str:
     eyebrow = esc(hero.get("eyebrow", ""))
     wordmark = esc(hero.get("wordmark", ""))
     mark = hero.get("mark")
-    headlines: list[str] = hero.get("headline", [])
-    if isinstance(headlines, str):
-        headlines = [headlines]
-    subtitles: list[str] = hero.get("subtitle", [])
-    if isinstance(subtitles, str):
-        subtitles = [subtitles]
-    chips: list[dict[str, Any]] = hero.get("chips", [])
     schematic = hero.get("schematic")
+    hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
+    left_max_w = (516 if schematic else 824) - 36
+    has_lockup = bool(mark)
+    headline_size = 29 if has_lockup else 30
+
+    headlines = resolve_lines(
+        hero.get("headline", []),
+        left_max_w,
+        2,
+        headline_size,
+        family="serif",
+        bold=True,
+        auto_wrap=hero_wrap,
+    )
+    subtitles = resolve_lines(
+        hero.get("subtitle", []),
+        left_max_w,
+        2,
+        13.5,
+        family="sans",
+        auto_wrap=hero_wrap,
+    )
+    chips: list[dict[str, Any]] = hero.get("chips", [])
     headline_accent = hero.get("headline_second_accent")
 
-    has_lockup = bool(mark)
     height = 238 if has_lockup else 220
 
     mark_defs = ""
@@ -563,7 +1014,7 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
     for chip in chips[:4]:
         label = str(chip["label"])
         dot = color_of(p, chip.get("accent"), "cyan")
-        w = int(chip.get("width") or max(86, int(len(label) * 6.8) + 38))
+        w = chip_width(chip)
         chip_svg.append(
             f'      <rect x="{cx}" y="0" width="{w}" height="24" rx="12" '
             f'fill="{p["chip"]}" stroke="{p["border"]}"/>\n'
@@ -671,7 +1122,7 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
 def render_nav_pill(item: dict[str, Any], p: dict[str, str]) -> str:
     label = str(item["label"])
     dot = color_of(p, item.get("accent"), "cyan")
-    w = int(item.get("width") or max(86, int(len(label) * 7.0) + 40))
+    w = nav_pill_width(item)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="28" viewBox="0 0 {w} 28" fill="none">
   <rect x="0.5" y="0.5" width="{w - 1}" height="27" rx="8" fill="{p['card']}" stroke="{p['border']}"/>
   <circle cx="15" cy="14" r="3.5" fill="{dot}"/>
@@ -680,12 +1131,18 @@ def render_nav_pill(item: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_feature(feature: dict[str, Any], p: dict[str, str]) -> str:
+def render_feature(
+    feature: dict[str, Any],
+    p: dict[str, str],
+    auto_wrap: bool = False,
+) -> str:
     eyebrow = esc(feature.get("eyebrow", ""))
-    cta = esc(feature.get("cta", "OPEN ↗"))
+    cta_raw = str(feature.get("cta", "OPEN ↗"))
+    cta = esc(cta_raw)
     title = esc(feature.get("title", ""))
     lead = esc(feature.get("lead", ""))
     lead_emphasis = esc(feature.get("lead_emphasis", ""))
+    feat_wrap = bool(feature.get("auto_wrap", auto_wrap))
     pillars: list[dict[str, Any]] = feature.get("pillars", [])[:4]
     if not pillars:
         raise ValueError("feature block requires 1 to 4 pillars")
@@ -694,6 +1151,7 @@ def render_feature(feature: dict[str, Any], p: dict[str, str]) -> str:
     gap = 12
     total_w = 804
     card_w = (total_w - gap * (n - 1)) // n
+    inner_w = card_w - 24
     default_accents = ["cyan", "coral", "blue", "violet"]
 
     pillar_blocks: list[str] = []
@@ -701,7 +1159,14 @@ def render_feature(feature: dict[str, Any], p: dict[str, str]) -> str:
         x = 28 + idx * (card_w + gap)
         accent = color_of(p, pillar.get("accent"), default_accents[idx % len(default_accents)])
         p_label = esc(pillar.get("label", f"0{idx + 1}"))
-        p_lines = pillar.get("lines", [])[:3]
+        p_lines = resolve_lines(
+            pillar.get("lines", []),
+            inner_w,
+            3,
+            12.0,
+            family="sans",
+            auto_wrap=feat_wrap,
+        )
         lines_svg = "\n".join(
             f'      <text x="14" y="{47 + li * 16}" fill="{p["muted"]}" '
             f'font-family="{SANS}" font-size="12">{esc(line)}</text>'
@@ -716,7 +1181,7 @@ def render_feature(feature: dict[str, Any], p: dict[str, str]) -> str:
     </g>"""
         )
 
-    cta_w = max(96, int(len(feature.get("cta", "OPEN ↗")) * 7.2) + 28)
+    cta_w = feature_cta_width(cta_raw)
     cta_x = 832 - cta_w
     cta_cx = cta_x + cta_w // 2
 
@@ -752,11 +1217,23 @@ def render_feature(feature: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_card(card: dict[str, Any], p: dict[str, str]) -> str:
+def render_card(
+    card: dict[str, Any],
+    p: dict[str, str],
+    auto_wrap: bool = False,
+) -> str:
     accent = color_of(p, card.get("accent"), "cyan")
     eyebrow = esc(card.get("eyebrow", ""))
     title = esc(card.get("title", ""))
-    lines = card.get("lines", [])[:2]
+    card_wrap = bool(card.get("auto_wrap", auto_wrap))
+    lines = resolve_lines(
+        card.get("lines", []),
+        378,
+        2,
+        12.5,
+        family="sans",
+        auto_wrap=card_wrap,
+    )
     footer = esc(card.get("footer", ""))
 
     body_svg = "\n".join(
@@ -789,7 +1266,7 @@ def render_readme(
     prefix = asset_prefix.rstrip("/")
 
     if "hero" in spec:
-        alt = esc(spec["hero"].get("alt", "Header"))
+        alt = esc(derive_hero_alt(spec["hero"]))
         hero_url = spec["hero"].get("url")
         img = f'<img src="{prefix}/hero.svg" width="100%" alt="{alt}"/>'
         if hero_url:
@@ -858,32 +1335,30 @@ def splice_readme_markers(existing: str, rendered_block: str) -> str:
     return wrapped + "\n\n" + existing.lstrip("\n")
 
 
-def build_from_spec(
+def render_bundle(
     spec: dict[str, Any],
-    out_dir: Path,
-    readme_path: Path | None = None,
-    update_readme_path: Path | None = None,
     asset_prefix: str = "./assets",
     check: bool = False,
     base_dir: Path | None = None,
-) -> list[Path]:
-    if readme_path is not None and update_readme_path is not None:
-        raise ValueError("pass either readme_path or update_readme_path, not both")
-
+) -> tuple[dict[str, str], str]:
+    """Render all SVG modules and README markdown block in memory."""
     palette = resolve_palette(spec)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
+    auto_wrap = bool(spec.get("auto_wrap", False))
+    svgs: dict[str, str] = {}
 
-    def emit(filename: str, svg_text: str) -> Path:
+    if check:
+        layout_errors = validate_layout(spec)
+        if layout_errors:
+            joined = "\n  - ".join(layout_errors)
+            raise ValueError(f"layout check failed:\n  - {joined}")
+
+    def emit(filename: str, svg_text: str) -> None:
         if check:
             validate_svg(svg_text, filename)
-        dest = out_dir / filename
-        dest.write_text(svg_text, encoding="utf-8")
-        written.append(dest)
-        return dest
+        svgs[filename] = svg_text
 
     if "hero" in spec:
-        emit("hero.svg", render_hero(spec["hero"], palette, base_dir=base_dir))
+        emit("hero.svg", render_hero(spec["hero"], palette, base_dir=base_dir, auto_wrap=auto_wrap))
 
     nav_files: list[tuple[dict[str, Any], str]] = []
     for item in spec.get("nav", []):
@@ -892,28 +1367,127 @@ def build_from_spec(
         nav_files.append((item, fname))
 
     if "feature" in spec:
-        emit("feature.svg", render_feature(spec["feature"], palette))
+        emit("feature.svg", render_feature(spec["feature"], palette, auto_wrap=auto_wrap))
 
     card_files: list[tuple[dict[str, Any], str]] = []
     for card in spec.get("cards", []):
         fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
-        emit(fname, render_card(card, palette))
+        emit(fname, render_card(card, palette, auto_wrap=auto_wrap))
         card_files.append((card, fname))
 
+    readme_block = render_readme(spec, asset_prefix, nav_files, card_files)
+    return svgs, readme_block
+
+
+def verify_from_spec(
+    spec: dict[str, Any],
+    out_dir: Path,
+    readme_path: Path | None = None,
+    update_readme_path: Path | None = None,
+    asset_prefix: str = "./assets",
+    check: bool = True,
+    base_dir: Path | None = None,
+    check_links: bool = False,
+    repo_root: Path | None = None,
+) -> list[str]:
+    """Verify rendered SVGs and README match spec.json byte-for-byte without writing."""
+    if readme_path is not None and update_readme_path is not None:
+        raise ValueError("pass either readme_path or update_readme_path, not both")
+
+    svgs, readme_block = render_bundle(spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir)
+    drifts: list[str] = []
+
+    for fname, expected in svgs.items():
+        dest = out_dir / fname
+        if not dest.is_file():
+            drifts.append(f"missing SVG: {dest}")
+        elif dest.read_text(encoding="utf-8") != expected:
+            drifts.append(f"drifted SVG: {dest}")
+
+    if out_dir.is_dir():
+        for existing in sorted(out_dir.iterdir()):
+            if existing.is_file() and is_managed_svg_name(existing.name) and existing.name not in svgs:
+                drifts.append(f"orphaned SVG: {existing}")
+
+    readme_text: str | None = None
     if readme_path is not None:
-        readme_path.parent.mkdir(parents=True, exist_ok=True)
-        readme_path.write_text(
-            render_readme(spec, asset_prefix, nav_files, card_files),
-            encoding="utf-8",
-        )
+        if not readme_path.is_file():
+            drifts.append(f"missing README: {readme_path}")
+        else:
+            readme_text = readme_path.read_text(encoding="utf-8")
+            if readme_text != readme_block:
+                drifts.append(f"drifted README: {readme_path}")
     elif update_readme_path is not None:
-        update_readme_path.parent.mkdir(parents=True, exist_ok=True)
+        if not update_readme_path.is_file():
+            drifts.append(f"missing README: {update_readme_path}")
+        else:
+            readme_text = update_readme_path.read_text(encoding="utf-8")
+            expected_readme = splice_readme_markers(readme_text, readme_block)
+            if readme_text != expected_readme:
+                drifts.append(f"drifted README block: {update_readme_path}")
+
+    if check_links:
+        link_root = repo_root
+        if link_root is None:
+            target_md = readme_path or update_readme_path
+            link_root = target_md.resolve().parent if target_md is not None else (base_dir or Path.cwd())
+        drifts.extend(validate_links(spec, link_root, readme_text=readme_text))
+
+    return drifts
+
+
+def build_from_spec(
+    spec: dict[str, Any],
+    out_dir: Path,
+    readme_path: Path | None = None,
+    update_readme_path: Path | None = None,
+    asset_prefix: str = "./assets",
+    check: bool = False,
+    base_dir: Path | None = None,
+    clean: bool = False,
+    check_links: bool = False,
+    repo_root: Path | None = None,
+) -> list[Path]:
+    if readme_path is not None and update_readme_path is not None:
+        raise ValueError("pass either readme_path or update_readme_path, not both")
+
+    svgs, rendered_block = render_bundle(spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir)
+
+    final_readme: str | None = None
+    if readme_path is not None:
+        final_readme = rendered_block
+    elif update_readme_path is not None:
         existing = update_readme_path.read_text(encoding="utf-8") if update_readme_path.is_file() else ""
-        rendered_block = render_readme(spec, asset_prefix, nav_files, card_files)
-        update_readme_path.write_text(
-            splice_readme_markers(existing, rendered_block),
-            encoding="utf-8",
-        )
+        final_readme = splice_readme_markers(existing, rendered_block)
+
+    if check_links:
+        link_root = repo_root
+        if link_root is None:
+            target_md = readme_path or update_readme_path
+            link_root = target_md.resolve().parent if target_md is not None else (base_dir or Path.cwd())
+        link_errors = validate_links(spec, link_root, readme_text=final_readme)
+        if link_errors:
+            joined = "\n  - ".join(link_errors)
+            raise ValueError(f"link check failed:\n  - {joined}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for fname, svg_text in svgs.items():
+        dest = out_dir / fname
+        dest.write_text(svg_text, encoding="utf-8")
+        written.append(dest)
+
+    if clean:
+        for existing in sorted(out_dir.iterdir()):
+            if existing.is_file() and is_managed_svg_name(existing.name) and existing.name not in svgs:
+                existing.unlink()
+
+    if readme_path is not None and final_readme is not None:
+        readme_path.parent.mkdir(parents=True, exist_ok=True)
+        readme_path.write_text(final_readme, encoding="utf-8")
+    elif update_readme_path is not None and final_readme is not None:
+        update_readme_path.parent.mkdir(parents=True, exist_ok=True)
+        update_readme_path.write_text(final_readme, encoding="utf-8")
 
     return written
 
@@ -939,7 +1513,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Validate every generated SVG for well-formed XML and GitHub safety rules.",
+        help="Validate every generated SVG for XML, GitHub safety, and deterministic layout bounds.",
+    )
+    parser.add_argument(
+        "--check-links",
+        action="store_true",
+        help="Verify local relative URLs and README heading anchors exist.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="Optional root directory for --check-links (defaults to README parent or spec directory).",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Check committed SVGs and README match spec.json byte-for-byte without writing files.",
+    )
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="Remove stale markframe-generated SVGs in --out no longer referenced by spec.json.",
     )
     parser.add_argument(
         "--list-palettes",
@@ -966,14 +1560,42 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        out_dir = Path(args.out)
+        readme_path = Path(args.readme) if args.readme else None
+        update_readme_path = Path(args.update_readme) if args.update_readme else None
+        repo_root = Path(args.repo_root) if args.repo_root else None
+        base_dir = spec_path.resolve().parent
+
+        if args.verify:
+            drifts = verify_from_spec(
+                spec,
+                out_dir,
+                readme_path=readme_path,
+                update_readme_path=update_readme_path,
+                asset_prefix=args.asset_prefix,
+                check=True,
+                base_dir=base_dir,
+                check_links=args.check_links,
+                repo_root=repo_root,
+            )
+            if drifts:
+                for item in drifts:
+                    print(f"drift: {item}", file=sys.stderr)
+                return 1
+            print(f"verified {out_dir} matches {spec_path}")
+            return 0
+
         written = build_from_spec(
             spec,
-            Path(args.out),
-            readme_path=Path(args.readme) if args.readme else None,
-            update_readme_path=Path(args.update_readme) if args.update_readme else None,
+            out_dir,
+            readme_path=readme_path,
+            update_readme_path=update_readme_path,
             asset_prefix=args.asset_prefix,
             check=args.check,
-            base_dir=spec_path.resolve().parent,
+            base_dir=base_dir,
+            clean=args.clean,
+            check_links=args.check_links,
+            repo_root=repo_root,
         )
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
