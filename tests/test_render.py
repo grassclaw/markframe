@@ -613,6 +613,78 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual(theme["palette_overrides"]["fg"], "#ffffff")
             self.assertEqual(theme["palette_overrides"]["cyan"], "#38bdf8")
 
+    def test_init_scaffolds_valid_spec_and_renders_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "sample-tool"
+            (repo / "src").mkdir(parents=True)
+            (repo / "tests").mkdir()
+            (repo / "docs").mkdir()
+            (repo / "brand").mkdir()
+            (repo / "src" / "main.rs").write_text("fn main() {}\n", encoding="utf-8")
+            (repo / "tests" / "basic.rs").write_text("", encoding="utf-8")
+            (repo / "Cargo.toml").write_text(
+                '[package]\nname = "sample-tool"\ndescription = "Fast local CLI."\n',
+                encoding="utf-8",
+            )
+            (repo / "Makefile").write_text("check:\n\tcargo test\n", encoding="utf-8")
+            (repo / "LICENSE").write_text("MIT License\n", encoding="utf-8")
+            (repo / "docs" / "DESIGN.md").write_text("# Design\n", encoding="utf-8")
+            (repo / "brand" / "mark.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+                '<path d="M 4 28 L 16 4 L 28 28 Z" fill="#ffffff"/></svg>',
+                encoding="utf-8",
+            )
+            readme = repo / "README.md"
+            readme.write_text(
+                "# Sample Tool\n\n"
+                "Deterministic command-line utility for structured checks with zero external dependencies.\n\n"
+                "## Quick Start\n\nRun `make check`.\n",
+                encoding="utf-8",
+            )
+
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    "init",
+                    str(repo),
+                    "--render",
+                    "--update-readme",
+                    str(readme),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("scaffolded", res.stdout)
+            spec_file = repo / "brand" / "readme" / "spec.json"
+            self.assertTrue(spec_file.is_file())
+            self.assertTrue((repo / "brand" / "readme" / "hero.svg").is_file())
+            spec_data = json.loads(spec_file.read_text(encoding="utf-8"))
+            self.assertEqual(spec_data["hero"]["mark"]["svg_file"], "../mark.svg")
+            self.assertEqual(len(spec_data["cards"]), 2)
+            self.assertIn(render.README_START_MARKER, readme.read_text(encoding="utf-8"))
+
+            # Resulting scaffold must immediately pass --verify --check-links.
+            verify = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    str(spec_file),
+                    "-o",
+                    str(repo / "brand" / "readme"),
+                    "--asset-prefix",
+                    "./brand/readme",
+                    "--update-readme",
+                    str(readme),
+                    "--verify",
+                    "--check-links",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(verify.returncode, 0, verify.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

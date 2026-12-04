@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -1755,6 +1756,500 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _strip_markdown_inline(text: str) -> str:
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"[*_~]+", "", text)
+    return " ".join(text.split()).strip()
+
+
+def _fit_single_line(
+    text: str,
+    max_px: float,
+    font_size: float,
+    family: str = "sans",
+    bold: bool = False,
+    letter_spacing: float = 0.0,
+) -> str:
+    clean = " ".join(text.split()).strip()
+    if not clean:
+        return ""
+    if measure_text_px(clean, font_size, family=family, bold=bold, letter_spacing=letter_spacing) <= max_px:
+        return clean
+    words = clean.split()
+    kept: list[str] = []
+    for word in words:
+        cand = " ".join([*kept, word])
+        if measure_text_px(cand, font_size, family=family, bold=bold, letter_spacing=letter_spacing) <= max_px:
+            kept.append(word)
+        else:
+            break
+    if kept:
+        return " ".join(kept)
+    out = clean
+    while len(out) > 1 and measure_text_px(out, font_size, family=family, bold=bold, letter_spacing=letter_spacing) > max_px:
+        out = out[:-1]
+    return out.strip()
+
+
+def _fit_wrapped_lines(
+    text: str,
+    max_px: float,
+    max_lines: int,
+    font_size: float,
+    family: str = "sans",
+    bold: bool = False,
+) -> list[str]:
+    clean = " ".join(text.split()).strip()
+    if not clean:
+        return []
+    lines = wrap_text_lines(clean, max_px, max_lines, font_size, family=family, bold=bold)
+    if lines and measure_text_px(lines[-1], font_size, family=family, bold=bold) > max_px:
+        lines[-1] = _fit_single_line(lines[-1], max_px - 10, font_size, family=family, bold=bold)
+        if lines[-1] and not lines[-1].endswith((".", "!", "?", "...")):
+            candidate = lines[-1].rstrip(",;:- ") + "..."
+            if measure_text_px(candidate, font_size, family=family, bold=bold) <= max_px:
+                lines[-1] = candidate
+    return [line for line in lines if line]
+
+
+def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, str]]]:
+    """Extract (h1_title, first_paragraph, [(h2_title, slug), ...]) from README.md."""
+    if not readme_path.is_file():
+        return "", "", []
+    text = readme_path.read_text(encoding="utf-8", errors="ignore")
+    start_idx = text.find(README_START_MARKER)
+    end_idx = text.find(README_END_MARKER)
+    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
+        text = text[:start_idx] + text[end_idx + len(README_END_MARKER) :]
+
+    h1 = ""
+    h2s: list[tuple[str, str]] = []
+    para_lines: list[str] = []
+    in_fence = False
+    found_para = False
+
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            if para_lines:
+                found_para = True
+            continue
+        if in_fence:
+            continue
+        if stripped.startswith("# ") and not h1:
+            h1 = _strip_markdown_inline(stripped[2:])
+            continue
+        m_h2 = re.match(r"^##\s+(.+?)\s*#*\s*$", stripped)
+        if m_h2:
+            if para_lines:
+                found_para = True
+            heading = _strip_markdown_inline(m_h2.group(1))
+            slug = github_heading_slug(m_h2.group(1))
+            if heading and slug:
+                h2s.append((heading, slug))
+            continue
+        if not found_para:
+            if not stripped:
+                if para_lines:
+                    found_para = True
+                continue
+            if stripped.startswith(("#", "<", "![", "[![", "---", "***", "|", ">", "- ", "* ")):
+                continue
+            cleaned = _strip_markdown_inline(stripped)
+            if cleaned:
+                para_lines.append(cleaned)
+
+    return h1, " ".join(para_lines).strip(), h2s
+
+
+def _detect_repo_metadata(repo_dir: Path) -> dict[str, Any]:
+    """Deterministically inspect repo manifests, docs, gate, and brand marks."""
+    stacks: list[str] = []
+    pkg_name = ""
+    pkg_desc = ""
+
+    cargo = repo_dir / "Cargo.toml"
+    if cargo.is_file():
+        stacks.append("Rust")
+        txt = cargo.read_text(encoding="utf-8", errors="ignore")
+        m_n = re.search(r'(?m)^name\s*=\s*"([^"]+)"', txt)
+        m_d = re.search(r'(?m)^description\s*=\s*"([^"]+)"', txt)
+        if m_n and not pkg_name:
+            pkg_name = m_n.group(1).strip()
+        if m_d and not pkg_desc:
+            pkg_desc = m_d.group(1).strip()
+
+    gomod = repo_dir / "go.mod"
+    if gomod.is_file():
+        stacks.append("Go")
+        txt = gomod.read_text(encoding="utf-8", errors="ignore")
+        m_mod = re.search(r"(?m)^module\s+(\S+)", txt)
+        if m_mod and not pkg_name:
+            pkg_name = m_mod.group(1).rstrip("/").rsplit("/", 1)[-1]
+
+    if (repo_dir / "Package.swift").is_file() or (repo_dir / "app" / "Package.swift").is_file():
+        stacks.append("Swift")
+
+    pyproj = repo_dir / "pyproject.toml"
+    if pyproj.is_file():
+        stacks.append("Python")
+        txt = pyproj.read_text(encoding="utf-8", errors="ignore")
+        m_n = re.search(r'(?m)^name\s*=\s*"([^"]+)"', txt)
+        m_d = re.search(r'(?m)^description\s*=\s*"([^"]+)"', txt)
+        if m_n and not pkg_name:
+            pkg_name = m_n.group(1).strip()
+        if m_d and not pkg_desc:
+            pkg_desc = m_d.group(1).strip()
+
+    pkgjson = repo_dir / "package.json"
+    if pkgjson.is_file():
+        try:
+            pj = json.loads(pkgjson.read_text(encoding="utf-8", errors="ignore"))
+        except json.JSONDecodeError:
+            pj = {}
+        if isinstance(pj, dict):
+            has_ts = (repo_dir / "tsconfig.json").is_file() or "typescript" in str(pj.get("devDependencies", {}))
+            stacks.append("TypeScript" if has_ts else "Node.js")
+            if pj.get("name") and not pkg_name:
+                pkg_name = str(pj["name"]).rsplit("/", 1)[-1]
+            if pj.get("description") and not pkg_desc:
+                pkg_desc = str(pj["description"]).strip()
+
+    if not stacks and any(repo_dir.glob("scripts/*.py")):
+        stacks.append("Python 3")
+
+    gate_cmd = ""
+    if (repo_dir / "hack" / "ci.sh").is_file():
+        gate_cmd = "sh hack/ci.sh"
+    elif (repo_dir / "Makefile").is_file():
+        mk = (repo_dir / "Makefile").read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"(?m)^check\s*:", mk):
+            gate_cmd = "make check"
+        elif re.search(r"(?m)^test\s*:", mk):
+            gate_cmd = "make test"
+
+    license_name = ""
+    lic_file = repo_dir / "LICENSE"
+    if lic_file.is_file():
+        lic_txt = lic_file.read_text(encoding="utf-8", errors="ignore")[:400]
+        if "Apache License" in lic_txt:
+            license_name = "Apache-2.0"
+        elif "MIT License" in lic_txt:
+            license_name = "MIT"
+
+    return {
+        "stacks": stacks,
+        "pkg_name": pkg_name,
+        "pkg_desc": pkg_desc,
+        "gate_cmd": gate_cmd,
+        "license": license_name,
+    }
+
+
+def _discover_brand_mark(repo_dir: Path) -> tuple[Path, bool] | None:
+    """Find a valid non-generated brand mark SVG in brand/ or assets/."""
+    candidates: list[Path] = []
+    for folder in (repo_dir / "brand", repo_dir / "assets"):
+        if folder.is_dir():
+            for svg in sorted(folder.glob("*.svg")):
+                if not is_managed_svg_name(svg.name):
+                    candidates.append(svg)
+    for svg in candidates:
+        try:
+            raw = svg.read_text(encoding="utf-8")
+            validate_svg(raw, str(svg))
+            root = ET.fromstring(raw)
+            if not SAFE_VIEWBOX_RE.fullmatch(str(root.attrib.get("viewBox", ""))):
+                continue
+            fills = {
+                (el.attrib.get("fill") or "").strip().lower()
+                for el in root.iter()
+                if el.attrib.get("fill") and el.attrib.get("fill").strip().lower() not in ("none", "currentcolor")
+            }
+            has_grad = any(_local_tag(el.tag) in ("linearGradient", "radialGradient") for el in root.iter())
+            preserve = has_grad or len(fills) > 1
+            if preserve:
+                load_mark_artwork({"svg_file": str(svg), "preserve_colors": True})
+            else:
+                load_mark_geometry({"svg_file": str(svg)})
+            return svg, preserve
+        except (ValueError, ET.ParseError, OSError):
+            continue
+    return None
+
+
+def scaffold_spec_from_repo(
+    repo_dir: Path,
+    palette: str = "spectral-navy",
+    extends: str | None = None,
+    spec_out: Path | None = None,
+) -> dict[str, Any]:
+    """Deterministically build a layout- and link-valid starter spec.json from a repo."""
+    resolved_repo = repo_dir.resolve()
+    meta = _detect_repo_metadata(resolved_repo)
+    h1, first_para, h2s = _parse_readme_summary(resolved_repo / "README.md")
+
+    project_name = h1 or meta["pkg_name"] or resolved_repo.name
+    stacks: list[str] = meta["stacks"]
+    gate_cmd: str = meta["gate_cmd"]
+    license_name: str = meta["license"]
+
+    mark_info = _discover_brand_mark(resolved_repo)
+    has_lockup = mark_info is not None
+    left_max_w = 480
+    header_max_w = (516 - 86) if has_lockup else 480
+
+    eyebrow_parts = [s.upper() for s in stacks[:2]] or ["REPOSITORY"]
+    if license_name:
+        eyebrow_parts.append(license_name.upper())
+    eyebrow = _fit_single_line(
+        "  ·  ".join(eyebrow_parts),
+        header_max_w,
+        10.5 if has_lockup else 11.0,
+        family="mono",
+        bold=True,
+        letter_spacing=1.4 if has_lockup else 1.5,
+    )
+
+    hl_size = 29 if has_lockup else 30
+    headline = _fit_wrapped_lines(project_name, left_max_w, 2, hl_size, family="serif", bold=True)
+    if not headline:
+        headline = [_fit_single_line(resolved_repo.name, left_max_w, hl_size, family="serif", bold=True)]
+
+    raw_desc = first_para or meta["pkg_desc"] or f"Self-contained documentation and tooling for {project_name}."
+    subtitle = _fit_wrapped_lines(raw_desc, left_max_w, 2, 13.5, family="sans")
+
+    chip_candidates: list[tuple[str, str]] = []
+    accents = ("cyan", "blue", "violet", "teal")
+    for idx, st in enumerate(stacks[:2]):
+        chip_candidates.append((st, accents[idx]))
+    if gate_cmd:
+        chip_candidates.append((gate_cmd, "teal"))
+    elif license_name:
+        chip_candidates.append((license_name, "violet"))
+    if not chip_candidates:
+        chip_candidates.append(("Local First", "cyan"))
+
+    chips: list[dict[str, str]] = []
+    used_w = 0
+    for label, acc in chip_candidates[:3]:
+        cw = chip_width({"label": label})
+        next_w = used_w + (10 if chips else 0) + cw
+        if 36 + next_w <= 516:
+            chips.append({"label": label, "accent": acc})
+            used_w = next_w
+
+    status_text = _fit_single_line(
+        f"gate: {gate_cmd}" if gate_cmd else "layout: verified  ·  svg: safe",
+        231,
+        10.0,
+        family="mono",
+    )
+    center_title = _fit_single_line(project_name.upper(), 72, 10.5, family="mono", bold=True)
+    hero: dict[str, Any] = {
+        "eyebrow": eyebrow,
+        "headline": headline,
+        "subtitle": subtitle,
+        "alt": f"{project_name} -- {' '.join(headline)}",
+        "chips": chips,
+        "schematic": {
+            "title": "PROJECT OVERVIEW",
+            "left": {"title": "SRC", "sub": (stacks[0].lower() if stacks else "code")[:10]},
+            "center": {"title": center_title or "CORE", "sub1": "verified", "sub2": "local"},
+            "right": {"title": "OUT", "sub": "ready"},
+            "status": status_text,
+            "status_accent": "teal",
+        },
+    }
+
+    if mark_info is not None:
+        mark_svg, preserve_colors = mark_info
+        spec_dir = spec_out.resolve().parent if spec_out is not None else resolved_repo
+        try:
+            rel_mark = Path(os.path.relpath(mark_svg.resolve(), spec_dir)).as_posix()
+        except ValueError:
+            rel_mark = str(mark_svg.resolve())
+        hero["wordmark"] = _fit_single_line(project_name, header_max_w, 16, family="mono", bold=True, letter_spacing=0.4)
+        mark_obj: dict[str, Any] = {"svg_file": rel_mark}
+        if preserve_colors:
+            mark_obj["preserve_colors"] = True
+        else:
+            mark_obj["fill"] = "#ffffff"
+        hero["mark"] = mark_obj
+
+    nav: list[dict[str, str]] = []
+    nav_accents = ("cyan", "teal", "blue", "violet", "amber")
+    canonical_docs = [
+        ("Design", "docs/DESIGN.md"),
+        ("Phases", "docs/PHASES.md"),
+        ("Roadmap", "ROADMAP.md"),
+        ("Docs", "docs/README.md"),
+        ("Contributing", "CONTRIBUTING.md"),
+        ("Skill", "SKILL.md"),
+    ]
+    used_nav_urls: set[str] = set()
+    for label, rel_path in canonical_docs:
+        if len(nav) >= 4:
+            break
+        if (resolved_repo / rel_path).exists():
+            nav.append({"label": label, "url": f"./{rel_path}", "accent": nav_accents[len(nav) % len(nav_accents)]})
+            used_nav_urls.add(f"./{rel_path}")
+    for heading, slug in h2s:
+        if len(nav) >= 4:
+            break
+        url = f"#{slug}"
+        if url in used_nav_urls:
+            continue
+        short_label = _fit_single_line(heading, 140, 12.0, family="sans")
+        if short_label:
+            nav.append({"label": short_label, "url": url, "accent": nav_accents[len(nav) % len(nav_accents)]})
+            used_nav_urls.add(url)
+
+    while nav and (sum(nav_pill_width(item) for item in nav) + 6 * max(0, len(nav) - 1)) > 860:
+        nav.pop()
+
+    dir_catalog = [
+        ("src", "CORE SOURCE", "Source Implementation", "Core modules, entrypoints, and domain logic."),
+        ("cmd", "CLI ENTRYPOINTS", "Command Binaries", "Executable commands and CLI argument wiring."),
+        ("pkg", "PACKAGES", "Reusable Packages", "Shared internal libraries and exported interfaces."),
+        ("scripts", "TOOLING", "Automation & Scripts", "Zero-dependency build, render, and helper scripts."),
+        ("docs", "DOCUMENTATION", "Guides & Architecture", "Design notes, quickstart guides, and references."),
+        ("tests", "VERIFICATION", "Automated Test Suite", "Unit and integration tests pinning core behavior."),
+        ("examples", "EXAMPLES", "Runnable Examples", "Sample configurations and reference walkthroughs."),
+        ("app", "APPLICATION", "Desktop / App Shell", "User-facing application workspace and views."),
+        ("rules", "RULE PACKS", "Declarative Rules", "Structured rule definitions and data tables."),
+        ("crates", "RUST CRATES", "Workspace Crates", "Modular Rust crates and native library targets."),
+    ]
+    cards: list[dict[str, Any]] = []
+    for dname, eyebrow_txt, title_txt, desc_txt in dir_catalog:
+        if len(cards) >= 4:
+            break
+        dpath = resolved_repo / dname
+        if not dpath.is_dir():
+            continue
+        entries = [p for p in dpath.iterdir() if not p.name.startswith(".")]
+        footer = _fit_single_line(
+            f"{dname.upper()}/  ·  {len(entries)} item{'s' if len(entries) != 1 else ''}",
+            378,
+            10.5,
+            family="mono",
+        )
+        cards.append(
+            {
+                "slug": slugify(dname),
+                "eyebrow": eyebrow_txt,
+                "title": _fit_single_line(title_txt, 378, 19, family="serif", bold=True),
+                "url": f"./{dname}/",
+                "accent": nav_accents[len(cards) % len(nav_accents)],
+                "lines": _fit_wrapped_lines(desc_txt, 378, 2, 12.5, family="sans"),
+                "footer": footer,
+            }
+        )
+
+    if len(cards) < 2:
+        for heading, slug in h2s:
+            if len(cards) >= 2:
+                break
+            cards.append(
+                {
+                    "slug": slugify(slug),
+                    "eyebrow": "SECTION",
+                    "title": _fit_single_line(heading, 378, 19, family="serif", bold=True),
+                    "url": f"#{slug}",
+                    "accent": nav_accents[len(cards) % len(nav_accents)],
+                    "lines": _fit_wrapped_lines(f"Jump directly to the {heading} section in README.md.", 378, 2, 12.5, family="sans"),
+                    "footer": _fit_single_line(f"README  ·  #{slug}", 378, 10.5, family="mono"),
+                }
+            )
+
+    if len(cards) == 3:
+        cards = cards[:2]
+
+    spec: dict[str, Any] = {}
+    if extends:
+        spec["extends"] = extends
+    else:
+        spec["palette"] = palette
+    spec["hero"] = hero
+    if nav:
+        spec["nav"] = nav
+    if cards:
+        spec["cards"] = cards
+    spec["attribution"] = False
+    spec["divider"] = True
+    return spec
+
+
+def cmd_init(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markframe init",
+        description="Deterministically scaffold a starter spec.json from repository files.",
+    )
+    parser.add_argument("repo", nargs="?", default=".", help="Repository directory to inspect (default: .).")
+    parser.add_argument(
+        "-o",
+        "--out",
+        default=None,
+        help="Path for generated spec.json (default: <repo>/brand/readme/spec.json).",
+    )
+    parser.add_argument("--palette", default="spectral-navy", help="Built-in palette name (default: spectral-navy).")
+    parser.add_argument("--extends", default=None, help="Optional relative path to a shared theme JSON.")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing spec.json if present.")
+    parser.add_argument("--render", action="store_true", help="Immediately render SVGs with --check after scaffolding.")
+    parser.add_argument(
+        "--update-readme",
+        default=None,
+        help="Optional README.md path to update non-destructively when --render is set.",
+    )
+    args = parser.parse_args(argv)
+
+    repo_dir = Path(args.repo).resolve()
+    if not repo_dir.is_dir():
+        print(f"error: repository directory not found: {repo_dir}", file=sys.stderr)
+        return 2
+    if args.palette not in PALETTES and not args.extends:
+        valid = ", ".join(sorted(PALETTES))
+        print(f"error: unknown palette {args.palette!r}; expected one of: {valid}", file=sys.stderr)
+        return 2
+
+    spec_out = Path(args.out) if args.out else (repo_dir / "brand" / "readme" / "spec.json")
+    if spec_out.exists() and not args.force:
+        print(f"error: {spec_out} already exists (pass --force to overwrite)", file=sys.stderr)
+        return 1
+
+    spec = scaffold_spec_from_repo(repo_dir, palette=args.palette, extends=args.extends, spec_out=spec_out)
+    spec_out.parent.mkdir(parents=True, exist_ok=True)
+    spec_out.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    print(f"scaffolded {spec_out}")
+
+    if args.render:
+        try:
+            loaded = load_spec(spec_out)
+            out_dir = spec_out.resolve().parent
+            rel_raw = Path(os.path.relpath(out_dir, repo_dir)).as_posix()
+            rel_prefix = "." if rel_raw == "." else f"./{rel_raw.lstrip('./')}"
+            update_md = Path(args.update_readme) if args.update_readme else None
+            written = build_from_spec(
+                loaded,
+                out_dir,
+                update_readme_path=update_md,
+                asset_prefix=rel_prefix,
+                check=True,
+                check_links=True,
+                base_dir=out_dir,
+                repo_root=repo_dir,
+            )
+            print(f"rendered {len(written)} SVG module(s) into {out_dir}")
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    return 0
+
+
 def cmd_theme(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe theme",
@@ -1858,6 +2353,8 @@ def cmd_render(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "init":
+        return cmd_init(args_list[1:])
     if args_list and args_list[0] == "theme":
         return cmd_theme(args_list[1:])
     if args_list and args_list[0] == "render":
