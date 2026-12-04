@@ -1625,6 +1625,85 @@ def build_from_spec(
     return written
 
 
+CSS_TOKEN_ALIASES: dict[str, tuple[str, ...]] = {
+    "bg": ("bg", "background", "bg-primary", "canvas", "surface-0", "page-bg"),
+    "card": ("card", "surface", "surface-1", "panel", "bg-card", "bg-elevated"),
+    "subcard": ("subcard", "surface-2", "bg-subtle", "panel-alt", "bg-muted"),
+    "chip": ("chip", "pill", "surface-3", "badge-bg", "tag-bg"),
+    "border": ("border", "border-default", "line", "hairline", "stroke"),
+    "border_light": ("border-light", "border-strong", "border-hover", "line-strong"),
+    "fg": ("fg", "foreground", "text", "text-primary", "ink"),
+    "muted": ("muted", "text-muted", "text-secondary", "fg-muted", "ink-muted"),
+    "dim": ("dim", "text-dim", "text-tertiary", "fg-dim", "subtle"),
+    "cyan": ("cyan", "accent", "accent-primary", "primary", "brand"),
+    "blue": ("blue", "accent-secondary", "secondary", "link", "info"),
+    "violet": ("violet", "purple", "accent-tertiary", "accent-alt"),
+    "teal": ("teal", "emerald", "green", "success", "ok"),
+    "amber": ("amber", "gold", "yellow", "warning", "warn"),
+    "coral": ("coral", "red", "rose", "danger", "error"),
+}
+
+
+def normalize_css_color(raw: str) -> str | None:
+    """Normalize #rgb, #rrggbb, or rgb(r, g, b) CSS color values to #rrggbb."""
+    val = raw.strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{6}", val):
+        return val
+    m3 = re.fullmatch(r"#([0-9a-f])([0-9a-f])([0-9a-f])", val)
+    if m3:
+        return "#" + "".join(ch * 2 for ch in m3.groups())
+    m_rgb = re.fullmatch(
+        r"rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*[0-9.%]+)?\s*\)",
+        val,
+    )
+    if m_rgb:
+        nums = [int(x) for x in m_rgb.groups()]
+        if all(0 <= n <= 255 for n in nums):
+            return f"#{nums[0]:02x}{nums[1]:02x}{nums[2]:02x}"
+    return None
+
+
+def extract_palette_from_css(
+    css_text: str,
+    base_palette: str = "spectral-navy",
+) -> dict[str, Any]:
+    """Deterministically extract a Markframe theme JSON from CSS custom properties."""
+    if base_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
+    cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    raw_vars: dict[str, str] = {}
+    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+);", cleaned):
+        raw_vars[m.group(1).strip().lower()] = m.group(2).strip()
+
+    resolved_colors: dict[str, str] = {}
+    for name, val in raw_vars.items():
+        target_val = val
+        for _ in range(4):
+            var_ref = re.fullmatch(r"var\(\s*--([A-Za-z0-9_-]+)\s*(?:,[^)]+)?\)", target_val)
+            if not var_ref:
+                break
+            ref_name = var_ref.group(1).lower()
+            if ref_name not in raw_vars:
+                break
+            target_val = raw_vars[ref_name]
+        color = normalize_css_color(target_val)
+        if color:
+            resolved_colors[name] = color
+
+    overrides: dict[str, str] = {}
+    for token, aliases in CSS_TOKEN_ALIASES.items():
+        for alias in aliases:
+            if alias in resolved_colors:
+                overrides[token] = resolved_colors[alias]
+                break
+
+    theme: dict[str, Any] = {"palette": base_palette}
+    if overrides:
+        theme["palette_overrides"] = overrides
+    return theme
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="markframe",
@@ -1676,7 +1755,42 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def cmd_theme(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markframe theme",
+        description="Extract a reusable Markframe theme JSON from CSS custom properties.",
+    )
+    parser.add_argument("--from-css", required=True, help="Path to a CSS file containing :root custom properties.")
+    parser.add_argument(
+        "--base",
+        default="spectral-navy",
+        help="Built-in base palette to inherit unmatched tokens from (default: spectral-navy).",
+    )
+    parser.add_argument("-o", "--out", default=None, help="Optional output path for theme JSON (prints to stdout if omitted).")
+    args = parser.parse_args(argv)
+
+    css_path = Path(args.from_css)
+    if not css_path.is_file():
+        print(f"error: CSS file not found: {css_path}", file=sys.stderr)
+        return 2
+    try:
+        theme = extract_palette_from_css(css_path.read_text(encoding="utf-8"), base_palette=args.base)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    rendered_json = json.dumps(theme, indent=2) + "\n"
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered_json, encoding="utf-8")
+        print(f"wrote {out_path} ({len(theme.get('palette_overrides', {}))} token override(s))")
+    else:
+        sys.stdout.write(rendered_json)
+    return 0
+
+
+def cmd_render(argv: list[str]) -> int:
     args = parse_args(argv)
     if args.list_palettes:
         for name in sorted(PALETTES):
@@ -1740,6 +1854,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.update_readme:
         print(f"updated {args.update_readme}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "theme":
+        return cmd_theme(args_list[1:])
+    if args_list and args_list[0] == "render":
+        return cmd_render(args_list[1:])
+    return cmd_render(args_list)
 
 
 if __name__ == "__main__":

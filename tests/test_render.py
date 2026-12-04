@@ -570,6 +570,49 @@ class TestMarkframe(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render.load_spec(cyc_a)
 
+    def test_theme_cli_extracts_css_tokens(self) -> None:
+        css = """
+        /* Brand tokens */
+        :root {
+          --raw-accent: #38bdf8;
+          --background: #0a101d;
+          --surface: #121c2e;
+          --border: rgb(36, 51, 86);
+          --text-primary: #fff;
+          --accent: var(--raw-accent);
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            css_file = tmp_path / "tokens.css"
+            out_file = tmp_path / "theme.json"
+            css_file.write_text(css, encoding="utf-8")
+
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "render.py"),
+                    "theme",
+                    "--from-css",
+                    str(css_file),
+                    "--base",
+                    "github-slate",
+                    "-o",
+                    str(out_file),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("5 token override(s)", res.stdout)
+            theme = json.loads(out_file.read_text(encoding="utf-8"))
+            self.assertEqual(theme["palette"], "github-slate")
+            self.assertEqual(theme["palette_overrides"]["bg"], "#0a101d")
+            self.assertEqual(theme["palette_overrides"]["card"], "#121c2e")
+            self.assertEqual(theme["palette_overrides"]["border"], "#243356")
+            self.assertEqual(theme["palette_overrides"]["fg"], "#ffffff")
+            self.assertEqual(theme["palette_overrides"]["cyan"], "#38bdf8")
+
 
 if __name__ == "__main__":
     unittest.main()
