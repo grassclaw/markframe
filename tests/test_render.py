@@ -139,6 +139,7 @@ class TestMarkframe(unittest.TestCase):
                     "chips": [{"label": "Static Binary", "accent": "cyan"}],
                 },
                 "attribution": False,
+                "divider": True,
             }
             out_dir = tmp_path / "assets"
             written = render.build_from_spec(
@@ -166,6 +167,48 @@ class TestMarkframe(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 render.load_mark_geometry({"view_box": "0 0 10 10", "path": "M 0 0 <script>"})
+
+    def test_update_readme_preserves_body_and_is_idempotent(self) -> None:
+        spec = {
+            "palette": "github-slate",
+            "hero": {
+                "eyebrow": "PROJECT",
+                "headline": ["Header line"],
+                "subtitle": ["Sub line"],
+            },
+            "attribution": False,
+            "divider": True,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            readme = tmp_path / "README.md"
+            readme.write_text("## Install\n\nRun `make`.\n", encoding="utf-8")
+
+            render.build_from_spec(
+                spec,
+                tmp_path / "brand" / "readme",
+                update_readme_path=readme,
+                asset_prefix="./brand/readme",
+                check=True,
+            )
+            first = readme.read_text(encoding="utf-8")
+            self.assertIn(render.README_START_MARKER, first)
+            self.assertIn(render.README_END_MARKER, first)
+            self.assertIn("./brand/readme/hero.svg", first)
+            self.assertIn("## Install\n\nRun `make`.\n", first)
+            self.assertIn("\n---\n", first)
+            self.assertNotIn("Built with [markframe]", first)
+
+            # Second run must be byte-for-byte idempotent.
+            render.build_from_spec(
+                spec,
+                tmp_path / "brand" / "readme",
+                update_readme_path=readme,
+                asset_prefix="./brand/readme",
+                check=True,
+            )
+            second = readme.read_text(encoding="utf-8")
+            self.assertEqual(first, second)
 
 
 if __name__ == "__main__":

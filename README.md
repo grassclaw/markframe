@@ -42,9 +42,16 @@ python3 scripts/render.py examples/security-architect/spec.json \
   -o ./demo/assets \
   --readme ./demo/README.md \
   --check
+
+# Or update only the marked header block of an existing project README non-destructively
+python3 scripts/render.py brand/readme/spec.json \
+  -o ./brand/readme \
+  --asset-prefix ./brand/readme \
+  --update-readme README.md \
+  --check
 ```
 
-Copy `examples/security-architect/spec.json` (or this repo's own [spec.json](spec.json)), edit the fields, commit `./assets/*.svg` alongside `README.md`, and push.
+Copy `examples/security-architect/spec.json` (or this repo's own [spec.json](spec.json)), edit the fields (including optional `hero.mark` / `hero.wordmark` for a project emblem tile), commit the generated SVGs alongside `README.md`, and push.
 
 ## Palettes
 

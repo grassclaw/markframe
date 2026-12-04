@@ -19,6 +19,9 @@ SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-se
 SERIF = "Georgia, 'Times New Roman', serif"
 MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
+README_START_MARKER = "<!-- markframe:start -->"
+README_END_MARKER = "<!-- markframe:end -->"
+
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
 SAFE_PATH_D_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$")
 
@@ -562,18 +565,39 @@ def render_readme(
     if footer_lines:
         body = "\n\n".join(footer_lines)
         sections.append(f"---\n\n<div align=\"center\">\n\n{body}\n\n</div>")
+    elif spec.get("divider", False):
+        sections.append("---")
 
     return "\n\n".join(sections) + "\n"
+
+
+def splice_readme_markers(existing: str, rendered_block: str) -> str:
+    """Replace the markframe-managed region in existing README text, or prepend it."""
+    wrapped = f"{README_START_MARKER}\n{rendered_block.strip()}\n{README_END_MARKER}"
+    start_idx = existing.find(README_START_MARKER)
+    end_idx = existing.find(README_END_MARKER)
+    if start_idx != -1 or end_idx != -1:
+        if start_idx == -1 or end_idx == -1 or end_idx < start_idx:
+            raise ValueError("unbalanced markframe README markers")
+        after_end = end_idx + len(README_END_MARKER)
+        return existing[:start_idx] + wrapped + existing[after_end:]
+    if not existing.strip():
+        return wrapped + "\n"
+    return wrapped + "\n\n" + existing.lstrip("\n")
 
 
 def build_from_spec(
     spec: dict[str, Any],
     out_dir: Path,
     readme_path: Path | None = None,
+    update_readme_path: Path | None = None,
     asset_prefix: str = "./assets",
     check: bool = False,
     base_dir: Path | None = None,
 ) -> list[Path]:
+    if readme_path is not None and update_readme_path is not None:
+        raise ValueError("pass either readme_path or update_readme_path, not both")
+
     palette = resolve_palette(spec)
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
@@ -610,6 +634,14 @@ def build_from_spec(
             render_readme(spec, asset_prefix, nav_files, card_files),
             encoding="utf-8",
         )
+    elif update_readme_path is not None:
+        update_readme_path.parent.mkdir(parents=True, exist_ok=True)
+        existing = update_readme_path.read_text(encoding="utf-8") if update_readme_path.is_file() else ""
+        rendered_block = render_readme(spec, asset_prefix, nav_files, card_files)
+        update_readme_path.write_text(
+            splice_readme_markers(existing, rendered_block),
+            encoding="utf-8",
+        )
 
     return written
 
@@ -621,7 +653,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("spec", nargs="?", help="Path to markframe JSON spec file.")
     parser.add_argument("-o", "--out", default="./assets", help="Directory for generated SVG files.")
-    parser.add_argument("--readme", default=None, help="Optional path to write generated README.md.")
+    parser.add_argument("--readme", default=None, help="Optional path to overwrite with generated README.md.")
+    parser.add_argument(
+        "--update-readme",
+        default=None,
+        help="Optional path to update non-destructively between markframe start/end HTML comment markers.",
+    )
     parser.add_argument(
         "--asset-prefix",
         default="./assets",
@@ -661,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
             spec,
             Path(args.out),
             readme_path=Path(args.readme) if args.readme else None,
+            update_readme_path=Path(args.update_readme) if args.update_readme else None,
             asset_prefix=args.asset_prefix,
             check=args.check,
             base_dir=spec_path.resolve().parent,
@@ -672,6 +710,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"rendered {len(written)} SVG module(s) into {args.out}")
     if args.readme:
         print(f"wrote {args.readme}")
+    if args.update_readme:
+        print(f"updated {args.update_readme}")
     return 0
 
 

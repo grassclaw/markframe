@@ -48,8 +48,18 @@ stock Markdown or `shields.io` badge soup.
    root `spec.json` in this repo).
 3. **Render and validate:**
    ```bash
+   # Full README generation (e.g. GitHub profile README):
    python3 scripts/render.py spec.json -o ./assets --readme README.md --check
+
+   # Non-destructive header update for an existing project README:
+   python3 scripts/render.py brand/readme/spec.json \
+     -o ./brand/readme --asset-prefix ./brand/readme \
+     --update-readme README.md --check
    ```
+   `--update-readme` manages only the block between `<!-- markframe:start -->` and
+   `<!-- markframe:end -->` (prepending it on first run) so existing prose, quickstarts,
+   and tables remain untouched. Set `"divider": true` in `spec.json` to include a trailing
+   `---` divider when `footer_lines` and `attribution` are omitted.
    `--check` parses every SVG with `xml.etree.ElementTree` and enforces the GitHub safety
    rules before returning exit code `0`.
 4. **Preview before pushing.** Let the user review the rendered layout (or inspect line
