@@ -29,7 +29,24 @@
     "paletteOverrides": {
       "type": "object",
       "description": "Per-token 6-digit hex overrides merged on top of the selected palette.",
-      "additionalProperties": { "$ref": "#/$defs/hexColor" }
+      "additionalProperties": false,
+      "properties": {
+        "bg": { "$ref": "#/$defs/hexColor" },
+        "card": { "$ref": "#/$defs/hexColor" },
+        "subcard": { "$ref": "#/$defs/hexColor" },
+        "chip": { "$ref": "#/$defs/hexColor" },
+        "border": { "$ref": "#/$defs/hexColor" },
+        "border_light": { "$ref": "#/$defs/hexColor" },
+        "fg": { "$ref": "#/$defs/hexColor" },
+        "muted": { "$ref": "#/$defs/hexColor" },
+        "dim": { "$ref": "#/$defs/hexColor" },
+        "cyan": { "$ref": "#/$defs/hexColor" },
+        "blue": { "$ref": "#/$defs/hexColor" },
+        "violet": { "$ref": "#/$defs/hexColor" },
+        "teal": { "$ref": "#/$defs/hexColor" },
+        "amber": { "$ref": "#/$defs/hexColor" },
+        "coral": { "$ref": "#/$defs/hexColor" }
+      }
     },
     "wrappableLines": {
       "oneOf": [
@@ -61,14 +78,17 @@
     "palette": { "$ref": "#/$defs/paletteName" },
     "palette_overrides": { "$ref": "#/$defs/paletteOverrides" },
     "light_palette": {
-      "$ref": "#/$defs/paletteName",
-      "description": "Optional light-mode palette; emits paired *-light.svg files and <picture> theme switching."
+      "oneOf": [
+        { "$ref": "#/$defs/paletteName" },
+        { "type": "null" }
+      ],
+      "description": "Optional light-mode palette (or null to disable an inherited light palette); emits paired *-light.svg files and <picture> theme switching."
     },
     "light_palette_overrides": { "$ref": "#/$defs/paletteOverrides" },
     "auto_wrap": {
       "type": "boolean",
       "default": false,
-      "description": "Re-wrap array-based subtitles, card lines, and feature pillar lines to fit pixel bounds."
+      "description": "Re-wrap array-based hero headlines, subtitles, card lines, and feature pillar lines to fit pixel bounds."
     },
     "hero": {
       "type": "object",
@@ -97,6 +117,7 @@
                   { "type": "string" },
                   {
                     "type": "object",
+                    "additionalProperties": false,
                     "required": ["d"],
                     "properties": {
                       "d": { "type": "string" },
