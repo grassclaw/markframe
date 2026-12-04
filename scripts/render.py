@@ -24,6 +24,70 @@ README_END_MARKER = "<!-- markframe:end -->"
 
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
 SAFE_PATH_D_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$")
+SAFE_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
+URL_REF_RE = re.compile(r"^url\(#([A-Za-z_][A-Za-z0-9_.:-]*)\)$")
+
+SKIP_GEOMETRY_CONTAINERS = frozenset({"defs", "clipPath", "mask", "pattern", "symbol", "metadata", "title", "desc"})
+SAFE_ARTWORK_TAGS = frozenset(
+    {
+        "defs",
+        "linearGradient",
+        "radialGradient",
+        "stop",
+        "clipPath",
+        "g",
+        "path",
+        "circle",
+        "ellipse",
+        "rect",
+        "polygon",
+        "polyline",
+        "line",
+    }
+)
+SAFE_ARTWORK_ATTRS = frozenset(
+    {
+        "id",
+        "d",
+        "fill",
+        "fill-rule",
+        "fill-opacity",
+        "stroke",
+        "stroke-width",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "stroke-opacity",
+        "opacity",
+        "clip-path",
+        "transform",
+        "cx",
+        "cy",
+        "r",
+        "rx",
+        "ry",
+        "x",
+        "y",
+        "x1",
+        "y1",
+        "x2",
+        "y2",
+        "width",
+        "height",
+        "points",
+        "offset",
+        "stop-color",
+        "stop-opacity",
+        "gradientUnits",
+        "gradientTransform",
+        "spreadMethod",
+        "fx",
+        "fy",
+    }
+)
+SAFE_TRANSFORM_RE = re.compile(
+    r"^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\(\s*[-+0-9.,\sEe]+\)\s*)+$"
+)
+SAFE_ATTR_VAL_RE = re.compile(r"^[A-Za-z0-9#.,+\-%\s()_:]+$")
 
 PALETTES: dict[str, dict[str, str]] = {
     "spectral-navy": {
@@ -152,6 +216,96 @@ def validate_svg(svg_text: str, filename: str = "<memory>") -> None:
         raise ValueError(f"{filename}: root element must be <svg>, got {root.tag}")
 
 
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _collect_visible_paths(elem: ET.Element, out: list[tuple[str, str | None]]) -> None:
+    for child in elem:
+        name = _local_tag(child.tag)
+        if name in SKIP_GEOMETRY_CONTAINERS:
+            continue
+        if name == "path":
+            d_attr = (child.attrib.get("d") or "").strip()
+            if d_attr:
+                out.append((d_attr, child.attrib.get("fill-rule")))
+        _collect_visible_paths(child, out)
+
+
+def _sanitize_artwork_element(elem: ET.Element, id_prefix: str, indent: int = 8) -> str:
+    name = _local_tag(elem.tag)
+    if name in ("metadata", "title", "desc"):
+        return ""
+    if name not in SAFE_ARTWORK_TAGS:
+        raise ValueError(f"hero.mark preserve_colors disallows SVG element <{name}>")
+
+    attrs: list[str] = []
+    for raw_k, raw_v in elem.attrib.items():
+        if "}" in raw_k:
+            raise ValueError(f"hero.mark preserve_colors disallows namespaced attribute {raw_k!r}")
+        if raw_k not in SAFE_ARTWORK_ATTRS:
+            continue
+        val = raw_v.strip()
+        if raw_k == "id":
+            if not SAFE_ID_RE.fullmatch(val):
+                raise ValueError(f"hero.mark contains invalid SVG id {val!r}")
+            val = f"{id_prefix}{val}"
+        elif raw_k == "d":
+            if not SAFE_PATH_D_RE.fullmatch(val):
+                raise ValueError("hero.mark contains unsupported characters in SVG path data")
+        elif raw_k == "transform":
+            if not SAFE_TRANSFORM_RE.fullmatch(val):
+                raise ValueError(f"hero.mark contains unsupported SVG transform {val!r}")
+        elif raw_k in ("fill", "stroke", "clip-path"):
+            m = URL_REF_RE.fullmatch(val)
+            if m:
+                val = f"url(#{id_prefix}{m.group(1)})"
+            elif not SAFE_ATTR_VAL_RE.fullmatch(val):
+                raise ValueError(f"hero.mark contains unsupported {raw_k} value {val!r}")
+        else:
+            if not SAFE_ATTR_VAL_RE.fullmatch(val):
+                raise ValueError(f"hero.mark contains unsupported {raw_k} value {val!r}")
+        attrs.append(f'{raw_k}="{esc(val)}"')
+
+    pad = " " * indent
+    attr_str = (" " + " ".join(attrs)) if attrs else ""
+    children = [
+        rendered
+        for child in elem
+        if (rendered := _sanitize_artwork_element(child, id_prefix, indent + 2))
+    ]
+    if children:
+        inner = "\n".join(children)
+        return f"{pad}<{name}{attr_str}>\n{inner}\n{pad}</{name}>"
+    return f"{pad}<{name}{attr_str}/>"
+
+
+def load_mark_artwork(mark: dict[str, Any], base_dir: Path | None = None, id_prefix: str = "mfm-") -> tuple[str, str]:
+    """Load and sanitize multi-color static vector artwork from an SVG file."""
+    svg_file = mark.get("svg_file")
+    if not svg_file:
+        raise ValueError("hero.mark with preserve_colors=true requires 'svg_file'")
+    src = Path(svg_file)
+    if not src.is_absolute() and base_dir is not None:
+        src = (base_dir / src).resolve()
+    if not src.is_file():
+        raise ValueError(f"hero.mark.svg_file not found: {src}")
+    raw_svg = src.read_text(encoding="utf-8")
+    validate_svg(raw_svg, str(src))
+    root = ET.fromstring(raw_svg)
+    view_box = mark.get("view_box") or root.attrib.get("viewBox")
+    if not view_box or not SAFE_VIEWBOX_RE.fullmatch(str(view_box)):
+        raise ValueError(f"hero.mark requires a valid 4-number view_box, got {view_box!r}")
+    parts = [
+        rendered
+        for child in root
+        if (rendered := _sanitize_artwork_element(child, id_prefix, indent=8))
+    ]
+    if not parts:
+        raise ValueError("hero.mark.svg_file contains no renderable SVG artwork")
+    return str(view_box).strip(), "\n".join(parts)
+
+
 def load_mark_geometry(mark: dict[str, Any], base_dir: Path | None = None) -> tuple[str, list[tuple[str, str | None]]]:
     """Resolve and sanitize vector path geometry for a hero brand mark."""
     view_box = mark.get("view_box")
@@ -169,11 +323,7 @@ def load_mark_geometry(mark: dict[str, Any], base_dir: Path | None = None) -> tu
         root = ET.fromstring(raw_svg)
         if not view_box:
             view_box = root.attrib.get("viewBox")
-        for elem in root.iter():
-            if elem.tag.endswith("path"):
-                d_attr = (elem.attrib.get("d") or "").strip()
-                if d_attr:
-                    paths.append((d_attr, elem.attrib.get("fill-rule")))
+        _collect_visible_paths(root, paths)
     else:
         raw_paths = mark.get("paths")
         if raw_paths is None and "path" in mark:
@@ -228,8 +378,6 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
     mark_defs = ""
     header_svg = ""
     if has_lockup:
-        view_box, mark_paths = load_mark_geometry(mark, base_dir=base_dir)
-        mark_fill = color_of(p, mark.get("fill"), "fg")
         tile_from = color_of(p, mark.get("tile_from"), "border_light")
         tile_to = color_of(p, mark.get("tile_to"), "subcard")
         tile_border = color_of(p, mark.get("tile_border"), "border_light")
@@ -239,20 +387,33 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
             f'      <stop offset="100%" stop-color="{tile_to}"/>\n'
             f"    </linearGradient>\n"
         )
-        path_tags = "\n".join(
-            f'        <path fill="{mark_fill}"'
-            + (f' fill-rule="{rule}"' if rule else "")
-            + f' d="{d_attr}"/>'
-            for d_attr, rule in mark_paths
-        )
-        tile_svg = (
-            f'    <rect x="36" y="22" width="38" height="42" rx="10" fill="url(#markTile)" '
-            f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
-            f'    <svg x="43" y="28" width="24" height="30" viewBox="{esc(view_box)}" '
-            f'preserveAspectRatio="xMidYMid meet">\n'
-            f"{path_tags}\n"
-            f"    </svg>\n"
-        )
+        if mark.get("preserve_colors"):
+            view_box, inner_svg = load_mark_artwork(mark, base_dir=base_dir)
+            tile_svg = (
+                f'    <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)" '
+                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
+                f'    <svg x="40" y="26" width="32" height="34" viewBox="{esc(view_box)}" '
+                f'preserveAspectRatio="xMidYMid meet">\n'
+                f"{inner_svg}\n"
+                f"    </svg>\n"
+            )
+        else:
+            view_box, mark_paths = load_mark_geometry(mark, base_dir=base_dir)
+            mark_fill = color_of(p, mark.get("fill"), "fg")
+            path_tags = "\n".join(
+                f'        <path fill="{mark_fill}"'
+                + (f' fill-rule="{rule}"' if rule else "")
+                + f' d="{d_attr}"/>'
+                for d_attr, rule in mark_paths
+            )
+            tile_svg = (
+                f'    <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)" '
+                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
+                f'    <svg x="41" y="27" width="30" height="32" viewBox="{esc(view_box)}" '
+                f'preserveAspectRatio="xMidYMid meet">\n'
+                f"{path_tags}\n"
+                f"    </svg>\n"
+            )
         if wordmark:
             lockup_text = (
                 f'    <text x="86" y="40" fill="{p["fg"]}" font-family="{MONO}" '

@@ -168,6 +168,64 @@ class TestMarkframe(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render.load_mark_geometry({"view_box": "0 0 10 10", "path": "M 0 0 <script>"})
 
+    def test_hero_mark_skips_defs_and_supports_preserve_colors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            layered_svg = tmp_path / "layered.svg"
+            layered_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+                '<defs>'
+                '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">'
+                '<stop offset="0%" stop-color="#1e3a5f"/>'
+                '<stop offset="100%" stop-color="#38bdf8"/>'
+                '</linearGradient>'
+                '<clipPath id="clip0"><path d="M 0 0 L 100 0 L 100 100 Z"/></clipPath>'
+                '</defs>'
+                '<g clip-path="url(#clip0)">'
+                '<path d="M 10 10 L 90 10 L 50 90 Z" fill="url(#bg)"/>'
+                '</g>'
+                "</svg>",
+                encoding="utf-8",
+            )
+            # Monochrome mode must skip paths inside <defs>/<clipPath>.
+            _, paths = render.load_mark_geometry({"svg_file": "layered.svg"}, base_dir=tmp_path)
+            self.assertEqual(len(paths), 1)
+            self.assertEqual(paths[0][0], "M 10 10 L 90 10 L 50 90 Z")
+
+            # preserve_colors mode must prefix IDs so they cannot collide with hero's id="bg".
+            spec = {
+                "palette": "spectral-navy",
+                "hero": {
+                    "wordmark": "COMPASS",
+                    "eyebrow": "MULTICOLOR EMBLEM",
+                    "mark": {
+                        "svg_file": "layered.svg",
+                        "preserve_colors": True,
+                        "tile_from": "#1b2a4a",
+                        "tile_to": "#0e172a",
+                    },
+                    "headline": ["Full color mark."],
+                    "subtitle": ["Preserves safe gradients with scoped IDs."],
+                },
+                "attribution": False,
+            }
+            out_dir = tmp_path / "assets"
+            render.build_from_spec(spec, out_dir, check=True, base_dir=tmp_path)
+            hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
+            self.assertIn('id="mfm-bg"', hero_svg)
+            self.assertIn('url(#mfm-bg)', hero_svg)
+            self.assertIn('url(#mfm-clip0)', hero_svg)
+
+            # Unsafe elements inside preserve_colors must be rejected.
+            bad_embed = tmp_path / "bad_embed.svg"
+            bad_embed.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                '<image href="https://evil.example/x.png" width="10" height="10"/></svg>',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                render.load_mark_artwork({"svg_file": "bad_embed.svg"}, base_dir=tmp_path)
+
     def test_update_readme_preserves_body_and_is_idempotent(self) -> None:
         spec = {
             "palette": "github-slate",
