@@ -388,7 +388,7 @@ class TestMarkframe(unittest.TestCase):
                     "pillars": [
                         {
                             "label": "01 WRAP",
-                            "lines": "Pillar text wraps cleanly into three narrow lines inside each box.",
+                            "lines": ["Pillar text wraps cleanly into three narrow lines inside each box."],
                         },
                         {"label": "02 FIT", "lines": ["Short line."]},
                         {"label": "03 CHECK", "lines": ["Short line."]},

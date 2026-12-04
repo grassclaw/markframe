@@ -808,11 +808,12 @@ def validate_links(
     readme_anchors = extract_markdown_anchors(readme_text) if readme_text is not None else None
     resolved_root = repo_root.resolve()
 
-    for field, url in urls:
+    for field, raw_url in urls:
+        url = raw_url.strip()
         if not is_safe_url(url):
-            errors.append(f"{field}: disallowed URL scheme: {url!r}")
+            errors.append(f"{field}: disallowed URL scheme: {raw_url!r}")
             continue
-        parsed = urlparse(url.strip())
+        parsed = urlparse(url)
         if parsed.scheme.lower() in ("http", "https", "mailto"):
             continue
         if url.startswith("#"):
@@ -854,6 +855,9 @@ def validate_svg(svg_text: str, filename: str = "<memory>") -> None:
     if not root.tag.endswith("svg"):
         raise ValueError(f"{filename}: root element must be <svg>, got {root.tag}")
     for elem in root.iter():
+        tag_lower = _local_tag(elem.tag).lower()
+        if tag_lower in ("script", "foreignobject"):
+            raise ValueError(f"{filename}: forbidden GitHub SVG construct (<{tag_lower}> element)")
         for attr in elem.attrib:
             if _local_tag(attr).lower().startswith("on"):
                 raise ValueError(f"{filename}: forbidden GitHub SVG construct (inline event handler {attr!r})")
