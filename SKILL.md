@@ -37,6 +37,7 @@ stock Markdown or `shields.io` badge soup.
      `python3 scripts/render.py theme --from-css tokens.css -o theme.json`
    - Scaffold a valid starter `spec.json` from repo manifests, README headings, docs, and brand marks:
      `python3 scripts/render.py init /path/to/repo --extends ../theme.json`
+     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`).
    - Reference `"$schema"` ([spec.schema.json](spec.schema.json)) for editor validation, and use plain strings (or `"auto_wrap": true`) for subtitles, card descriptions, and feature pillar bodies so `render.py` wraps lines deterministically using proportional glyph metrics instead of manual char counting.
    - Optionally set `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules and native GitHub `<picture>` light/dark switching.
 2. **Polish copy only where needed.** Refine the headline, subtitle, schematic labels, or showcase card prose while keeping real verified repo links.
@@ -76,9 +77,10 @@ stock Markdown or `shields.io` badge soup.
 (Helvetica/Arial sans, Georgia serif, SFMono monospace):
 
 - Hero left column: `<= 480px` when schematic is enabled (`x=36..516`, leaving a `12px` gutter
-  before the schematic at `x=528`); `<= 788px` without schematic.
+  before the schematic at `x=528`; `<= 430px` for wordmark/eyebrow when a brand mark lockup shifts
+  header text to `x=86`); `<= 788px` without schematic (`<= 738px` with lockup).
 - Hero chips: up to 4 chips, total right edge `<= 516px` with schematic.
 - Schematic status bar: `<= 231px` monospace inside the `264px` pill.
 - Nav pill row: total width `<= 860px`.
-- Bento cards (`422px` wide): title, body (2 lines max), and footer `<= 378px`.
-- Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 24px`.
+- Bento cards (`422px` wide): eyebrow `<= 342px`; title, body (2 lines max), and footer `<= 378px`.
+- Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 28px`.

@@ -30,7 +30,7 @@
 
 Clone or copy this repository into your agent's skills directory, then ask your agent to frame any profile or project `README.md` with `markframe`. The skill encodes:
 - Layout restraint (solid headlines, thin accent hairlines, zero `shields.io` badge soup).
-- Exact character-width budgets so SVG text never clips across platforms.
+- Exact pixel-width layout bounds enforced in `--check` so SVG text never clips across platforms.
 - The `width="48.8%"` + `&nbsp;` pairing pattern so 2-column bento cards never wrap awkwardly on GitHub desktop viewports.
 - Built-in XML and GitHub-safety verification via `--check`.
 
