@@ -502,6 +502,74 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual(len(link_errs), 1)
             self.assertIn("NOPE.md", link_errs[0])
 
+    def test_extends_theme_inheritance_cycle_detection_and_light_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            shared_dir = tmp_path / "org-brand"
+            repo_dir = tmp_path / "repo" / "brand" / "readme"
+            shared_dir.mkdir(parents=True)
+            repo_dir.mkdir(parents=True)
+
+            (shared_dir / "emblem.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+                '<path d="M 2 12 L 12 2 L 22 12 L 12 22 Z"/></svg>',
+                encoding="utf-8",
+            )
+            theme = {
+                "palette": "obsidian-emerald",
+                "palette_overrides": {"cyan": "#22d3ee"},
+                "light_palette": "warm-paper",
+                "attribution": False,
+                "divider": True,
+                "hero": {
+                    "mark": {
+                        "svg_file": "emblem.svg",
+                        "fill": "#ffffff",
+                        "tile_from": "#1e3a5f",
+                        "tile_to": "#0f172a",
+                    }
+                },
+            }
+            (shared_dir / "theme.json").write_text(json.dumps(theme), encoding="utf-8")
+
+            child = {
+                "extends": "../../../org-brand/theme.json",
+                "palette_overrides": {"amber": "#f59e0b"},
+                "hero": {
+                    "wordmark": "RELAY",
+                    "eyebrow": "SHARED ORG THEME",
+                    "headline": ["Inherited tokens."],
+                    "subtitle": ["Parent mark path resolves relative to theme.json."],
+                },
+                "nav": [{"label": "Docs", "url": "https://example.com/docs"}],
+            }
+            spec_path = repo_dir / "spec.json"
+            spec_path.write_text(json.dumps(child), encoding="utf-8")
+
+            loaded = render.load_spec(spec_path)
+            self.assertEqual(loaded["palette"], "obsidian-emerald")
+            self.assertEqual(loaded["palette_overrides"]["cyan"], "#22d3ee")
+            self.assertEqual(loaded["palette_overrides"]["amber"], "#f59e0b")
+
+            out_dir = tmp_path / "out"
+            readme = tmp_path / "README.md"
+            written = render.build_from_spec(loaded, out_dir, readme_path=readme, check=True)
+            names = {p.name for p in written}
+            self.assertEqual(names, {"hero.svg", "hero-light.svg", "nav-docs.svg", "nav-docs-light.svg"})
+            readme_text = readme.read_text(encoding="utf-8")
+            self.assertIn("<picture>", readme_text)
+            self.assertIn("prefers-color-scheme: light", readme_text)
+            self.assertIn("hero-light.svg", readme_text)
+            self.assertIn("#faf8f5", (out_dir / "hero-light.svg").read_text(encoding="utf-8"))
+
+            # Cycle detection must fail clearly.
+            cyc_a = tmp_path / "a.json"
+            cyc_b = tmp_path / "b.json"
+            cyc_a.write_text(json.dumps({"extends": "b.json"}), encoding="utf-8")
+            cyc_b.write_text(json.dumps({"extends": "a.json"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                render.load_spec(cyc_a)
+
 
 if __name__ == "__main__":
     unittest.main()

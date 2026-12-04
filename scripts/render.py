@@ -248,18 +248,99 @@ FORBIDDEN_SVG_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-def resolve_palette(spec: dict[str, Any]) -> dict[str, str]:
-    name = spec.get("palette", "spectral-navy")
+def resolve_palette(
+    spec: dict[str, Any],
+    palette_key: str = "palette",
+    overrides_key: str = "palette_overrides",
+    default_palette: str = "spectral-navy",
+) -> dict[str, str]:
+    name = spec.get(palette_key, default_palette)
     if name not in PALETTES:
         valid = ", ".join(sorted(PALETTES))
         raise ValueError(f"unknown palette {name!r}; expected one of: {valid}")
     palette = dict(PALETTES[name])
-    overrides = spec.get("palette_overrides") or {}
+    overrides = spec.get(overrides_key) or {}
     for key, val in overrides.items():
         if not isinstance(val, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", val):
             raise ValueError(f"palette override {key!r} must be a 6-digit hex color, got {val!r}")
         palette[key] = val
     return palette
+
+
+def _deep_merge_spec(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
+    """Merge a child spec on top of a parent theme/spec dict."""
+    merged = dict(parent)
+    for key, val in child.items():
+        if key == "extends":
+            continue
+        if isinstance(val, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge_spec(merged[key], val)
+        else:
+            merged[key] = val
+    return merged
+
+
+def _resolve_relative_mark_paths(spec: dict[str, Any], source_dir: Path) -> dict[str, Any]:
+    """Pin relative hero.mark.svg_file paths to their declaring file's directory."""
+    hero = spec.get("hero")
+    if not isinstance(hero, dict):
+        return spec
+    mark = hero.get("mark")
+    if not isinstance(mark, dict) or not mark.get("svg_file"):
+        return spec
+    svg_file = Path(str(mark["svg_file"]))
+    if svg_file.is_absolute():
+        return spec
+    updated = dict(spec)
+    updated_hero = dict(hero)
+    updated_mark = dict(mark)
+    updated_mark["svg_file"] = str((source_dir / svg_file).resolve())
+    updated_hero["mark"] = updated_mark
+    updated["hero"] = updated_hero
+    return updated
+
+
+def load_spec_with_deps(
+    spec_path: Path,
+    _seen: tuple[Path, ...] = (),
+) -> tuple[dict[str, Any], list[Path]]:
+    """Load a spec.json file, resolving any 'extends' base theme files."""
+    resolved = spec_path.resolve()
+    if resolved in _seen:
+        chain = " -> ".join(str(p) for p in (*_seen, resolved))
+        raise ValueError(f"cyclic 'extends' reference: {chain}")
+    if not resolved.is_file():
+        raise ValueError(f"spec file not found: {resolved}")
+
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"spec root must be a JSON object: {resolved}")
+
+    raw = _resolve_relative_mark_paths(raw, resolved.parent)
+    deps: list[Path] = [resolved]
+    extends = raw.get("extends")
+    if not extends:
+        return raw, deps
+
+    parents = [extends] if isinstance(extends, str) else list(extends)
+    merged: dict[str, Any] = {}
+    for parent_ref in parents:
+        if not isinstance(parent_ref, str) or not parent_ref.strip():
+            raise ValueError(f"invalid 'extends' entry in {resolved}: {parent_ref!r}")
+        parent_path = Path(parent_ref)
+        if not parent_path.is_absolute():
+            parent_path = (resolved.parent / parent_path).resolve()
+        parent_spec, parent_deps = load_spec_with_deps(parent_path, _seen=(*_seen, resolved))
+        deps.extend(parent_deps)
+        merged = _deep_merge_spec(merged, parent_spec)
+
+    merged = _deep_merge_spec(merged, raw)
+    return merged, deps
+
+
+def load_spec(spec_path: Path) -> dict[str, Any]:
+    spec, _ = load_spec_with_deps(spec_path)
+    return spec
 
 
 def color_of(palette: dict[str, str], token: str | None, default: str = "cyan") -> str:
@@ -1256,11 +1337,37 @@ def render_card(
 """
 
 
+def _light_svg_name(fname: str) -> str:
+    stem, ext = fname.rsplit(".", 1)
+    return f"{stem}-light.{ext}"
+
+
+def _img_tag(
+    prefix: str,
+    fname: str,
+    alt: str,
+    width: str | None = None,
+    has_light: bool = False,
+) -> str:
+    w_attr = f' width="{width}"' if width else ""
+    img = f'<img src="{prefix}/{fname}"{w_attr} alt="{alt}"/>'
+    if not has_light:
+        return img
+    light_fname = _light_svg_name(fname)
+    return (
+        "<picture>"
+        f'<source media="(prefers-color-scheme: light)" srcset="{prefix}/{light_fname}"/>'
+        f"{img}"
+        "</picture>"
+    )
+
+
 def render_readme(
     spec: dict[str, Any],
     asset_prefix: str,
     nav_files: list[tuple[dict[str, Any], str]],
     card_files: list[tuple[dict[str, Any], str]],
+    has_light: bool = False,
 ) -> str:
     sections: list[str] = []
     prefix = asset_prefix.rstrip("/")
@@ -1268,14 +1375,15 @@ def render_readme(
     if "hero" in spec:
         alt = esc(derive_hero_alt(spec["hero"]))
         hero_url = spec["hero"].get("url")
-        img = f'<img src="{prefix}/hero.svg" width="100%" alt="{alt}"/>'
+        img = _img_tag(prefix, "hero.svg", alt, width="100%", has_light=has_light)
         if hero_url:
             img = f'<a href="{esc(hero_url)}">{img}</a>'
         sections.append(f'<p align="center">\n  {img}\n</p>')
 
     if nav_files:
         pills = [
-            f'  <a href="{esc(item["url"])}"><img src="{prefix}/{fname}" alt="{esc(item["label"])}"/></a>'
+            f'  <a href="{esc(item["url"])}">'
+            f'{_img_tag(prefix, fname, esc(item["label"]), has_light=has_light)}</a>'
             for item, fname in nav_files
         ]
         sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
@@ -1283,7 +1391,7 @@ def render_readme(
     if "feature" in spec:
         feat = spec["feature"]
         alt = esc(feat.get("alt") or feat.get("title", "Featured work"))
-        img = f'<img src="{prefix}/feature.svg" width="100%" alt="{alt}"/>'
+        img = _img_tag(prefix, "feature.svg", alt, width="100%", has_light=has_light)
         if feat.get("url"):
             sections.append(
                 f'<p align="center">\n  <a href="{esc(feat["url"])}">\n    {img}\n  </a>\n</p>'
@@ -1295,11 +1403,11 @@ def render_readme(
         rows: list[str] = []
         for idx in range(0, len(card_files), 2):
             pair = card_files[idx : idx + 2]
-            width = "48.8%" if len(pair) == 2 else "48.8%"
+            width = "48.8%"
             cells = []
             for card, fname in pair:
                 alt = esc(card.get("alt") or card.get("title", "Card"))
-                img = f'<img src="{prefix}/{fname}" width="{width}" alt="{alt}"/>'
+                img = _img_tag(prefix, fname, alt, width=width, has_light=has_light)
                 if card.get("url"):
                     cells.append(f'  <a href="{esc(card["url"])}">{img}</a>')
                 else:
@@ -1343,6 +1451,17 @@ def render_bundle(
 ) -> tuple[dict[str, str], str]:
     """Render all SVG modules and README markdown block in memory."""
     palette = resolve_palette(spec)
+    has_light = bool(spec.get("light_palette"))
+    light_palette = (
+        resolve_palette(
+            spec,
+            palette_key="light_palette",
+            overrides_key="light_palette_overrides",
+            default_palette="warm-paper",
+        )
+        if has_light
+        else None
+    )
     auto_wrap = bool(spec.get("auto_wrap", False))
     svgs: dict[str, str] = {}
 
@@ -1359,23 +1478,37 @@ def render_bundle(
 
     if "hero" in spec:
         emit("hero.svg", render_hero(spec["hero"], palette, base_dir=base_dir, auto_wrap=auto_wrap))
+        if light_palette is not None:
+            emit(
+                "hero-light.svg",
+                render_hero(spec["hero"], light_palette, base_dir=base_dir, auto_wrap=auto_wrap),
+            )
 
     nav_files: list[tuple[dict[str, Any], str]] = []
     for item in spec.get("nav", []):
         fname = f"nav-{slugify(item.get('slug') or item['label'])}.svg"
         emit(fname, render_nav_pill(item, palette))
+        if light_palette is not None:
+            emit(_light_svg_name(fname), render_nav_pill(item, light_palette))
         nav_files.append((item, fname))
 
     if "feature" in spec:
         emit("feature.svg", render_feature(spec["feature"], palette, auto_wrap=auto_wrap))
+        if light_palette is not None:
+            emit(
+                "feature-light.svg",
+                render_feature(spec["feature"], light_palette, auto_wrap=auto_wrap),
+            )
 
     card_files: list[tuple[dict[str, Any], str]] = []
     for card in spec.get("cards", []):
         fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
         emit(fname, render_card(card, palette, auto_wrap=auto_wrap))
+        if light_palette is not None:
+            emit(_light_svg_name(fname), render_card(card, light_palette, auto_wrap=auto_wrap))
         card_files.append((card, fname))
 
-    readme_block = render_readme(spec, asset_prefix, nav_files, card_files)
+    readme_block = render_readme(spec, asset_prefix, nav_files, card_files, has_light=has_light)
     return svgs, readme_block
 
 
@@ -1559,7 +1692,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        spec = load_spec(spec_path)
         out_dir = Path(args.out)
         readme_path = Path(args.readme) if args.readme else None
         update_readme_path = Path(args.update_readme) if args.update_readme else None
