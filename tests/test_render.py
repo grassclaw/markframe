@@ -729,6 +729,17 @@ class TestMarkframe(unittest.TestCase):
             self.assertIn("Layout / Validation Issues", bad_html)
             self.assertIn("hero.schematic.status", bad_html)
 
+    def test_json_schema_matches_palettes_and_bundled_specs(self) -> None:
+        schema = json.loads((ROOT / "spec.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(schema["$defs"]["paletteName"]["enum"]),
+            set(render.PALETTES.keys()),
+        )
+        allowed_top = set(schema["properties"].keys())
+        for spec_file in (ROOT / "spec.json", ROOT / "examples" / "security-architect" / "spec.json"):
+            data = json.loads(spec_file.read_text(encoding="utf-8"))
+            self.assertTrue(set(data.keys()).issubset(allowed_top), f"unexpected keys in {spec_file}")
+
 
 if __name__ == "__main__":
     unittest.main()
