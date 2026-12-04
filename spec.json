@@ -1,4 +1,5 @@
 {
+  "$schema": "./spec.schema.json",
   "palette": "spectral-navy",
   "hero": {
     "eyebrow": "AGENT SKILL  ·  ZERO-DEPENDENCY SVG RENDERER",
@@ -103,5 +104,6 @@
       "footer": "STDLIB ONLY  ·  --check gate built in"
     }
   ],
-  "attribution": false
+  "attribution": false,
+  "divider": true
 }

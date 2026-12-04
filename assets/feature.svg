@@ -16,8 +16,8 @@
 
     <text x="28" y="34" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.4">WHY SELF-HOSTED SVGS</text>
 
-    <rect x="704" y="16" width="128" height="26" rx="13" fill="#111d3a" stroke="#304470"/>
-    <text x="768" y="33" text-anchor="middle" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">SEE SKILL.MD ↗</text>
+    <rect x="713" y="16" width="119" height="26" rx="13" fill="#111d3a" stroke="#304470"/>
+    <text x="772" y="33" text-anchor="middle" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">SEE SKILL.MD ↗</text>
 
     <text x="28" y="66" fill="#f1f5fb" font-family="Georgia, 'Times New Roman', serif" font-size="20.5" font-weight="700">Editorial dark- and light-mode READMEs without external services</text>
     <text x="28" y="92" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">GitHub strips CSS from Markdown, pushing profiles toward noisy shields.io walls and flaky stat cards.</text>
