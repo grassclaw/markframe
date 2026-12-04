@@ -226,6 +226,61 @@ class TestMarkframe(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render.load_mark_artwork({"svg_file": "bad_embed.svg"}, base_dir=tmp_path)
 
+    def test_hero_mark_supports_safe_svg_animation_and_rejects_unsafe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            anim_svg = tmp_path / "anim.svg"
+            anim_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">'
+                '<defs><style>@keyframes tilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(20deg); } } .shape { animation: tilt 6s infinite; }</style></defs>'
+                '<g class="shape"><path d="M 5 5 L 35 5 L 20 35 Z" fill="#38bdf8">'
+                '<animate attributeName="d" values="M 5 5 L 35 5 L 20 35 Z;M 5 8 L 35 8 L 20 32 Z;M 5 5 L 35 5 L 20 35 Z" keyTimes="0;0.5;1" dur="6s" repeatCount="indefinite"/>'
+                '</path></g></svg>',
+                encoding="utf-8",
+            )
+            spec = {
+                "palette": "spectral-navy",
+                "hero": {
+                    "wordmark": "BEACON",
+                    "eyebrow": "ANIMATED MARK",
+                    "mark": {
+                        "svg_file": "anim.svg",
+                        "preserve_colors": True,
+                        "tile_sheen": "#e2e8f0",
+                        "tile_sheen_dur": "7.5s",
+                    },
+                    "headline": ["Calm motion."],
+                    "subtitle": ["Pure CSS and SMIL inside a GitHub-safe SVG."],
+                    "schematic": {"status": "alive", "status_pulse": True},
+                },
+                "attribution": False,
+            }
+            out_dir = tmp_path / "assets"
+            render.build_from_spec(spec, out_dir, check=True, base_dir=tmp_path)
+            hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
+            self.assertIn("@keyframes tilt", hero_svg)
+            self.assertIn('attributeName="d"', hero_svg)
+            self.assertIn("mfTileSheen", hero_svg)
+            self.assertIn("mfStatusRing", hero_svg)
+
+            bad_css = tmp_path / "bad_css.svg"
+            bad_css.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                '<style>.x { background: url(https://evil.example/a.png); }</style></svg>',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                render.load_mark_artwork({"svg_file": "bad_css.svg"}, base_dir=tmp_path)
+
+            bad_anim = tmp_path / "bad_anim.svg"
+            bad_anim.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                '<path d="M 0 0 L 10 10"><animate attributeName="href" values="javascript:alert(1)" dur="1s"/></path></svg>',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                render.load_mark_artwork({"svg_file": "bad_anim.svg"}, base_dir=tmp_path)
+
     def test_update_readme_preserves_body_and_is_idempotent(self) -> None:
         spec = {
             "palette": "github-slate",

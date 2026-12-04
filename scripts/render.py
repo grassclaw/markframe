@@ -31,10 +31,14 @@ SKIP_GEOMETRY_CONTAINERS = frozenset({"defs", "clipPath", "mask", "pattern", "sy
 SAFE_ARTWORK_TAGS = frozenset(
     {
         "defs",
+        "style",
         "linearGradient",
         "radialGradient",
         "stop",
         "clipPath",
+        "mask",
+        "filter",
+        "feGaussianBlur",
         "g",
         "path",
         "circle",
@@ -43,11 +47,14 @@ SAFE_ARTWORK_TAGS = frozenset(
         "polygon",
         "polyline",
         "line",
+        "animate",
+        "animateTransform",
     }
 )
 SAFE_ARTWORK_ATTRS = frozenset(
     {
         "id",
+        "class",
         "d",
         "fill",
         "fill-rule",
@@ -59,6 +66,8 @@ SAFE_ARTWORK_ATTRS = frozenset(
         "stroke-opacity",
         "opacity",
         "clip-path",
+        "mask",
+        "filter",
         "transform",
         "cx",
         "cy",
@@ -82,12 +91,35 @@ SAFE_ARTWORK_ATTRS = frozenset(
         "spreadMethod",
         "fx",
         "fy",
+        "stdDeviation",
+        "attributeName",
+        "values",
+        "keyTimes",
+        "keySplines",
+        "calcMode",
+        "dur",
+        "repeatCount",
+        "begin",
+        "type",
+        "from",
+        "to",
     }
 )
+SAFE_ANIMATE_ATTRS = frozenset(
+    {"d", "opacity", "transform", "cx", "cy", "r", "rx", "ry", "x", "y", "stroke-dashoffset"}
+)
+FORBIDDEN_STYLE_PATTERNS = (
+    re.compile(r"@import\b", re.IGNORECASE),
+    re.compile(r"javascript\s*:", re.IGNORECASE),
+    re.compile(r"expression\s*\(", re.IGNORECASE),
+    re.compile(r"behavior\s*:", re.IGNORECASE),
+    re.compile(r"url\s*\(\s*['\"]?\s*(?:https?:|//|data:)", re.IGNORECASE),
+)
+SAFE_CLASS_RE = re.compile(r"^[A-Za-z0-9_\-\s]+$")
 SAFE_TRANSFORM_RE = re.compile(
     r"^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\(\s*[-+0-9.,\sEe]+\)\s*)+$"
 )
-SAFE_ATTR_VAL_RE = re.compile(r"^[A-Za-z0-9#.,+\-%\s()_:]+$")
+SAFE_ATTR_VAL_RE = re.compile(r"^[A-Za-z0-9#.,+\-%\s()_:;]+$")
 
 PALETTES: dict[str, dict[str, str]] = {
     "spectral-navy": {
@@ -232,12 +264,32 @@ def _collect_visible_paths(elem: ET.Element, out: list[tuple[str, str | None]]) 
         _collect_visible_paths(child, out)
 
 
+def _sanitize_style_text(css: str) -> str:
+    if "<" in css or ">" in css:
+        raise ValueError("hero.mark <style> may not contain angle brackets")
+    for pattern in FORBIDDEN_STYLE_PATTERNS:
+        if pattern.search(css):
+            raise ValueError("hero.mark <style> contains forbidden CSS construct")
+    return css.strip()
+
+
 def _sanitize_artwork_element(elem: ET.Element, id_prefix: str, indent: int = 8) -> str:
     name = _local_tag(elem.tag)
     if name in ("metadata", "title", "desc"):
         return ""
     if name not in SAFE_ARTWORK_TAGS:
         raise ValueError(f"hero.mark preserve_colors disallows SVG element <{name}>")
+
+    pad = " " * indent
+    if name == "style":
+        css_text = _sanitize_style_text(elem.text or "")
+        if not css_text:
+            return ""
+        return f"{pad}<style>{css_text}</style>"
+
+    anim_attr = (elem.attrib.get("attributeName") or "").strip() if name in ("animate", "animateTransform") else ""
+    if name in ("animate", "animateTransform") and anim_attr not in SAFE_ANIMATE_ATTRS:
+        raise ValueError(f"hero.mark disallows animated attributeName {anim_attr!r}")
 
     attrs: list[str] = []
     for raw_k, raw_v in elem.attrib.items():
@@ -250,13 +302,20 @@ def _sanitize_artwork_element(elem: ET.Element, id_prefix: str, indent: int = 8)
             if not SAFE_ID_RE.fullmatch(val):
                 raise ValueError(f"hero.mark contains invalid SVG id {val!r}")
             val = f"{id_prefix}{val}"
+        elif raw_k == "class":
+            if not SAFE_CLASS_RE.fullmatch(val):
+                raise ValueError(f"hero.mark contains invalid class {val!r}")
         elif raw_k == "d":
             if not SAFE_PATH_D_RE.fullmatch(val):
                 raise ValueError("hero.mark contains unsupported characters in SVG path data")
+        elif raw_k == "values" and name == "animate" and anim_attr == "d":
+            frames = [frame.strip() for frame in val.split(";") if frame.strip()]
+            if not frames or any(not SAFE_PATH_D_RE.fullmatch(frame) for frame in frames):
+                raise ValueError("hero.mark <animate> values contain unsupported SVG path data")
         elif raw_k == "transform":
             if not SAFE_TRANSFORM_RE.fullmatch(val):
                 raise ValueError(f"hero.mark contains unsupported SVG transform {val!r}")
-        elif raw_k in ("fill", "stroke", "clip-path"):
+        elif raw_k in ("fill", "stroke", "clip-path", "mask", "filter"):
             m = URL_REF_RE.fullmatch(val)
             if m:
                 val = f"url(#{id_prefix}{m.group(1)})"
@@ -267,7 +326,6 @@ def _sanitize_artwork_element(elem: ET.Element, id_prefix: str, indent: int = 8)
                 raise ValueError(f"hero.mark contains unsupported {raw_k} value {val!r}")
         attrs.append(f'{raw_k}="{esc(val)}"')
 
-    pad = " " * indent
     attr_str = (" " + " ".join(attrs)) if attrs else ""
     children = [
         rendered
@@ -381,21 +439,57 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
         tile_from = color_of(p, mark.get("tile_from"), "border_light")
         tile_to = color_of(p, mark.get("tile_to"), "subcard")
         tile_border = color_of(p, mark.get("tile_border"), "border_light")
+        tile_sheen = mark.get("tile_sheen")
+        sheen_dur = str(mark.get("tile_sheen_dur", "7.5s"))
+        if not re.fullmatch(r"\d+(?:\.\d+)?s", sheen_dur):
+            raise ValueError(f"hero.mark.tile_sheen_dur must be seconds like '7.5s', got {sheen_dur!r}")
+        full_bleed = bool(mark.get("full_bleed"))
         mark_defs = (
             f'    <linearGradient id="markTile" x1="0" y1="0" x2="1" y2="1">\n'
             f'      <stop offset="0%" stop-color="{tile_from}"/>\n'
             f'      <stop offset="100%" stop-color="{tile_to}"/>\n'
             f"    </linearGradient>\n"
+            f'    <clipPath id="markTileClip">\n'
+            f'      <rect x="36" y="22" width="40" height="42" rx="10"/>\n'
+            f"    </clipPath>\n"
         )
+        sheen_svg = ""
+        if tile_sheen:
+            sheen_color = color_of(p, tile_sheen if isinstance(tile_sheen, str) else None, "fg")
+            mark_defs += (
+                f'    <linearGradient id="markSheen" x1="0" y1="0" x2="1" y2="1">\n'
+                f'      <stop offset="0%" stop-color="{sheen_color}" stop-opacity="0"/>\n'
+                f'      <stop offset="50%" stop-color="{sheen_color}" stop-opacity="1"/>\n'
+                f'      <stop offset="100%" stop-color="{sheen_color}" stop-opacity="0"/>\n'
+                f"    </linearGradient>\n"
+                f"    <style>\n"
+                f"      @keyframes mfTileSheen {{ 0%, 26% {{ transform: translateX(-46px); opacity: 0; }} 48% {{ opacity: 0.22; }} 72%, 100% {{ transform: translateX(52px); opacity: 0; }} }}\n"
+                f"      .mf-tile-sheen {{ opacity: 0; animation: mfTileSheen {sheen_dur} ease-in-out infinite; }}\n"
+                f"      @media (prefers-reduced-motion: reduce) {{ .mf-tile-sheen {{ animation: none !important; opacity: 0 !important; }} }}\n"
+                f"    </style>\n"
+            )
+            sheen_svg = (
+                '      <rect class="mf-tile-sheen" x="30" y="20" width="22" height="46" '
+                'transform="skewX(-18)" fill="url(#markSheen)"/>\n'
+            )
+
         if mark.get("preserve_colors"):
             view_box, inner_svg = load_mark_artwork(mark, base_dir=base_dir)
+            if full_bleed:
+                ix, iy, iw, ih = 36, 22, 40, 42
+            else:
+                ix, iy, iw, ih = 39, 25, 34, 36
             tile_svg = (
-                f'    <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)" '
-                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
-                f'    <svg x="40" y="26" width="32" height="34" viewBox="{esc(view_box)}" '
+                f'    <g clip-path="url(#markTileClip)">\n'
+                f'      <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)"/>\n'
+                f"{sheen_svg}"
+                f'      <svg x="{ix}" y="{iy}" width="{iw}" height="{ih}" viewBox="{esc(view_box)}" '
                 f'preserveAspectRatio="xMidYMid meet">\n'
                 f"{inner_svg}\n"
-                f"    </svg>\n"
+                f"      </svg>\n"
+                f"    </g>\n"
+                f'    <rect x="36.5" y="22.5" width="39" height="41" rx="9.5" '
+                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
             )
         else:
             view_box, mark_paths = load_mark_geometry(mark, base_dir=base_dir)
@@ -407,12 +501,16 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
                 for d_attr, rule in mark_paths
             )
             tile_svg = (
-                f'    <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)" '
-                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
-                f'    <svg x="41" y="27" width="30" height="32" viewBox="{esc(view_box)}" '
+                f'    <g clip-path="url(#markTileClip)">\n'
+                f'      <rect x="36" y="22" width="40" height="42" rx="10" fill="url(#markTile)"/>\n'
+                f"{sheen_svg}"
+                f'      <svg x="41" y="27" width="30" height="32" viewBox="{esc(view_box)}" '
                 f'preserveAspectRatio="xMidYMid meet">\n'
                 f"{path_tags}\n"
-                f"    </svg>\n"
+                f"      </svg>\n"
+                f"    </g>\n"
+                f'    <rect x="36.5" y="22.5" width="39" height="41" rx="9.5" '
+                f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
             )
         if wordmark:
             lockup_text = (
@@ -483,6 +581,19 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
         right = schematic.get("right", {"title": "OUT", "sub": "verified"})
         status = esc(schematic.get("status", "status: nominal"))
         status_color = color_of(p, schematic.get("status_accent"), "teal")
+        status_pulse = bool(schematic.get("status_pulse"))
+        status_ring_svg = ""
+        if status_pulse:
+            mark_defs += (
+                "    <style>\n"
+                "      @keyframes mfStatusRing { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(2.0); opacity: 0; } }\n"
+                "      .mf-status-ring { transform-box: fill-box; transform-origin: center; animation: mfStatusRing 3.8s ease-out infinite; }\n"
+                "      @media (prefers-reduced-motion: reduce) { .mf-status-ring { animation: none !important; opacity: 0 !important; } }\n"
+                "    </style>\n"
+            )
+            status_ring_svg = (
+                f'      <circle class="mf-status-ring" cx="30" cy="133" r="3.2" fill="none" stroke="{status_color}" stroke-width="1.2"/>\n'
+            )
         schematic_svg = f"""
     <g transform="translate(528, {schematic_y})">
       <rect x="0" y="0" width="296" height="162" rx="12" fill="{p['card']}" fill-opacity="0.92" stroke="{p['border']}"/>
@@ -509,7 +620,7 @@ def render_hero(hero: dict[str, Any], p: dict[str, str], base_dir: Path | None =
       <text x="253" y="88" text-anchor="middle" fill="{p['muted']}" font-family="{SANS}" font-size="10">{esc(right.get('sub', ''))}</text>
 
       <rect x="16" y="120" width="264" height="26" rx="6" fill="{p['bg']}" stroke="{p['border']}"/>
-      <circle cx="30" cy="133" r="3" fill="{status_color}"/>
+{status_ring_svg}      <circle cx="30" cy="133" r="3" fill="{status_color}"/>
       <text x="41" y="137" fill="{p['muted']}" font-family="{MONO}" font-size="10">{status}</text>
     </g>"""
 
