@@ -15,8 +15,8 @@
     <text x="775" y="29" text-anchor="middle" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">SEE EXAMPLE ↗</text>
 
     <text x="24" y="55" fill="#f1f5fb" font-family="Georgia, 'Times New Roman', serif" font-size="17.5" font-weight="700">Frame entire READMEs without breaking hand-written Markdown</text>
-    <text x="24" y="78" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">Drop &lt;!-- markframe:block:&lt;id&gt; --&gt; anywhere in README.md to splice data tables, stats strips, section ribbons, flow diagrams, or</text>
-    <text x="24" y="97" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">callouts while keeping surrounding prose untouched.</text>
+    <text x="24" y="78" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">Drop &lt;!-- markframe:block:&lt;id&gt; --&gt; anywhere in README.md to splice tables, code blocks, stats strips, section ribbons, diagrams, or</text>
+    <text x="24" y="97" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">callouts while keeping prose untouched.</text>
   </g>
   <rect x="0.5" y="0.5" width="859" height="117" rx="12" stroke="#243356"/>
 </svg>
