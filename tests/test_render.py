@@ -3160,27 +3160,36 @@ class TestMarkframe(unittest.TestCase):
             {"label": "SVG <Render>", "value": "14 ms", "delta": "-68%", "detail": "Dark & light", "accent": "teal"},
             {"label": "Coverage", "value": "100%", "delta": "verified", "detail": "XML + bounds", "accent": "blue"},
         ]
-        # Render all 3 transparent 820px variants across dark and light palettes, verifying transparency and XML escaping.
+        # Render all 3 transparent 820px variants across dark and light palettes, verifying rendered fields and transparency.
         for variant in ("monograph", "ticker", "tiles"):
+            stats_obj: dict[str, object] = {
+                "variant": variant,
+                "eyebrow": f"Stats <{variant}>",
+                "meta": "VERIFIED",
+                "items": base_items,
+            }
+            if variant != "ticker":
+                stats_obj["caption"] = "METRICS -- TRANSPARENT 820PX"
             spec = {
                 "palette": "spectral-navy",
                 "light_palette": "warm-paper",
-                "stats": {
-                    "variant": variant,
-                    "eyebrow": f"Stats <{variant}>",
-                    "meta": "VERIFIED",
-                    "caption": "METRICS -- TRANSPARENT 820PX",
-                    "items": base_items,
-                },
+                "stats": stats_obj,
                 "attribution": False,
             }
             self.assertEqual(render.validate_layout(spec), [])
             svgs, md = render.render_bundle(spec, check=True)
             self.assertEqual(set(svgs.keys()), {"stats.svg", "stats-light.svg"})
-            self.assertIn('width="820"', svgs["stats.svg"])
-            self.assertIn("SVG &lt;RENDER&gt;", svgs["stats.svg"])
-            self.assertIn("Dark &amp; light", svgs["stats.svg"])
-            self.assertNotIn('fill="#070d1d"', svgs["stats.svg"])
+            dark_svg = svgs["stats.svg"]
+            self.assertIn('width="820"', dark_svg)
+            self.assertIn(f"STATS &lt;{variant.upper()}&gt;", dark_svg)
+            self.assertIn(">VERIFIED<", dark_svg)
+            self.assertIn(">-68%<", dark_svg)
+            self.assertIn("SVG &lt;RENDER&gt;", dark_svg)
+            self.assertIn("Dark &amp; light", dark_svg)
+            if variant != "ticker":
+                self.assertIn("METRICS -- TRANSPARENT 820PX", dark_svg)
+            self.assertNotIn('fill="#070d1d"', dark_svg)
+            self.assertNotIn('fill="#0d162d"', dark_svg)
             self.assertNotIn('fill="#faf8f5"', svgs["stats-light.svg"])
             self.assertIn("stats-light.svg", md)
 
@@ -3225,17 +3234,29 @@ class TestMarkframe(unittest.TestCase):
             ({"stats": {"variant": "monograph", "items": [{"label": "A", "value": "1", "delta": "bad\uffff"}, {"label": "B", "value": "2"}]}}, "stats.items[0].delta contains XML-illegal"),
             ({"stats": {"variant": "monograph", "items": [{"label": None, "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.items[0].label is required"),
             ({"stats": {"variant": "monograph", "items": [{"label": "A", "value": None}, {"label": "B", "value": "2"}]}}, "stats.items[0].value is required"),
+            ({"stats": {"variant": "monograph", "items": [{"label": "A", "value": "1"}, "not-a-dict"]}}, "stats.items[1] must be an object"),
+            ({"stats": {"variant": "monograph", "eyebrow": "E" * 130, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow overflows 820px"),
+            ({"stats": {"variant": "monograph", "meta": "M" * 130, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.meta overflows 820px"),
             ({"stats": {"variant": "monograph", "eyebrow": "E" * 90, "meta": "M" * 40, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow collides with meta"),
             ({"stats": {"variant": "monograph", "caption": "C" * 160, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.caption overflows 820px"),
+            ({"stats": {"variant": "monograph", "items": [{"label": "L" * 40, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label overflows"),
             ({"stats": {"variant": "monograph", "items": [{"label": "L" * 20, "delta": "D" * 20, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label collides with delta"),
             ({"stats": {"variant": "monograph", "items": [{"label": "A", "value": "9" * 20}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].value overflows"),
             ({"stats": {"variant": "monograph", "items": [{"label": "A", "value": "1", "detail": "D" * 50}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].detail overflows"),
+            ({"stats": {"variant": "ticker", "eyebrow": "E" * 140, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow overflows 820px"),
+            ({"stats": {"variant": "ticker", "meta": "M" * 140, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.meta overflows 820px"),
             ({"stats": {"variant": "ticker", "eyebrow": "E" * 90, "meta": "M" * 40, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow collides with meta"),
+            ({"stats": {"variant": "ticker", "items": [{"label": "L" * 40, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label overflows"),
             ({"stats": {"variant": "ticker", "items": [{"label": "L" * 20, "delta": "D" * 20, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label collides with delta"),
             ({"stats": {"variant": "ticker", "items": [{"label": "A", "value": "9" * 20}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].value overflows"),
+            ({"stats": {"variant": "ticker", "items": [{"label": "A", "value": "1", "detail": "D" * 50}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].detail overflows"),
+            ({"stats": {"variant": "tiles", "eyebrow": "E" * 140, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow overflows 792px"),
+            ({"stats": {"variant": "tiles", "meta": "M" * 140, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.meta overflows 792px"),
             ({"stats": {"variant": "tiles", "eyebrow": "E" * 90, "meta": "M" * 40, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.eyebrow collides with meta"),
+            ({"stats": {"variant": "tiles", "items": [{"label": "L" * 40, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label overflows"),
             ({"stats": {"variant": "tiles", "items": [{"label": "L" * 20, "delta": "D" * 20, "value": "1"}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].label collides with delta"),
             ({"stats": {"variant": "tiles", "items": [{"label": "A", "value": "9" * 20}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].value overflows"),
+            ({"stats": {"variant": "tiles", "items": [{"label": "A", "value": "1", "detail": "D" * 50}, {"label": "B", "value": "2"}, {"label": "C", "value": "3"}, {"label": "D", "value": "4"}]}}, "stats.items[0].detail overflows"),
             ({"stats": {"variant": "tiles", "caption": "C" * 160, "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}, "stats.caption overflows 820px"),
         ]
         for idx, (spec, needle) in enumerate(bad_cases):
@@ -3296,6 +3317,25 @@ class TestMarkframe(unittest.TestCase):
         str1 = render._apply_readme_updates("# Doc\n\n<!-- markframe:block:k1 -->\n", st_top_md, st_blocks_md)
         str2 = render._apply_readme_updates(str1, st_top_md, st_blocks_md)
         self.assertEqual(str2, str1)
+        # Native URL linking (header and headerless caption), pipe escaping, and preview HTML safety.
+        linked_hdr = render.render_stats_native(
+            {
+                "eyebrow": "Telemetry",
+                "url": "https://example.com/metrics",
+                "items": [{"label": "A|B", "value": "1\\|2", "delta": "+1|0", "detail": "x|y <script>1</script>"}, {"label": "C", "value": "3"}],
+            }
+        )
+        self.assertIn("<sub>[Telemetry](https://example.com/metrics)</sub>", linked_hdr)
+        self.assertIn("A&#124;B", linked_hdr)
+        self.assertIn("1&#92;&#124;2", linked_hdr)
+        prev_stats = render._render_preview_native_md(linked_hdr)
+        self.assertNotIn("<script>1</script>", prev_stats)
+        self.assertIn("&lt;script&gt;1&lt;/script&gt;", prev_stats)
+        self.assertIn('<a href="https://example.com/metrics">Telemetry</a>', prev_stats)
+        linked_cap = render.render_stats_native(
+            {"caption": "Benchmarks", "url": "https://example.com/bench", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}
+        )
+        self.assertIn("<sub>[Benchmarks](https://example.com/bench)</sub>", linked_cap)
 
         # Links collected via collect_stats_urls for top-level stats and named blocks.
         with tempfile.TemporaryDirectory() as tmp:
