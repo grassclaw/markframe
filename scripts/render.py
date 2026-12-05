@@ -28,6 +28,17 @@ MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
 README_START_MARKER = "<!-- markframe:start -->"
 README_END_MARKER = "<!-- markframe:end -->"
+BLOCK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+BLOCK_ANY_MARKER_RE = re.compile(r"<!--\s*markframe:block:([^\s>]+)\s*-->")
+
+CALLOUT_PRESETS: dict[str, tuple[str, str]] = {
+    "note": ("blue", "NOTE"),
+    "tip": ("teal", "TIP"),
+    "important": ("violet", "IMPORTANT"),
+    "warning": ("amber", "WARNING"),
+    "caution": ("coral", "CAUTION"),
+}
+BLOCK_TYPES = frozenset({"stats", "section", "diagram", "callout", "feature", "cards"})
 
 # Cross-platform proportional glyph advance widths (in em units, calibrated
 # against Helvetica/Arial for sans and Georgia for serif, with a 4% safety
@@ -73,7 +84,10 @@ SERIF_WIDTHS: dict[str, float] = {
     "Y": 0.630, "Z": 0.620,
 }
 
-MANAGED_SVG_RE = re.compile(r"^(?:hero|feature|nav-[a-z0-9-]+|card-[a-z0-9-]+)(?:-light)?\.svg$")
+MANAGED_SVG_RE = re.compile(
+    r"^(?:hero|feature|stats|diagram|callout|"
+    r"(?:nav|card|feature|stats|section|diagram|callout)-[a-z0-9-]+)(?:-light)?\.svg$"
+)
 
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
 SAFE_PATH_D_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$")
@@ -519,6 +533,15 @@ def feature_cta_width(cta: str) -> int:
     return max(84, round(measure_text_px(cta, 10.5, family="mono", bold=True) + 28))
 
 
+def section_meta_width(meta: str) -> int:
+    return max(64, round(measure_text_px(meta, 10.5, family="mono") + 24))
+
+
+def diagram_arrow_gap(nodes: list[dict[str, Any]]) -> int:
+    has_edge_label = any(bool(str(node.get("arrow_label", "")).strip()) for node in nodes[:-1])
+    return 46 if has_edge_label else 34
+
+
 def derive_hero_alt(hero: dict[str, Any]) -> str:
     explicit = (hero.get("alt") or "").strip()
     if explicit:
@@ -536,6 +559,60 @@ def derive_hero_alt(hero: dict[str, Any]) -> str:
     if wordmark:
         return wordmark
     return "Header"
+
+
+def derive_stats_alt(stats: dict[str, Any]) -> str:
+    explicit = (stats.get("alt") or "").strip()
+    if explicit:
+        return explicit
+    eyebrow = str(stats.get("eyebrow", "")).strip()
+    items = stats.get("items") or []
+    summary = ", ".join(
+        f"{str(it.get('label', '')).strip()}: {str(it.get('value', '')).strip()}"
+        for it in items
+        if isinstance(it, dict) and (it.get("label") or it.get("value"))
+    )
+    if eyebrow and summary:
+        return f"{eyebrow} -- {summary}"
+    return summary or eyebrow or "Metrics"
+
+
+def derive_section_alt(section: dict[str, Any]) -> str:
+    explicit = (section.get("alt") or "").strip()
+    if explicit:
+        return explicit
+    idx = str(section.get("index", "")).strip()
+    title = str(section.get("title", "")).strip()
+    if idx and title:
+        return f"{idx} -- {title}"
+    return title or "Section"
+
+
+def derive_diagram_alt(diagram: dict[str, Any]) -> str:
+    explicit = (diagram.get("alt") or "").strip()
+    if explicit:
+        return explicit
+    title = str(diagram.get("title", "ARCHITECTURE")).strip()
+    nodes = diagram.get("nodes") or []
+    chain = " → ".join(
+        str(n.get("title", "")).strip() for n in nodes if isinstance(n, dict) and str(n.get("title", "")).strip()
+    )
+    if title and chain:
+        return f"{title} -- {chain}"
+    return chain or title or "Diagram"
+
+
+def derive_callout_alt(callout: dict[str, Any]) -> str:
+    explicit = (callout.get("alt") or "").strip()
+    if explicit:
+        return explicit
+    kind = str(callout.get("kind", "note")).lower()
+    _, default_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
+    badge = str(callout.get("badge") or default_badge).strip()
+    title = str(callout.get("title", "")).strip()
+    if badge and title:
+        return f"{badge}: {title}"
+    return title or badge or "Notice"
 
 
 def github_heading_slug(heading: str) -> str:
@@ -582,6 +659,286 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
         counts[base] = seen + 1
         anchors.add(base if seen == 0 else f"{base}-{seen}")
     return anchors
+
+
+def _validate_feature_layout(
+    feat: Any,
+    prefix: str,
+    auto_wrap: bool,
+    errors: list[str],
+) -> None:
+    if not isinstance(feat, dict):
+        errors.append(f"{prefix} must be an object")
+        return
+    if feat.get("url") and not is_safe_url(str(feat["url"])):
+        errors.append(f"{prefix}.url uses disallowed URL scheme: {feat['url']!r}")
+    feat_wrap = bool(feat.get("auto_wrap", auto_wrap))
+    cta_raw = str(feat.get("cta", "OPEN ↗"))
+    cta_x = 832 - feature_cta_width(cta_raw)
+    eb = str(feat.get("eyebrow", ""))
+    eb_w = measure_text_px(eb, 10.5, family="mono", bold=True, letter_spacing=1.4)
+    if 28 + eb_w > cta_x - 12:
+        errors.append(f"{prefix}.eyebrow collides with CTA pill ({28 + eb_w:.0f}px > {cta_x - 12}px)")
+
+    for field, size, fam, bold in (
+        ("title", 20.5, "serif", True),
+        ("lead", 13.0, "sans", False),
+        ("lead_emphasis", 13.0, "sans", False),
+    ):
+        val = str(feat.get(field, ""))
+        w = measure_text_px(val, size, family=fam, bold=bold)
+        if w > 804:
+            errors.append(f"{prefix}.{field} overflows 804px ({w:.0f}px > 804px)")
+
+    pillars = feat.get("pillars", [])
+    if not isinstance(pillars, list) or not pillars or len(pillars) > 4:
+        count = len(pillars) if isinstance(pillars, list) else type(pillars).__name__
+        errors.append(f"{prefix}.pillars must have 1 to 4 items, got {count}")
+    else:
+        n = len(pillars)
+        card_w = (804 - 12 * (n - 1)) // n
+        inner_w = card_w - 28
+        for pi, pillar in enumerate(pillars):
+            p_label = str(pillar.get("label", f"0{pi + 1}"))
+            lw = measure_text_px(p_label, 10, family="mono", bold=True)
+            if lw > inner_w:
+                errors.append(f"{prefix}.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
+            raw_pl = pillar.get("lines", [])
+            if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
+                errors.append(f"{prefix}.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
+            p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
+            for li, line in enumerate(p_lines):
+                w = measure_text_px(line, 12.0, family="sans")
+                if w > inner_w:
+                    errors.append(
+                        f"{prefix}.pillars[{pi}].lines[{li}] overflows ({w:.0f}px > {inner_w}px): {line!r}"
+                    )
+
+
+def _validate_cards_layout(
+    cards: Any,
+    prefix: str,
+    auto_wrap: bool,
+    errors: list[str],
+) -> None:
+    if not isinstance(cards, list):
+        errors.append(f"{prefix} must be a list of cards")
+        return
+    for ci, card in enumerate(cards):
+        if not isinstance(card, dict):
+            errors.append(f"{prefix}[{ci}] must be an object")
+            continue
+        if card.get("url") and not is_safe_url(str(card["url"])):
+            errors.append(f"{prefix}[{ci}].url uses disallowed URL scheme: {card['url']!r}")
+        card_wrap = bool(card.get("auto_wrap", auto_wrap))
+        eb = str(card.get("eyebrow", ""))
+        eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
+        if eb_w > 342:
+            errors.append(f"{prefix}[{ci}].eyebrow overflows ({eb_w:.0f}px > 342px)")
+        title = str(card.get("title", ""))
+        tw = measure_text_px(title, 19, family="serif", bold=True)
+        if tw > 378:
+            errors.append(f"{prefix}[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
+        raw_cl = card.get("lines", [])
+        if isinstance(raw_cl, list) and not card_wrap and len(raw_cl) > 2:
+            errors.append(f"{prefix}[{ci}].lines has {len(raw_cl)} lines (max 2)")
+        c_lines = resolve_lines(raw_cl, 378, 2, 12.5, family="sans", auto_wrap=card_wrap)
+        for li, line in enumerate(c_lines):
+            w = measure_text_px(line, 12.5, family="sans")
+            if w > 378:
+                errors.append(f"{prefix}[{ci}].lines[{li}] overflows ({w:.0f}px > 378px): {line!r}")
+        footer = str(card.get("footer", ""))
+        fw = measure_text_px(footer, 10.5, family="mono")
+        if fw > 378:
+            errors.append(f"{prefix}[{ci}].footer overflows ({fw:.0f}px > 378px): {footer!r}")
+
+
+def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
+    if not isinstance(stats, dict):
+        errors.append(f"{prefix} must be an object")
+        return
+    if stats.get("url") and not is_safe_url(str(stats["url"])):
+        errors.append(f"{prefix}.url uses disallowed URL scheme: {stats['url']!r}")
+    eb = str(stats.get("eyebrow", "")).strip()
+    if eb:
+        eb_w = measure_text_px(eb, 10.0, family="mono", bold=True, letter_spacing=1.4)
+        if eb_w > 804:
+            errors.append(f"{prefix}.eyebrow overflows 804px ({eb_w:.0f}px > 804px)")
+    items = stats.get("items", [])
+    if not isinstance(items, list) or len(items) < 2 or len(items) > 5:
+        count = len(items) if isinstance(items, list) else type(items).__name__
+        errors.append(f"{prefix}.items must have 2 to 5 items, got {count}")
+        return
+    n = len(items)
+    card_w = (804 - 12 * (n - 1)) // n
+    inner_w = card_w - 28
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            errors.append(f"{prefix}.items[{idx}] must be an object")
+            continue
+        label = str(item.get("label", "")).strip()
+        value = str(item.get("value", "")).strip()
+        detail = str(item.get("detail", "")).strip()
+        if not label:
+            errors.append(f"{prefix}.items[{idx}].label is required")
+        else:
+            lw = measure_text_px(label, 10.0, family="mono", bold=True, letter_spacing=0.9)
+            if lw > inner_w:
+                errors.append(f"{prefix}.items[{idx}].label overflows ({lw:.0f}px > {inner_w}px): {label!r}")
+        if not value:
+            errors.append(f"{prefix}.items[{idx}].value is required")
+        else:
+            val_size = 22.0 if detail else 24.0
+            vw = measure_text_px(value, val_size, family="serif", bold=True)
+            if vw > inner_w:
+                errors.append(f"{prefix}.items[{idx}].value overflows ({vw:.0f}px > {inner_w}px): {value!r}")
+        if detail:
+            dw = measure_text_px(detail, 11.0, family="sans")
+            if dw > inner_w:
+                errors.append(f"{prefix}.items[{idx}].detail overflows ({dw:.0f}px > {inner_w}px): {detail!r}")
+
+
+def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
+    if not isinstance(sec, dict):
+        errors.append(f"{prefix} must be an object")
+        return
+    if sec.get("url") and not is_safe_url(str(sec["url"])):
+        errors.append(f"{prefix}.url uses disallowed URL scheme: {sec['url']!r}")
+    index = str(sec.get("index", "")).strip()
+    eyebrow = str(sec.get("eyebrow", "")).strip()
+    title = str(sec.get("title", "")).strip()
+    meta = str(sec.get("meta", "")).strip()
+    if not title:
+        errors.append(f"{prefix}.title is required")
+    if index:
+        iw = measure_text_px(index, 11.0, family="mono", bold=True)
+        if iw > 28:
+            errors.append(f"{prefix}.index overflows 28px badge ({iw:.0f}px > 28px): {index!r}")
+    meta_w = 0
+    if meta:
+        meta_w = section_meta_width(meta)
+        if meta_w > 300:
+            errors.append(f"{prefix}.meta pill overflows 300px ({meta_w}px > 300px): {meta!r}")
+    title_x = 68 if index else 24
+    right_bound = (836 - meta_w - 16) if meta else 836
+    avail_w = right_bound - title_x
+    if avail_w <= 0:
+        errors.append(f"{prefix} leaves no horizontal space for title")
+        return
+    if eyebrow:
+        ew = measure_text_px(eyebrow, 10.0, family="mono", bold=True, letter_spacing=1.3)
+        if ew > avail_w:
+            errors.append(f"{prefix}.eyebrow overflows ({ew:.0f}px > {avail_w}px): {eyebrow!r}")
+    if title:
+        t_size = 18.0 if eyebrow else 20.0
+        tw = measure_text_px(title, t_size, family="serif", bold=True)
+        if tw > avail_w:
+            errors.append(f"{prefix}.title overflows ({tw:.0f}px > {avail_w}px): {title!r}")
+
+
+def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
+    if not isinstance(diag, dict):
+        errors.append(f"{prefix} must be an object")
+        return
+    if diag.get("url") and not is_safe_url(str(diag["url"])):
+        errors.append(f"{prefix}.url uses disallowed URL scheme: {diag['url']!r}")
+    title = str(diag.get("title", "ARCHITECTURE")).strip()
+    caption = str(diag.get("caption", "")).strip()
+    title_w = measure_text_px(title, 10.5, family="mono", bold=True, letter_spacing=1.4) if title else 0.0
+    caption_w = measure_text_px(caption, 10.5, family="mono") if caption else 0.0
+    if title_w > 804:
+        errors.append(f"{prefix}.title overflows 804px ({title_w:.0f}px > 804px)")
+    if caption_w > 804:
+        errors.append(f"{prefix}.caption overflows 804px ({caption_w:.0f}px > 804px)")
+    if title and caption and 28 + title_w + 16 > 832 - caption_w:
+        errors.append(
+            f"{prefix}.title collides with caption ({28 + title_w + 16:.0f}px > {832 - caption_w:.0f}px)"
+        )
+
+    nodes = diag.get("nodes", [])
+    if not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 5:
+        count = len(nodes) if isinstance(nodes, list) else type(nodes).__name__
+        errors.append(f"{prefix}.nodes must have 2 to 5 items, got {count}")
+        return
+    n = len(nodes)
+    arrow_gap = diagram_arrow_gap(nodes)
+    node_w = (804 - arrow_gap * (n - 1)) // n
+    inner_w = node_w - 20
+    for idx, node in enumerate(nodes):
+        if not isinstance(node, dict):
+            errors.append(f"{prefix}.nodes[{idx}] must be an object")
+            continue
+        ntitle = str(node.get("title", "")).strip()
+        if not ntitle:
+            errors.append(f"{prefix}.nodes[{idx}].title is required")
+        else:
+            tw = measure_text_px(ntitle, 11.5, family="mono", bold=True)
+            if tw > inner_w:
+                errors.append(f"{prefix}.nodes[{idx}].title overflows ({tw:.0f}px > {inner_w}px): {ntitle!r}")
+        for field in ("sub", "sub1", "sub2"):
+            val = str(node.get(field, "")).strip()
+            if val:
+                sw = measure_text_px(val, 11.0, family="sans")
+                if sw > inner_w:
+                    errors.append(f"{prefix}.nodes[{idx}].{field} overflows ({sw:.0f}px > {inner_w}px): {val!r}")
+        edge = str(node.get("arrow_label", "")).strip()
+        if edge and idx < n - 1:
+            ew = measure_text_px(edge, 9.0, family="mono")
+            if ew > arrow_gap - 4:
+                errors.append(
+                    f"{prefix}.nodes[{idx}].arrow_label overflows gap ({ew:.0f}px > {arrow_gap - 4}px): {edge!r}"
+                )
+
+    status = str(diag.get("status", "")).strip()
+    if status:
+        sw = measure_text_px(status, 10.5, family="mono")
+        if sw > 764:
+            errors.append(f"{prefix}.status overflows status bar ({sw:.0f}px > 764px): {status!r}")
+
+
+def _validate_callout_layout(
+    callout: Any,
+    prefix: str,
+    auto_wrap: bool,
+    errors: list[str],
+) -> None:
+    if not isinstance(callout, dict):
+        errors.append(f"{prefix} must be an object")
+        return
+    if callout.get("url") and not is_safe_url(str(callout["url"])):
+        errors.append(f"{prefix}.url uses disallowed URL scheme: {callout['url']!r}")
+    kind = str(callout.get("kind", "note")).lower()
+    if kind not in CALLOUT_PRESETS:
+        valid = ", ".join(sorted(CALLOUT_PRESETS))
+        errors.append(f"{prefix}.kind {kind!r} invalid; expected one of: {valid}")
+    _, preset_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
+    badge = str(callout.get("badge") or preset_badge).strip()
+    cta_raw = str(callout.get("cta", "")).strip()
+    badge_right = 41 + measure_text_px(badge, 10.0, family="mono", bold=True, letter_spacing=1.3)
+    if cta_raw:
+        cta_x = 832 - feature_cta_width(cta_raw)
+        if badge_right > cta_x - 12:
+            errors.append(f"{prefix}.badge collides with CTA pill ({badge_right:.0f}px > {cta_x - 12}px)")
+    elif badge_right > 832:
+        errors.append(f"{prefix}.badge overflows 832px ({badge_right:.0f}px > 832px)")
+
+    title = str(callout.get("title", "")).strip()
+    if not title:
+        errors.append(f"{prefix}.title is required")
+    else:
+        tw = measure_text_px(title, 17.5, family="serif", bold=True)
+        if tw > 808:
+            errors.append(f"{prefix}.title overflows 808px ({tw:.0f}px > 808px): {title!r}")
+
+    callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
+    raw_lines = callout.get("lines", [])
+    if isinstance(raw_lines, list) and not callout_wrap and len(raw_lines) > 2:
+        errors.append(f"{prefix}.lines has {len(raw_lines)} lines (max 2)")
+    c_lines = resolve_lines(raw_lines, 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
+    for li, line in enumerate(c_lines):
+        w = measure_text_px(line, 13.0, family="sans")
+        if w > 808:
+            errors.append(f"{prefix}.lines[{li}] overflows 808px ({w:.0f}px > 808px): {line!r}")
 
 
 def validate_layout(spec: dict[str, Any]) -> list[str]:
@@ -713,75 +1070,63 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         if total_nav_w > 860:
             errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
 
+    if "stats" in spec:
+        _validate_stats_layout(spec["stats"], "stats", errors)
+
     if "feature" in spec:
-        feat = spec["feature"]
-        if feat.get("url") and not is_safe_url(str(feat["url"])):
-            errors.append(f"feature.url uses disallowed URL scheme: {feat['url']!r}")
-        feat_wrap = bool(feat.get("auto_wrap", auto_wrap))
-        cta_raw = str(feat.get("cta", "OPEN ↗"))
-        cta_x = 832 - feature_cta_width(cta_raw)
-        eb = str(feat.get("eyebrow", ""))
-        eb_w = measure_text_px(eb, 10.5, family="mono", bold=True, letter_spacing=1.4)
-        if 28 + eb_w > cta_x - 12:
-            errors.append(f"feature.eyebrow collides with CTA pill ({28 + eb_w:.0f}px > {cta_x - 12}px)")
+        _validate_feature_layout(spec["feature"], "feature", auto_wrap, errors)
 
-        for field, size, fam, bold in (
-            ("title", 20.5, "serif", True),
-            ("lead", 13.0, "sans", False),
-            ("lead_emphasis", 13.0, "sans", False),
-        ):
-            val = str(feat.get(field, ""))
-            w = measure_text_px(val, size, family=fam, bold=bold)
-            if w > 804:
-                errors.append(f"feature.{field} overflows 804px ({w:.0f}px > 804px)")
+    if "diagram" in spec:
+        _validate_diagram_layout(spec["diagram"], "diagram", errors)
 
-        pillars = feat.get("pillars", [])
-        if not pillars or len(pillars) > 4:
-            errors.append(f"feature.pillars must have 1 to 4 items, got {len(pillars)}")
+    if "callout" in spec:
+        _validate_callout_layout(spec["callout"], "callout", auto_wrap, errors)
+
+    if "sections" in spec:
+        secs = spec["sections"]
+        if not isinstance(secs, list):
+            errors.append("sections must be a list of section objects")
         else:
-            n = len(pillars)
-            card_w = (804 - 12 * (n - 1)) // n
-            inner_w = card_w - 28
-            for pi, pillar in enumerate(pillars):
-                p_label = str(pillar.get("label", f"0{pi + 1}"))
-                lw = measure_text_px(p_label, 10, family="mono", bold=True)
-                if lw > inner_w:
-                    errors.append(f"feature.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
-                raw_pl = pillar.get("lines", [])
-                if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
-                    errors.append(f"feature.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
-                p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
-                for li, line in enumerate(p_lines):
-                    w = measure_text_px(line, 12.0, family="sans")
-                    if w > inner_w:
-                        errors.append(
-                            f"feature.pillars[{pi}].lines[{li}] overflows ({w:.0f}px > {inner_w}px): {line!r}"
-                        )
+            for si, sec in enumerate(secs):
+                _validate_section_layout(sec, f"sections[{si}]", errors)
 
-    for ci, card in enumerate(spec.get("cards", [])):
-        if card.get("url") and not is_safe_url(str(card["url"])):
-            errors.append(f"cards[{ci}].url uses disallowed URL scheme: {card['url']!r}")
-        card_wrap = bool(card.get("auto_wrap", auto_wrap))
-        eb = str(card.get("eyebrow", ""))
-        eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
-        if eb_w > 342:
-            errors.append(f"cards[{ci}].eyebrow overflows ({eb_w:.0f}px > 342px)")
-        title = str(card.get("title", ""))
-        tw = measure_text_px(title, 19, family="serif", bold=True)
-        if tw > 378:
-            errors.append(f"cards[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
-        raw_cl = card.get("lines", [])
-        if isinstance(raw_cl, list) and not card_wrap and len(raw_cl) > 2:
-            errors.append(f"cards[{ci}].lines has {len(raw_cl)} lines (max 2)")
-        c_lines = resolve_lines(raw_cl, 378, 2, 12.5, family="sans", auto_wrap=card_wrap)
-        for li, line in enumerate(c_lines):
-            w = measure_text_px(line, 12.5, family="sans")
-            if w > 378:
-                errors.append(f"cards[{ci}].lines[{li}] overflows ({w:.0f}px > 378px): {line!r}")
-        footer = str(card.get("footer", ""))
-        fw = measure_text_px(footer, 10.5, family="mono")
-        if fw > 378:
-            errors.append(f"cards[{ci}].footer overflows ({fw:.0f}px > 378px): {footer!r}")
+    if "cards" in spec:
+        _validate_cards_layout(spec["cards"], "cards", auto_wrap, errors)
+
+    if "blocks" in spec:
+        blocks = spec["blocks"]
+        if not isinstance(blocks, dict):
+            errors.append("blocks must be a JSON object mapping block IDs to module definitions")
+        else:
+            for bid, block in blocks.items():
+                if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
+                    errors.append(f"blocks.{bid!r} ID must match ^[a-z0-9][a-z0-9-]*$")
+                    continue
+                if not isinstance(block, dict):
+                    errors.append(f"blocks.{bid} must be an object")
+                    continue
+                btype = block.get("type")
+                if btype not in BLOCK_TYPES:
+                    valid = ", ".join(sorted(BLOCK_TYPES))
+                    errors.append(f"blocks.{bid}.type {btype!r} invalid; expected one of: {valid}")
+                    continue
+                bwrap = bool(block.get("auto_wrap", auto_wrap))
+                if btype == "stats":
+                    _validate_stats_layout(block, f"blocks.{bid}", errors)
+                elif btype == "section":
+                    _validate_section_layout(block, f"blocks.{bid}", errors)
+                elif btype == "diagram":
+                    _validate_diagram_layout(block, f"blocks.{bid}", errors)
+                elif btype == "callout":
+                    _validate_callout_layout(block, f"blocks.{bid}", bwrap, errors)
+                elif btype == "feature":
+                    _validate_feature_layout(block, f"blocks.{bid}", bwrap, errors)
+                elif btype == "cards":
+                    cards_list = block.get("cards")
+                    if not isinstance(cards_list, list) or not cards_list:
+                        errors.append(f"blocks.{bid}.cards must be a non-empty list")
+                    else:
+                        _validate_cards_layout(cards_list, f"blocks.{bid}.cards", bwrap, errors)
 
     return errors
 
@@ -794,16 +1139,36 @@ def validate_links(
     """Validate that local relative URLs and in-README anchor links resolve."""
     errors: list[str] = []
     urls: list[tuple[str, str]] = []
-    if "hero" in spec and spec["hero"].get("url"):
+    if "hero" in spec and isinstance(spec["hero"], dict) and spec["hero"].get("url"):
         urls.append(("hero.url", str(spec["hero"]["url"])))
     for idx, item in enumerate(spec.get("nav", [])):
-        if item.get("url"):
+        if isinstance(item, dict) and item.get("url"):
             urls.append((f"nav[{idx}].url", str(item["url"])))
-    if "feature" in spec and spec["feature"].get("url"):
+    if "stats" in spec and isinstance(spec["stats"], dict) and spec["stats"].get("url"):
+        urls.append(("stats.url", str(spec["stats"]["url"])))
+    if "feature" in spec and isinstance(spec["feature"], dict) and spec["feature"].get("url"):
         urls.append(("feature.url", str(spec["feature"]["url"])))
+    if "diagram" in spec and isinstance(spec["diagram"], dict) and spec["diagram"].get("url"):
+        urls.append(("diagram.url", str(spec["diagram"]["url"])))
+    if "callout" in spec and isinstance(spec["callout"], dict) and spec["callout"].get("url"):
+        urls.append(("callout.url", str(spec["callout"]["url"])))
+    for idx, sec in enumerate(spec.get("sections", [])):
+        if isinstance(sec, dict) and sec.get("url"):
+            urls.append((f"sections[{idx}].url", str(sec["url"])))
     for idx, card in enumerate(spec.get("cards", [])):
-        if card.get("url"):
+        if isinstance(card, dict) and card.get("url"):
             urls.append((f"cards[{idx}].url", str(card["url"])))
+    blocks = spec.get("blocks")
+    if isinstance(blocks, dict):
+        for bid, block in blocks.items():
+            if not isinstance(block, dict):
+                continue
+            if block.get("url"):
+                urls.append((f"blocks.{bid}.url", str(block["url"])))
+            if block.get("type") == "cards" and isinstance(block.get("cards"), list):
+                for ci, card in enumerate(block["cards"]):
+                    if isinstance(card, dict) and card.get("url"):
+                        urls.append((f"blocks.{bid}.cards[{ci}].url", str(card["url"])))
 
     readme_anchors = extract_markdown_anchors(readme_text) if readme_text is not None else None
     resolved_root = repo_root.resolve()
@@ -1440,6 +1805,380 @@ def render_card(
 """
 
 
+def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
+    items: list[dict[str, Any]] = list(stats.get("items") or [])
+    if len(items) < 2 or len(items) > 5:
+        raise ValueError(f"stats module requires 2 to 5 items, got {len(items)}")
+
+    eyebrow_raw = str(stats.get("eyebrow", "")).strip()
+    has_eyebrow = bool(eyebrow_raw)
+    height = 128 if has_eyebrow else 104
+    tile_y = 38 if has_eyebrow else 14
+
+    n = len(items)
+    gap = 12
+    card_w = (804 - gap * (n - 1)) // n
+    row_w = n * card_w + gap * (n - 1)
+    x0 = 28 + (804 - row_w) // 2
+    default_accents = ["cyan", "teal", "blue", "violet", "amber"]
+
+    tile_blocks: list[str] = []
+    for idx, item in enumerate(items):
+        x = x0 + idx * (card_w + gap)
+        accent = color_of(p, item.get("accent"), default_accents[idx % len(default_accents)])
+        label = esc(str(item.get("label", "")).strip())
+        value = esc(str(item.get("value", "")).strip())
+        detail_raw = str(item.get("detail", "")).strip()
+        if detail_raw:
+            val_svg = (
+                f'      <text x="14" y="48" fill="{p["fg"]}" font-family="{SERIF}" '
+                f'font-size="22" font-weight="700">{value}</text>\n'
+                f'      <text x="14" y="65" fill="{p["muted"]}" font-family="{SANS}" '
+                f'font-size="11">{esc(detail_raw)}</text>'
+            )
+        else:
+            val_svg = (
+                f'      <text x="14" y="54" fill="{p["fg"]}" font-family="{SERIF}" '
+                f'font-size="24" font-weight="700">{value}</text>'
+            )
+        tile_blocks.append(
+            f"""    <g transform="translate({x}, {tile_y})">
+      <g clip-path="url(#statsTileClip)">
+        <rect width="{card_w}" height="76" fill="{p['subcard']}"/>
+        <rect x="0" y="0" width="{card_w}" height="3" fill="{accent}"/>
+      </g>
+      <rect x="0.5" y="0.5" width="{card_w - 1}" height="75" rx="9.5" stroke="{p['border']}"/>
+      <text x="14" y="21" fill="{accent}" font-family="{MONO}" font-size="10" font-weight="600" letter-spacing="0.9">{label}</text>
+{val_svg}
+    </g>"""
+        )
+
+    eyebrow_svg = (
+        f'    <text x="28" y="27" fill="{p["cyan"]}" font-family="{MONO}" '
+        f'font-size="10" font-weight="600" letter-spacing="1.4">{esc(eyebrow_raw)}</text>\n'
+        if has_eyebrow
+        else ""
+    )
+    tiles_joined = "\n".join(tile_blocks)
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" viewBox="0 0 860 {height}" fill="none">
+  <defs>
+    <linearGradient id="statsSpec" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{p['cyan']}"/>
+      <stop offset="50%" stop-color="{p['blue']}"/>
+      <stop offset="100%" stop-color="{p['violet']}"/>
+    </linearGradient>
+    <clipPath id="statsClip">
+      <rect width="860" height="{height}" rx="14"/>
+    </clipPath>
+    <clipPath id="statsTileClip">
+      <rect width="{card_w}" height="76" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#statsClip)">
+    <rect width="860" height="{height}" fill="{p['card']}"/>
+    <rect x="0" y="0" width="860" height="3" fill="url(#statsSpec)"/>
+{eyebrow_svg}{tiles_joined}
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="14" stroke="{p['border']}"/>
+</svg>
+"""
+
+
+def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
+    title_raw = str(section.get("title", "")).strip()
+    if not title_raw:
+        raise ValueError("section module requires a non-empty 'title'")
+    accent = color_of(p, section.get("accent"), "cyan")
+    index_raw = str(section.get("index", "")).strip()
+    eyebrow_raw = str(section.get("eyebrow", "")).strip()
+    meta_raw = str(section.get("meta", "")).strip()
+
+    index_svg = ""
+    if index_raw:
+        index_svg = (
+            f'    <rect x="20" y="18" width="34" height="26" rx="8" fill="{p["subcard"]}" '
+            f'stroke="{p["border_light"]}"/>\n'
+            f'    <text x="37" y="35" text-anchor="middle" fill="{accent}" font-family="{MONO}" '
+            f'font-size="11" font-weight="700">{esc(index_raw)}</text>\n'
+        )
+        title_x = 68
+    else:
+        title_x = 24
+
+    if eyebrow_raw:
+        heading_svg = (
+            f'    <text x="{title_x}" y="23" fill="{accent}" font-family="{MONO}" '
+            f'font-size="10" font-weight="600" letter-spacing="1.3">{esc(eyebrow_raw)}</text>\n'
+            f'    <text x="{title_x}" y="46" fill="{p["fg"]}" font-family="{SERIF}" '
+            f'font-size="18" font-weight="700">{esc(title_raw)}</text>'
+        )
+    else:
+        heading_svg = (
+            f'    <text x="{title_x}" y="38" fill="{p["fg"]}" font-family="{SERIF}" '
+            f'font-size="20" font-weight="700">{esc(title_raw)}</text>'
+        )
+
+    meta_svg = ""
+    if meta_raw:
+        meta_w = section_meta_width(meta_raw)
+        meta_x = 836 - meta_w
+        meta_cx = meta_x + meta_w // 2
+        meta_svg = (
+            f'\n    <rect x="{meta_x}" y="18" width="{meta_w}" height="26" rx="13" '
+            f'fill="{p["subcard"]}" stroke="{p["border"]}"/>\n'
+            f'    <text x="{meta_cx}" y="35" text-anchor="middle" fill="{p["muted"]}" '
+            f'font-family="{MONO}" font-size="10.5">{esc(meta_raw)}</text>'
+        )
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="62" viewBox="0 0 860 62" fill="none">
+  <defs>
+    <clipPath id="secClip">
+      <rect width="860" height="62" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#secClip)">
+    <rect width="860" height="62" fill="{p['card']}"/>
+    <rect x="0" y="0" width="4" height="62" fill="{accent}"/>
+{index_svg}{heading_svg}{meta_svg}
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="61" rx="12" stroke="{p['border']}"/>
+</svg>
+"""
+
+
+def render_diagram(diagram: dict[str, Any], p: dict[str, str]) -> str:
+    nodes: list[dict[str, Any]] = list(diagram.get("nodes") or [])
+    if len(nodes) < 2 or len(nodes) > 5:
+        raise ValueError(f"diagram module requires 2 to 5 nodes, got {len(nodes)}")
+
+    title_raw = str(diagram.get("title", "ARCHITECTURE")).strip()
+    caption_raw = str(diagram.get("caption", "")).strip()
+    status_raw = str(diagram.get("status", "")).strip()
+    has_status = bool(status_raw)
+    height = 206 if has_status else 166
+
+    n = len(nodes)
+    arrow_gap = diagram_arrow_gap(nodes)
+    node_w = (804 - arrow_gap * (n - 1)) // n
+    row_w = n * node_w + arrow_gap * (n - 1)
+    x0 = 28 + (804 - row_w) // 2
+    default_accents = ["cyan", "blue", "violet", "teal", "amber"]
+
+    elements: list[str] = []
+    for idx, node in enumerate(nodes):
+        x = x0 + idx * (node_w + arrow_gap)
+        cx = x + node_w / 2
+        accent = color_of(p, node.get("accent"), default_accents[idx % len(default_accents)])
+        highlight = bool(node.get("highlight", False))
+        ntitle = esc(str(node.get("title", "")).strip())
+
+        sub1_raw = str(node.get("sub1", "")).strip()
+        sub2_raw = str(node.get("sub2", "")).strip()
+        sub_raw = str(node.get("sub", "")).strip()
+        if sub1_raw or sub2_raw:
+            subs = [s for s in (sub1_raw, sub2_raw) if s]
+        elif sub_raw:
+            subs = [sub_raw]
+        else:
+            subs = []
+
+        if highlight:
+            box_svg = (
+                f'    <rect x="{x}" y="54" width="{node_w}" height="92" rx="10" '
+                f'fill="{p["card"]}" stroke="url(#diagSpec)" stroke-width="1.5"/>\n'
+                f'    <rect x="{x + 12}" y="60" width="{node_w - 24}" height="2" rx="1" '
+                f'fill="url(#diagSpec)" opacity="0.75"/>'
+            )
+            title_fill = p["fg"]
+        else:
+            box_svg = (
+                f'    <g transform="translate({x}, 58)">\n'
+                f'      <g clip-path="url(#diagNodeClip)">\n'
+                f'        <rect width="{node_w}" height="84" fill="{p["subcard"]}"/>\n'
+                f'        <rect x="0" y="0" width="{node_w}" height="3" fill="{accent}"/>\n'
+                f'      </g>\n'
+                f'      <rect x="0.5" y="0.5" width="{node_w - 1}" height="83" rx="9.5" stroke="{p["border_light"]}"/>\n'
+                f'    </g>'
+            )
+            title_fill = accent
+
+        if len(subs) == 0:
+            text_svg = (
+                f'    <text x="{cx:.1f}" y="104" text-anchor="middle" fill="{title_fill}" '
+                f'font-family="{MONO}" font-size="11.5" font-weight="700">{ntitle}</text>'
+            )
+        elif len(subs) == 1:
+            text_svg = (
+                f'    <text x="{cx:.1f}" y="95" text-anchor="middle" fill="{title_fill}" '
+                f'font-family="{MONO}" font-size="11.5" font-weight="700">{ntitle}</text>\n'
+                f'    <text x="{cx:.1f}" y="114" text-anchor="middle" fill="{p["muted"]}" '
+                f'font-family="{SANS}" font-size="11">{esc(subs[0])}</text>'
+            )
+        else:
+            sub1_fill = p["blue"] if highlight else p["muted"]
+            sub2_fill = p["violet"] if highlight else p["dim"]
+            text_svg = (
+                f'    <text x="{cx:.1f}" y="87" text-anchor="middle" fill="{title_fill}" '
+                f'font-family="{MONO}" font-size="11.5" font-weight="700">{ntitle}</text>\n'
+                f'    <text x="{cx:.1f}" y="106" text-anchor="middle" fill="{sub1_fill}" '
+                f'font-family="{SANS}" font-size="11">{esc(subs[0])}</text>\n'
+                f'    <text x="{cx:.1f}" y="122" text-anchor="middle" fill="{sub2_fill}" '
+                f'font-family="{SANS}" font-size="11">{esc(subs[1])}</text>'
+            )
+
+        elements.append(f"{box_svg}\n{text_svg}")
+
+        if idx < n - 1:
+            ax1 = x + node_w + 3
+            ax2 = x + node_w + arrow_gap - 9
+            tip = x + node_w + arrow_gap - 2
+            amid = (ax1 + tip) / 2
+            arrow_parts = [
+                f'    <line x1="{ax1}" y1="100" x2="{ax2}" y2="100" stroke="{accent}" stroke-width="1.5"/>',
+                f'    <polygon points="{ax2},96 {tip},100 {ax2},104" fill="{accent}"/>',
+            ]
+            edge_raw = str(node.get("arrow_label", "")).strip()
+            if edge_raw:
+                arrow_parts.append(
+                    f'    <text x="{amid:.1f}" y="91" text-anchor="middle" fill="{p["dim"]}" '
+                    f'font-family="{MONO}" font-size="9">{esc(edge_raw)}</text>'
+                )
+            elements.append("\n".join(arrow_parts))
+
+    caption_svg = (
+        f'    <text x="832" y="29" text-anchor="end" fill="{p["dim"]}" font-family="{MONO}" '
+        f'font-size="10.5">{esc(caption_raw)}</text>\n'
+        if caption_raw
+        else ""
+    )
+
+    pulse_defs = ""
+    status_svg = ""
+    if has_status:
+        status_color = color_of(p, diagram.get("status_accent"), "teal")
+        status_ring = ""
+        if diagram.get("status_pulse"):
+            pulse_defs = (
+                "    <style>\n"
+                "      @keyframes mfDiagStatusRing { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(2.0); opacity: 0; } }\n"
+                "      .mf-diag-status-ring { transform-box: fill-box; transform-origin: center; animation: mfDiagStatusRing 3.8s ease-out infinite; }\n"
+                "      @media (prefers-reduced-motion: reduce) { .mf-diag-status-ring { animation: none !important; opacity: 0 !important; } }\n"
+                "    </style>\n"
+            )
+            status_ring = (
+                f'    <circle class="mf-diag-status-ring" cx="44" cy="174" r="3.4" '
+                f'fill="none" stroke="{status_color}" stroke-width="1.2"/>\n'
+            )
+        status_svg = (
+            f'\n    <rect x="28" y="160" width="804" height="28" rx="8" fill="{p["card"]}" stroke="{p["border"]}"/>\n'
+            f'{status_ring}    <circle cx="44" cy="174" r="3.2" fill="{status_color}"/>\n'
+            f'    <text x="56" y="178" fill="{p["muted"]}" font-family="{MONO}" font-size="10.5">{esc(status_raw)}</text>'
+        )
+
+    nodes_joined = "\n\n".join(elements)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" viewBox="0 0 860 {height}" fill="none">
+  <defs>
+    <linearGradient id="diagSpec" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{p['cyan']}"/>
+      <stop offset="50%" stop-color="{p['blue']}"/>
+      <stop offset="100%" stop-color="{p['violet']}"/>
+    </linearGradient>
+    <radialGradient id="diagGlow" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="{p['blue']}" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="{p['violet']}" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="{p['bg']}" stop-opacity="0"/>
+    </radialGradient>
+{pulse_defs}    <pattern id="diagDots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="{p['border']}" fill-opacity="0.38"/>
+    </pattern>
+    <clipPath id="diagClip">
+      <rect width="860" height="{height}" rx="14"/>
+    </clipPath>
+    <clipPath id="diagNodeClip">
+      <rect width="{node_w}" height="84" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#diagClip)">
+    <rect width="860" height="{height}" fill="{p['bg']}"/>
+    <rect width="860" height="{height}" fill="url(#diagGlow)"/>
+    <rect width="860" height="{height}" fill="url(#diagDots)"/>
+    <rect x="0" y="0" width="860" height="3" fill="url(#diagSpec)"/>
+
+    <text x="28" y="29" fill="{p['cyan']}" font-family="{MONO}" font-size="10.5" font-weight="600" letter-spacing="1.4">{esc(title_raw)}</text>
+{caption_svg}    <line x1="28" y1="41" x2="832" y2="41" stroke="{p['border']}" stroke-width="1"/>
+
+{nodes_joined}{status_svg}
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="14" stroke="{p['border']}"/>
+</svg>
+"""
+
+
+def render_callout(
+    callout: dict[str, Any],
+    p: dict[str, str],
+    auto_wrap: bool = False,
+) -> str:
+    kind = str(callout.get("kind", "note")).lower()
+    if kind not in CALLOUT_PRESETS:
+        valid = ", ".join(sorted(CALLOUT_PRESETS))
+        raise ValueError(f"unknown callout kind {kind!r}; expected one of: {valid}")
+    preset_accent, preset_badge = CALLOUT_PRESETS[kind]
+    accent = color_of(p, callout.get("accent"), preset_accent)
+    badge = esc(str(callout.get("badge") or preset_badge).strip())
+    title_raw = str(callout.get("title", "")).strip()
+    if not title_raw:
+        raise ValueError("callout module requires a non-empty 'title'")
+    callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
+    lines = resolve_lines(callout.get("lines", []), 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
+    height = 76 if len(lines) == 0 else (100 if len(lines) == 1 else 118)
+
+    cta_raw = str(callout.get("cta", "")).strip()
+    cta_svg = ""
+    if cta_raw:
+        cta_w = feature_cta_width(cta_raw)
+        cta_x = 832 - cta_w
+        cta_cx = cta_x + cta_w // 2
+        cta_svg = (
+            f'\n    <rect x="{cta_x}" y="13" width="{cta_w}" height="24" rx="12" '
+            f'fill="{p["subcard"]}" stroke="{p["border_light"]}"/>\n'
+            f'    <text x="{cta_cx}" y="29" text-anchor="middle" fill="{accent}" '
+            f'font-family="{MONO}" font-size="10" font-weight="600">{esc(cta_raw)}</text>'
+        )
+
+    body_svg = ""
+    if lines:
+        body_svg = "\n" + "\n".join(
+            f'    <text x="24" y="{78 + li * 19}" fill="{p["muted"]}" '
+            f'font-family="{SANS}" font-size="13">{esc(line)}</text>'
+            for li, line in enumerate(lines)
+        )
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" viewBox="0 0 860 {height}" fill="none">
+  <defs>
+    <clipPath id="calloutClip">
+      <rect width="860" height="{height}" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#calloutClip)">
+    <rect width="860" height="{height}" fill="{p['card']}"/>
+    <rect x="0" y="0" width="4" height="{height}" fill="{accent}"/>
+
+    <circle cx="29" cy="24" r="3.5" fill="{accent}"/>
+    <text x="41" y="28" fill="{accent}" font-family="{MONO}" font-size="10" font-weight="600" letter-spacing="1.3">{badge}</text>{cta_svg}
+
+    <text x="24" y="55" fill="{p['fg']}" font-family="{SERIF}" font-size="17.5" font-weight="700">{esc(title_raw)}</text>{body_svg}
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="12" stroke="{p['border']}"/>
+</svg>
+"""
+
+
 def _light_svg_name(fname: str) -> str:
     stem, ext = fname.rsplit(".", 1)
     return f"{stem}-light.{ext}"
@@ -1467,12 +2206,99 @@ def _img_tag(
     )
 
 
+def _render_fullwidth_html(
+    prefix: str,
+    fname: str,
+    alt: str,
+    url: Any = None,
+    has_light: bool = False,
+) -> str:
+    img = _img_tag(prefix, fname, esc(alt), width="100%", has_light=has_light)
+    if url:
+        return f'<p align="center">\n  <a href="{esc(str(url))}">\n    {img}\n  </a>\n</p>'
+    return f'<p align="center">\n  {img}\n</p>'
+
+
+def _render_cards_html(
+    prefix: str,
+    card_files: list[tuple[dict[str, Any], str]],
+    has_light: bool = False,
+) -> str:
+    rows: list[str] = []
+    for idx in range(0, len(card_files), 2):
+        pair = card_files[idx : idx + 2]
+        cells = []
+        for card, fname in pair:
+            alt = esc(card.get("alt") or card.get("title", "Card"))
+            img = _img_tag(prefix, fname, alt, width="48.8%", has_light=has_light)
+            if card.get("url"):
+                cells.append(f'  <a href="{esc(card["url"])}">{img}</a>')
+            else:
+                cells.append(f"  {img}")
+        rows.append("&nbsp;\n".join(cells))
+    return '<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>"
+
+
+def _render_single_block_html(
+    block_id: str,
+    block: dict[str, Any],
+    prefix: str,
+    has_light: bool = False,
+) -> str:
+    btype = block.get("type")
+    if btype == "stats":
+        return _render_fullwidth_html(
+            prefix, f"stats-{block_id}.svg", derive_stats_alt(block), block.get("url"), has_light=has_light
+        )
+    if btype == "section":
+        return _render_fullwidth_html(
+            prefix, f"section-{block_id}.svg", derive_section_alt(block), block.get("url"), has_light=has_light
+        )
+    if btype == "diagram":
+        return _render_fullwidth_html(
+            prefix, f"diagram-{block_id}.svg", derive_diagram_alt(block), block.get("url"), has_light=has_light
+        )
+    if btype == "callout":
+        return _render_fullwidth_html(
+            prefix, f"callout-{block_id}.svg", derive_callout_alt(block), block.get("url"), has_light=has_light
+        )
+    if btype == "feature":
+        alt = str(block.get("alt") or block.get("title", "Featured work"))
+        return _render_fullwidth_html(
+            prefix, f"feature-{block_id}.svg", alt, block.get("url"), has_light=has_light
+        )
+    if btype == "cards":
+        card_files = [
+            (card, f"card-{block_id}-{slugify(card.get('slug') or card['title'])}.svg")
+            for card in block.get("cards", [])
+        ]
+        return _render_cards_html(prefix, card_files, has_light=has_light)
+    raise ValueError(f"unsupported block type {btype!r} for block {block_id!r}")
+
+
+def render_block_snippets(
+    spec: dict[str, Any],
+    asset_prefix: str = "./assets",
+) -> dict[str, str]:
+    """Render HTML snippets for named mid-README blocks keyed by block ID."""
+    blocks = spec.get("blocks")
+    if not isinstance(blocks, dict) or not blocks:
+        return {}
+    prefix = asset_prefix.rstrip("/")
+    has_light = _has_light_mode(spec)
+    return {
+        bid: _render_single_block_html(bid, block, prefix, has_light=has_light)
+        for bid, block in blocks.items()
+    }
+
+
 def render_readme(
     spec: dict[str, Any],
     asset_prefix: str,
     nav_files: list[tuple[dict[str, Any], str]],
     card_files: list[tuple[dict[str, Any], str]],
     has_light: bool = False,
+    section_files: list[tuple[dict[str, Any], str]] | None = None,
 ) -> str:
     sections: list[str] = []
     prefix = asset_prefix.rstrip("/")
@@ -1493,32 +2319,49 @@ def render_readme(
         ]
         sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
 
+    if "stats" in spec:
+        stats = spec["stats"]
+        sections.append(
+            _render_fullwidth_html(
+                prefix, "stats.svg", derive_stats_alt(stats), stats.get("url"), has_light=has_light
+            )
+        )
+
     if "feature" in spec:
         feat = spec["feature"]
-        alt = esc(feat.get("alt") or feat.get("title", "Featured work"))
-        img = _img_tag(prefix, "feature.svg", alt, width="100%", has_light=has_light)
-        if feat.get("url"):
-            sections.append(
-                f'<p align="center">\n  <a href="{esc(feat["url"])}">\n    {img}\n  </a>\n</p>'
+        alt = str(feat.get("alt") or feat.get("title", "Featured work"))
+        sections.append(
+            _render_fullwidth_html(
+                prefix, "feature.svg", alt, feat.get("url"), has_light=has_light
             )
-        else:
-            sections.append(f'<p align="center">\n  {img}\n</p>')
+        )
+
+    if "diagram" in spec:
+        diag = spec["diagram"]
+        sections.append(
+            _render_fullwidth_html(
+                prefix, "diagram.svg", derive_diagram_alt(diag), diag.get("url"), has_light=has_light
+            )
+        )
+
+    if "callout" in spec:
+        callout = spec["callout"]
+        sections.append(
+            _render_fullwidth_html(
+                prefix, "callout.svg", derive_callout_alt(callout), callout.get("url"), has_light=has_light
+            )
+        )
+
+    if section_files:
+        for sec, fname in section_files:
+            sections.append(
+                _render_fullwidth_html(
+                    prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light
+                )
+            )
 
     if card_files:
-        rows: list[str] = []
-        for idx in range(0, len(card_files), 2):
-            pair = card_files[idx : idx + 2]
-            width = "48.8%"
-            cells = []
-            for card, fname in pair:
-                alt = esc(card.get("alt") or card.get("title", "Card"))
-                img = _img_tag(prefix, fname, alt, width=width, has_light=has_light)
-                if card.get("url"):
-                    cells.append(f'  <a href="{esc(card["url"])}">{img}</a>')
-                else:
-                    cells.append(f"  {img}")
-            rows.append("&nbsp;\n".join(cells))
-        sections.append('<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>")
+        sections.append(_render_cards_html(prefix, card_files, has_light=has_light))
 
     footer_lines: list[str] = list(spec.get("footer_lines") or [])
     if spec.get("attribution", True):
@@ -1530,6 +2373,8 @@ def render_readme(
     elif spec.get("divider", False):
         sections.append("---")
 
+    if not sections:
+        return ""
     return "\n\n".join(sections) + "\n"
 
 
@@ -1546,6 +2391,101 @@ def splice_readme_markers(existing: str, rendered_block: str) -> str:
     if not existing.strip():
         return wrapped + "\n"
     return wrapped + "\n\n" + existing.lstrip("\n")
+
+
+_BLOCK_TOKEN_SCAN_RE = re.compile(
+    r"(`+)(?:(?!\1).)*?\1|<!--\s*markframe:block:([^\s>]+)\s*-->"
+)
+
+
+def splice_named_blocks(existing: str, block_snippets: dict[str, str]) -> str:
+    """Replace or expand <!-- markframe:block:<id> --> slots outside Markdown code spans/fences."""
+    markers: list[tuple[int, int, str, str]] = []
+    offset = 0
+    fence_char = ""
+    fence_len = 0
+    for line in existing.splitlines(keepends=True):
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and line[m_fence.end() :].strip() == "":
+                fence_char, fence_len = "", 0
+            offset += len(line)
+            continue
+        if not fence_char:
+            for match in _BLOCK_TOKEN_SCAN_RE.finditer(line):
+                token = match.group(2)
+                if token is not None:
+                    markers.append((offset + match.start(), offset + match.end(), token, match.group(0)))
+        offset += len(line)
+
+    if not markers:
+        return existing
+
+    out: list[str] = []
+    cursor = 0
+    open_block: str | None = None
+    open_start = 0
+
+    for start, end, token, raw_tag in markers:
+        if token.endswith(":start"):
+            bid = token[:-6]
+            if not BLOCK_ID_RE.fullmatch(bid):
+                raise ValueError(f"invalid markframe block marker: {raw_tag!r}")
+            if open_block is not None:
+                raise ValueError(f"nested or unclosed markframe block marker: {open_block!r} before {bid!r}")
+            if bid not in block_snippets:
+                raise ValueError(f"unknown markframe block {bid!r} (not defined in spec.blocks)")
+            out.append(existing[cursor:start])
+            open_block = bid
+            open_start = start
+        elif token.endswith(":end"):
+            bid = token[:-4]
+            if not BLOCK_ID_RE.fullmatch(bid):
+                raise ValueError(f"invalid markframe block marker: {raw_tag!r}")
+            if open_block != bid:
+                raise ValueError(f"unbalanced markframe block end marker for {bid!r}")
+            snippet = block_snippets[bid].strip()
+            out.append(
+                f"<!-- markframe:block:{bid}:start -->\n{snippet}\n<!-- markframe:block:{bid}:end -->"
+            )
+            cursor = end
+            open_block = None
+        else:
+            bid = token
+            if not BLOCK_ID_RE.fullmatch(bid):
+                raise ValueError(f"invalid markframe block marker: {raw_tag!r}")
+            if open_block is not None:
+                raise ValueError(f"shorthand block marker {bid!r} inside unclosed block {open_block!r}")
+            if bid not in block_snippets:
+                raise ValueError(f"unknown markframe block {bid!r} (not defined in spec.blocks)")
+            out.append(existing[cursor:start])
+            snippet = block_snippets[bid].strip()
+            out.append(
+                f"<!-- markframe:block:{bid}:start -->\n{snippet}\n<!-- markframe:block:{bid}:end -->"
+            )
+            cursor = end
+
+    if open_block is not None:
+        raise ValueError(f"unclosed markframe block marker: {open_block!r} at offset {open_start}")
+
+    out.append(existing[cursor:])
+    return "".join(out)
+
+
+def _apply_readme_updates(
+    existing: str,
+    rendered_block: str,
+    block_snippets: dict[str, str],
+) -> str:
+    has_top_markers = (README_START_MARKER in existing) or (README_END_MARKER in existing)
+    if rendered_block.strip() or has_top_markers or not block_snippets:
+        updated = splice_readme_markers(existing, rendered_block)
+    else:
+        updated = existing
+    return splice_named_blocks(updated, block_snippets)
 
 
 def _has_light_mode(spec: dict[str, Any]) -> bool:
@@ -1584,13 +2524,13 @@ def _is_orphan_candidate(path: Path, svgs: dict[str, str], protected_mark: Path 
     return True
 
 
-def render_bundle(
+def _render_bundle_full(
     spec: dict[str, Any],
     asset_prefix: str = "./assets",
     check: bool = False,
     base_dir: Path | None = None,
-) -> tuple[dict[str, str], str]:
-    """Render all SVG modules and README markdown block in memory."""
+) -> tuple[dict[str, str], str, dict[str, str]]:
+    """Render all SVG modules, main README markdown block, and named block snippets in memory."""
     palette = resolve_palette(spec)
     has_light = _has_light_mode(spec)
     light_palette = (
@@ -1621,39 +2561,136 @@ def render_bundle(
             validate_svg(svg_text, filename)
         svgs[filename] = svg_text
 
-    if "hero" in spec:
-        emit("hero.svg", render_hero(spec["hero"], palette, base_dir=base_dir, auto_wrap=auto_wrap))
+    def emit_pair(filename: str, dark_svg: str, light_fn: Any) -> None:
+        emit(filename, dark_svg)
         if light_palette is not None:
-            emit(
-                "hero-light.svg",
-                render_hero(spec["hero"], light_palette, base_dir=base_dir, auto_wrap=auto_wrap),
-            )
+            emit(_light_svg_name(filename), light_fn(light_palette))
+
+    if "hero" in spec:
+        hero = spec["hero"]
+        emit_pair(
+            "hero.svg",
+            render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap),
+            lambda lp: render_hero(hero, lp, base_dir=base_dir, auto_wrap=auto_wrap),
+        )
 
     nav_files: list[tuple[dict[str, Any], str]] = []
     for item in spec.get("nav", []):
         fname = f"nav-{slugify(item.get('slug') or item['label'])}.svg"
-        emit(fname, render_nav_pill(item, palette))
-        if light_palette is not None:
-            emit(_light_svg_name(fname), render_nav_pill(item, light_palette))
+        emit_pair(fname, render_nav_pill(item, palette), lambda lp, it=item: render_nav_pill(it, lp))
         nav_files.append((item, fname))
 
+    if "stats" in spec:
+        stats = spec["stats"]
+        emit_pair("stats.svg", render_stats(stats, palette), lambda lp: render_stats(stats, lp))
+
     if "feature" in spec:
-        emit("feature.svg", render_feature(spec["feature"], palette, auto_wrap=auto_wrap))
-        if light_palette is not None:
-            emit(
-                "feature-light.svg",
-                render_feature(spec["feature"], light_palette, auto_wrap=auto_wrap),
-            )
+        feat = spec["feature"]
+        emit_pair(
+            "feature.svg",
+            render_feature(feat, palette, auto_wrap=auto_wrap),
+            lambda lp: render_feature(feat, lp, auto_wrap=auto_wrap),
+        )
+
+    if "diagram" in spec:
+        diag = spec["diagram"]
+        emit_pair("diagram.svg", render_diagram(diag, palette), lambda lp: render_diagram(diag, lp))
+
+    if "callout" in spec:
+        callout = spec["callout"]
+        emit_pair(
+            "callout.svg",
+            render_callout(callout, palette, auto_wrap=auto_wrap),
+            lambda lp: render_callout(callout, lp, auto_wrap=auto_wrap),
+        )
+
+    section_files: list[tuple[dict[str, Any], str]] = []
+    for sec in spec.get("sections", []):
+        fname = f"section-{slugify(sec.get('slug') or sec['title'])}.svg"
+        emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
+        section_files.append((sec, fname))
 
     card_files: list[tuple[dict[str, Any], str]] = []
     for card in spec.get("cards", []):
         fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
-        emit(fname, render_card(card, palette, auto_wrap=auto_wrap))
-        if light_palette is not None:
-            emit(_light_svg_name(fname), render_card(card, light_palette, auto_wrap=auto_wrap))
+        emit_pair(
+            fname,
+            render_card(card, palette, auto_wrap=auto_wrap),
+            lambda lp, c=card: render_card(c, lp, auto_wrap=auto_wrap),
+        )
         card_files.append((card, fname))
 
-    readme_block = render_readme(spec, asset_prefix, nav_files, card_files, has_light=has_light)
+    block_snippets: dict[str, str] = {}
+    prefix = asset_prefix.rstrip("/")
+    blocks = spec.get("blocks")
+    if isinstance(blocks, dict):
+        for bid, block in blocks.items():
+            if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
+                raise ValueError(f"invalid block ID {bid!r}; must match ^[a-z0-9][a-z0-9-]*$")
+            if not isinstance(block, dict):
+                raise ValueError(f"blocks.{bid} must be a JSON object")
+            btype = block.get("type")
+            bwrap = bool(block.get("auto_wrap", auto_wrap))
+            if btype == "stats":
+                fname = f"stats-{bid}.svg"
+                emit_pair(fname, render_stats(block, palette), lambda lp, b=block: render_stats(b, lp))
+            elif btype == "section":
+                fname = f"section-{bid}.svg"
+                emit_pair(fname, render_section(block, palette), lambda lp, b=block: render_section(b, lp))
+            elif btype == "diagram":
+                fname = f"diagram-{bid}.svg"
+                emit_pair(fname, render_diagram(block, palette), lambda lp, b=block: render_diagram(b, lp))
+            elif btype == "callout":
+                fname = f"callout-{bid}.svg"
+                emit_pair(
+                    fname,
+                    render_callout(block, palette, auto_wrap=bwrap),
+                    lambda lp, b=block, bw=bwrap: render_callout(b, lp, auto_wrap=bw),
+                )
+            elif btype == "feature":
+                fname = f"feature-{bid}.svg"
+                emit_pair(
+                    fname,
+                    render_feature(block, palette, auto_wrap=bwrap),
+                    lambda lp, b=block, bw=bwrap: render_feature(b, lp, auto_wrap=bw),
+                )
+            elif btype == "cards":
+                b_cards = block.get("cards") or []
+                if not isinstance(b_cards, list) or not b_cards:
+                    raise ValueError(f"blocks.{bid}.cards must be a non-empty list")
+                for card in b_cards:
+                    cfname = f"card-{bid}-{slugify(card.get('slug') or card['title'])}.svg"
+                    emit_pair(
+                        cfname,
+                        render_card(card, palette, auto_wrap=bwrap),
+                        lambda lp, c=card, bw=bwrap: render_card(c, lp, auto_wrap=bw),
+                    )
+            else:
+                valid = ", ".join(sorted(BLOCK_TYPES))
+                raise ValueError(f"blocks.{bid}.type {btype!r} invalid; expected one of: {valid}")
+            block_snippets[bid] = _render_single_block_html(bid, block, prefix, has_light=has_light)
+
+    readme_block = render_readme(
+        spec,
+        asset_prefix,
+        nav_files,
+        card_files,
+        has_light=has_light,
+        section_files=section_files,
+    )
+    return svgs, readme_block, block_snippets
+
+
+def render_bundle(
+    spec: dict[str, Any],
+    asset_prefix: str = "./assets",
+    check: bool = False,
+    base_dir: Path | None = None,
+) -> tuple[dict[str, str], str]:
+    """Render all SVG modules and README markdown block in memory."""
+    svgs, readme_block, _ = _render_bundle_full(
+        spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
+    )
     return svgs, readme_block
 
 
@@ -1672,7 +2709,9 @@ def verify_from_spec(
     if readme_path is not None and update_readme_path is not None:
         raise ValueError("pass either readme_path or update_readme_path, not both")
 
-    svgs, readme_block = render_bundle(spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir)
+    svgs, readme_block, block_snippets = _render_bundle_full(
+        spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
+    )
     protected_mark = _protected_mark_path(spec, base_dir)
     drifts: list[str] = []
 
@@ -1701,7 +2740,7 @@ def verify_from_spec(
             drifts.append(f"missing README: {update_readme_path}")
         else:
             readme_text = update_readme_path.read_text(encoding="utf-8")
-            expected_readme = splice_readme_markers(readme_text, readme_block)
+            expected_readme = _apply_readme_updates(readme_text, readme_block, block_snippets)
             if readme_text != expected_readme:
                 drifts.append(f"drifted README block: {update_readme_path}")
 
@@ -1730,14 +2769,16 @@ def build_from_spec(
     if readme_path is not None and update_readme_path is not None:
         raise ValueError("pass either readme_path or update_readme_path, not both")
 
-    svgs, rendered_block = render_bundle(spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir)
+    svgs, rendered_block, block_snippets = _render_bundle_full(
+        spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
+    )
 
     final_readme: str | None = None
     if readme_path is not None:
         final_readme = rendered_block
     elif update_readme_path is not None:
         existing = update_readme_path.read_text(encoding="utf-8") if update_readme_path.is_file() else ""
-        final_readme = splice_readme_markers(existing, rendered_block)
+        final_readme = _apply_readme_updates(existing, rendered_block, block_snippets)
 
     if check_links:
         link_root = repo_root
@@ -2560,6 +3601,19 @@ def _render_preview_body(
             return f'<a href="{esc(str(url))}">{html_inner}</a>'
         return html_inner
 
+    def preview_cards(cards_list: list[dict[str, Any]], block_prefix: str = "") -> str:
+        rows: list[str] = []
+        for idx in range(0, len(cards_list), 2):
+            pair = cards_list[idx : idx + 2]
+            cells = []
+            for card in pair:
+                slug = slugify(card.get("slug") or card["title"])
+                fname = f"card-{block_prefix}{slug}.svg"
+                alt = str(card.get("alt") or card.get("title", "Card"))
+                cells.append("  " + wrap_link(preview_img(fname, alt, width="48.8%"), card.get("url")))
+            rows.append("&nbsp;\n".join(cells))
+        return '<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>"
+
     sections: list[str] = []
     if "hero" in spec:
         hero = spec["hero"]
@@ -2574,24 +3628,66 @@ def _render_preview_body(
             pills.append("  " + wrap_link(preview_img(fname, str(item["label"])), item.get("url")))
         sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
 
-    if "feature" in spec:
+    if "stats" in spec and isinstance(spec["stats"], dict):
+        stats = spec["stats"]
+        img = preview_img("stats.svg", derive_stats_alt(stats), width="100%")
+        sections.append(f'<p align="center">\n  {wrap_link(img, stats.get("url"))}\n</p>')
+
+    if "feature" in spec and isinstance(spec["feature"], dict):
         feat = spec["feature"]
         alt = str(feat.get("alt") or feat.get("title", "Featured work"))
         img = preview_img("feature.svg", alt, width="100%")
         sections.append(f'<p align="center">\n  {wrap_link(img, feat.get("url"))}\n</p>')
 
+    if "diagram" in spec and isinstance(spec["diagram"], dict):
+        diag = spec["diagram"]
+        img = preview_img("diagram.svg", derive_diagram_alt(diag), width="100%")
+        sections.append(f'<p align="center">\n  {wrap_link(img, diag.get("url"))}\n</p>')
+
+    if "callout" in spec and isinstance(spec["callout"], dict):
+        callout = spec["callout"]
+        img = preview_img("callout.svg", derive_callout_alt(callout), width="100%")
+        sections.append(f'<p align="center">\n  {wrap_link(img, callout.get("url"))}\n</p>')
+
+    sec_items = spec.get("sections", [])
+    if isinstance(sec_items, list):
+        for sec in sec_items:
+            if not isinstance(sec, dict):
+                continue
+            fname = f"section-{slugify(sec.get('slug') or sec.get('title', 'section'))}.svg"
+            img = preview_img(fname, derive_section_alt(sec), width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
+
     cards = spec.get("cards", [])
     if cards:
-        rows: list[str] = []
-        for idx in range(0, len(cards), 2):
-            pair = cards[idx : idx + 2]
-            cells = []
-            for card in pair:
-                fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
-                alt = str(card.get("alt") or card.get("title", "Card"))
-                cells.append("  " + wrap_link(preview_img(fname, alt, width="48.8%"), card.get("url")))
-            rows.append("&nbsp;\n".join(cells))
-        sections.append('<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>")
+        sections.append(preview_cards(cards))
+
+    blocks = spec.get("blocks")
+    if isinstance(blocks, dict) and blocks:
+        sections.append('<div class="mf-blocks-hdr">Named mid-README blocks</div>')
+        for bid, block in blocks.items():
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            sections.append(f'<div class="mf-slot-tag">&lt;!-- markframe:block:{esc(str(bid))} --&gt;</div>')
+            if btype == "stats":
+                img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "section":
+                img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "diagram":
+                img = preview_img(f"diagram-{bid}.svg", derive_diagram_alt(block), width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "callout":
+                img = preview_img(f"callout-{bid}.svg", derive_callout_alt(block), width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "feature":
+                alt = str(block.get("alt") or block.get("title", "Featured work"))
+                img = preview_img(f"feature-{bid}.svg", alt, width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "cards" and isinstance(block.get("cards"), list):
+                sections.append(preview_cards(block["cards"], block_prefix=f"{bid}-"))
 
     footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
     if spec.get("attribution", True):
@@ -2687,6 +3783,8 @@ setInterval(async () => {{
   .markdown-body hr {{ border: 0; border-top: 1px solid var(--line); margin: 20px 0; }}
   .markdown-body a {{ color: #58a6ff; text-decoration: none; }}
   .mf-missing {{ display: inline-block; padding: 8px 12px; border: 1px dashed #f85149; border-radius: 6px; color: #f85149; font-size: 12px; }}
+  .mf-blocks-hdr {{ margin: 24px 0 10px; padding-top: 16px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }}
+  .mf-slot-tag {{ margin: 12px 0 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); }}
   .mf-diag {{ margin-bottom: 16px; padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; }}
   .mf-diag-ok {{ background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }}
   .mf-diag-err {{ background: rgba(248, 81, 73, 0.14); border: 1px solid rgba(248, 81, 73, 0.55); }}
