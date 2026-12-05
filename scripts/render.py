@@ -26,6 +26,17 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from markframe.components.code import (  # noqa: E402
+    CODE_VARIANTS,
+    CODE_WIDTH,
+    DIFF_OPS,
+    TERMINAL_KINDS,
+    collect_code_urls,
+    derive_code_alt,
+    render_code_native,
+    render_code_svg,
+    validate_code_layout,
+)
 from markframe.components.table import (  # noqa: E402
     TABLE_ALIGNS,
     TABLE_STYLES,
@@ -118,8 +129,8 @@ SERIF_WIDTHS: dict[str, float] = {
 }
 
 MANAGED_SVG_RE = re.compile(
-    r"^(?:hero|feature|stats|diagram|callout|table|"
-    r"(?:nav|card|feature|stats|section|diagram|callout|table)-[a-z0-9-]+)(?:-light)?\.svg$"
+    r"^(?:hero|feature|stats|diagram|callout|table|code|"
+    r"(?:nav|card|feature|stats|section|diagram|callout|table|code)-[a-z0-9-]+)(?:-light)?\.svg$"
 )
 
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
@@ -1255,6 +1266,16 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             is_safe_url_fn=is_safe_url,
         )
 
+    if "code" in spec:
+        errors.extend(
+            validate_code_layout(
+                spec["code"],
+                measure_fn=measure_text_px,
+                safe_url_fn=is_safe_url,
+                prefix="code",
+            )
+        )
+
     if "sections" in spec:
         secs = spec["sections"]
         if not isinstance(secs, list):
@@ -1301,6 +1322,15 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                         measure_fn=measure_text_px,
                         is_safe_url_fn=is_safe_url,
                     )
+                elif btype == "code":
+                    errors.extend(
+                        validate_code_layout(
+                            block,
+                            measure_fn=measure_text_px,
+                            safe_url_fn=is_safe_url,
+                            prefix=f"blocks.{bid}",
+                        )
+                    )
                 elif btype == "feature":
                     _validate_feature_layout(block, f"blocks.{bid}", bwrap, errors)
                 elif btype == "cards":
@@ -1339,6 +1369,8 @@ def validate_links(
         urls.append(("callout.url", str(spec["callout"]["url"])))
     if "table" in spec:
         urls.extend(collect_table_urls(spec["table"], "table"))
+    if "code" in spec and isinstance(spec["code"], dict):
+        urls.extend(collect_code_urls(spec["code"], "code"))
     for idx, sec in enumerate(spec.get("sections", [])):
         if isinstance(sec, dict) and sec.get("url"):
             urls.append((f"sections[{idx}].url", str(sec["url"])))
@@ -1352,6 +1384,8 @@ def validate_links(
                 continue
             if block.get("type") == "table":
                 urls.extend(collect_table_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "code":
+                urls.extend(collect_code_urls(block, f"blocks.{bid}"))
             elif block.get("url"):
                 urls.append((f"blocks.{bid}.url", str(block["url"])))
             if block.get("type") == "cards" and isinstance(block.get("cards"), list):
@@ -2381,6 +2415,19 @@ def render_table(table: dict[str, Any], p: dict[str, str]) -> str:
     )
 
 
+def render_code(code: dict[str, Any], p: dict[str, str]) -> str:
+    """Render a Markdown-outwards SVG code block (listing, terminal, diff, or split)."""
+    return render_code_svg(
+        code,
+        p,
+        sans=SANS,
+        mono=MONO,
+        measure_fn=measure_text_px,
+        color_fn=color_of,
+        esc_fn=esc,
+    )
+
+
 def _light_svg_name(fname: str) -> str:
     stem, ext = fname.rsplit(".", 1)
     return f"{stem}-light.{ext}"
@@ -2456,6 +2503,27 @@ def _render_table_html(
     return html
 
 
+def _render_code_html(
+    prefix: str,
+    fname: str,
+    code: dict[str, Any],
+    has_light: bool = False,
+) -> str:
+    variant = resolve_variant("code", code)
+    if variant == "native":
+        return render_code_native(code)
+    html = _render_fullwidth_html(prefix, fname, derive_code_alt(code), code.get("url"), has_light=has_light)
+    if code.get("copy_fallback"):
+        if variant == "terminal":
+            native_md = render_code_native(code, commands_only=True)
+            summary = "Copy runnable commands"
+        else:
+            native_md = render_code_native(code)
+            summary = "Copy code"
+        html += f"\n\n<details>\n<summary>{summary}</summary>\n\n{native_md}\n\n</details>"
+    return html
+
+
 def _render_single_block_html(
     block_id: str,
     block: dict[str, Any],
@@ -2489,6 +2557,8 @@ def _render_single_block_html(
         )
     if btype == "table":
         return _render_table_html(prefix, f"table-{block_id}.svg", block, has_light=has_light)
+    if btype == "code":
+        return _render_code_html(prefix, f"code-{block_id}.svg", block, has_light=has_light)
     if btype == "feature":
         if resolve_variant("feature", block) == "native":
             return render_feature_native(block)
@@ -2618,6 +2688,9 @@ def render_readme(
 
     if "table" in spec:
         sections.append(_render_table_html(prefix, "table.svg", spec["table"], has_light=has_light))
+
+    if "code" in spec:
+        sections.append(_render_code_html(prefix, "code.svg", spec["code"], has_light=has_light))
 
     if section_files:
         for sec, fname in section_files:
@@ -2974,6 +3047,13 @@ def _render_bundle_full(
         if resolve_variant("table", table) != "native":
             emit_pair("table.svg", render_table(table, palette), lambda lp: render_table(table, lp))
 
+    if "code" in spec:
+        code = spec["code"]
+        if not isinstance(code, dict):
+            raise ValueError("code must be a JSON object")
+        if resolve_variant("code", code) != "native":
+            emit_pair("code.svg", render_code(code, palette), lambda lp: render_code(code, lp))
+
     section_files: list[tuple[dict[str, Any], str]] = []
     raw_sections = spec.get("sections", [])
     if not isinstance(raw_sections, list):
@@ -3042,6 +3122,10 @@ def _render_bundle_full(
                 if resolve_variant("table", block) != "native":
                     fname = f"table-{bid}.svg"
                     emit_pair(fname, render_table(block, palette), lambda lp, b=block: render_table(b, lp))
+            elif btype == "code":
+                if resolve_variant("code", block) != "native":
+                    fname = f"code-{bid}.svg"
+                    emit_pair(fname, render_code(block, palette), lambda lp, b=block: render_code(b, lp))
             elif btype == "feature":
                 if resolve_variant("feature", block) != "native":
                     fname = f"feature-{bid}.svg"
@@ -4065,11 +4149,14 @@ def _render_preview_native_md(md_text: str) -> str:
         if not stripped:
             i += 1
             continue
-        if stripped.startswith("```"):
-            lang = stripped[3:].strip()
+        m_fence = re.match(r"^(`{3,})(.*)$", stripped)
+        if m_fence and "`" not in m_fence.group(2):
+            fence_len = len(m_fence.group(1))
+            lang = m_fence.group(2).strip()
             code_lines: list[str] = []
             i += 1
-            while i < len(lines) and not lines[i].strip().startswith("```"):
+            close_re = re.compile(r"^`{" + str(fence_len) + r",}$")
+            while i < len(lines) and not close_re.fullmatch(lines[i].strip()):
                 code_lines.append(lines[i])
                 i += 1
             if i < len(lines):
@@ -4201,6 +4288,22 @@ def _render_preview_body(
             html += f"\n<details><summary>Copy as Markdown</summary>{fallback_html}</details>"
         return html
 
+    def preview_code(code: dict[str, Any], fname: str) -> str:
+        variant = resolve_variant("code", code)
+        if variant == "native":
+            return _render_preview_native_md(render_code_native(code))
+        img = preview_img(fname, derive_code_alt(code), width="100%")
+        html = f'<p align="center">\n  {wrap_link(img, code.get("url"))}\n</p>'
+        if code.get("copy_fallback"):
+            if variant == "terminal":
+                fallback_html = _render_preview_native_md(render_code_native(code, commands_only=True))
+                summary = "Copy runnable commands"
+            else:
+                fallback_html = _render_preview_native_md(render_code_native(code))
+                summary = "Copy code"
+            html += f"\n<details><summary>{summary}</summary>{fallback_html}</details>"
+        return html
+
     def preview_cards(cards_list: list[Any], block_prefix: str = "", variant: str = "boxed") -> str:
         valid_cards = [c for c in cards_list if isinstance(c, dict)]
         if variant == "native":
@@ -4277,6 +4380,9 @@ def _render_preview_body(
     if "table" in spec and isinstance(spec["table"], dict):
         sections.append(preview_table(spec["table"], "table.svg"))
 
+    if "code" in spec and isinstance(spec["code"], dict):
+        sections.append(preview_code(spec["code"], "code.svg"))
+
     sec_items = spec.get("sections", [])
     if isinstance(sec_items, list):
         for sec in sec_items:
@@ -4328,6 +4434,8 @@ def _render_preview_body(
                     sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "table":
                 sections.append(preview_table(block, f"table-{bid}.svg"))
+            elif btype == "code":
+                sections.append(preview_code(block, f"code-{bid}.svg"))
             elif btype == "feature":
                 if resolve_variant("feature", block) == "native":
                     sections.append(_render_preview_native_md(render_feature_native(block)))
