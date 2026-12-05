@@ -12,7 +12,15 @@ from __future__ import annotations
 import math
 from typing import Any, Callable, Optional
 
-from markframe.native import _clean_md_cell, _escape_md_label, _escape_sub_text, _md_code_span, _md_link, _safe_md_url
+from markframe.native import (
+    _clean_md_cell,
+    _escape_md_label,
+    _escape_sub_text,
+    _flatten_single_line,
+    _md_link,
+    _md_table_code_span,
+    _safe_md_url,
+)
 from markframe.registry import get_component, resolve_variant
 
 TABLE_WIDTH = 820
@@ -433,16 +441,18 @@ def render_table_native(table: dict[str, Any]) -> str:
     for row in rows:
         formatted: list[str] = []
         for cell, col in zip(row["cells"], cols):
-            txt = _clean_md_cell(cell["text"])
             safe_url = _safe_md_url(cell["url"])
-            if txt and col["style"] in ("mono", "dim") and not safe_url:
-                piece = _md_code_span(txt)
-            elif txt and (col["style"] == "bold" or row["highlight"] or row["summary"]):
-                piece = f"**{txt}**"
+            raw_text = _flatten_single_line(cell["text"])
+            if raw_text and col["style"] in ("mono", "dim") and not safe_url:
+                piece = _md_table_code_span(raw_text)
             else:
-                piece = txt
-            if safe_url and txt:
-                piece = f"[{_escape_md_label(piece)}]({safe_url})"
+                txt = _clean_md_cell(raw_text)
+                if txt and (col["style"] == "bold" or row["highlight"] or row["summary"]):
+                    piece = f"**{txt}**"
+                else:
+                    piece = txt
+                if safe_url and txt:
+                    piece = f"[{_escape_md_label(piece)}]({safe_url})"
             if cell["sub"]:
                 sub = _clean_md_cell(cell["sub"])
                 piece = f"{piece} ({sub})" if piece else sub

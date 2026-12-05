@@ -49,9 +49,17 @@ def _md_code_span(text: str) -> str:
     return f"{fence}{clean}{fence}"
 
 
+def _md_table_code_span(text: Any) -> str:
+    """Wrap text in a CommonMark §6.1 backtick code span safe inside GFM §4.10 table cells."""
+    clean = _flatten_single_line(text).replace("|", "\\|")
+    return _md_code_span(clean)
+
+
 def _clean_md_cell(text: Any) -> str:
-    # Escape pipes as HTML entities so literal backslashes before '|' never split GFM rows.
+    # Escape pipes as HTML entities for non-code GFM cells; encode preceding '\' as '&#92;'
+    # so '\&' never suppresses HTML entity decoding on literal backslashes before '|'.
     clean = _flatten_single_line(text)
+    clean = re.sub(r"(\\+)\|", lambda m: "&#92;" * len(m.group(1)) + "&#124;", clean)
     return clean.replace("|", "&#124;")
 
 
