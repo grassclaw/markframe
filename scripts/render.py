@@ -334,8 +334,13 @@ FORBIDDEN_SVG_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+_URL_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
 def is_safe_url(url: str) -> bool:
     """Allow http(s), mailto, fragment anchors, and scheme-less relative paths."""
+    if not isinstance(url, str) or _URL_CONTROL_CHAR_RE.search(url):
+        return False
     raw = url.strip()
     if not raw:
         return False
@@ -1310,7 +1315,7 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                     valid = ", ".join(sorted(BLOCK_TYPES))
                     errors.append(f"blocks.{bid}.type {btype!r} invalid; expected one of: {valid}")
                     continue
-                bwrap = bool(block.get("auto_wrap", auto_wrap))
+                bwrap = block["auto_wrap"] if isinstance(block.get("auto_wrap"), bool) else auto_wrap
                 if btype == "stats":
                     _validate_stats_layout(block, f"blocks.{bid}", errors)
                 elif btype == "section":
@@ -3211,12 +3216,16 @@ def _render_bundle_full(
     if not isinstance(raw_sections, list):
         raise ValueError("sections must be a list of section objects")
     for si, sec in enumerate(raw_sections):
-        if not isinstance(sec, dict) or not str(sec.get("title", "")).strip():
+        if not isinstance(sec, dict) or not _opt_str(sec.get("title")):
             raise ValueError(f"sections[{si}] requires a non-empty 'title'")
+        slug_raw = sec.get("slug")
+        if slug_raw is not None and not isinstance(slug_raw, str):
+            raise ValueError(f"sections[{si}].slug must be a string")
         if resolve_variant("section", sec) == "native":
             section_files.append((sec, ""))
         else:
-            fname = f"section-{slugify(sec.get('slug') or str(sec['title']))}.svg"
+            slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else _opt_str(sec.get("title"))
+            fname = f"section-{slugify(slug_src)}.svg"
             emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
             section_files.append((sec, fname))
 
@@ -3249,7 +3258,7 @@ def _render_bundle_full(
             if not isinstance(block, dict):
                 raise ValueError(f"blocks.{bid} must be a JSON object")
             btype = block.get("type")
-            bwrap = bool(block.get("auto_wrap", auto_wrap))
+            bwrap = block["auto_wrap"] if isinstance(block.get("auto_wrap"), bool) else auto_wrap
             if btype == "stats":
                 if resolve_variant("stats", block) != "native":
                     fname = f"stats-{bid}.svg"
@@ -4225,7 +4234,7 @@ def _render_preview_bold_and_links(text: str) -> str:
         )
 
     def _stash_link(match: re.Match[str]) -> str:
-        raw_label = _decode_cell_entities(match.group(1).replace("\\[", "[").replace("\\]", "]"))
+        raw_label = _decode_cell_entities(re.sub(r"\\([\\\[\]])", r"\1", match.group(1)))
         label_html = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(raw_label))
         raw_url = match.group(2)
         idx = len(links)
@@ -4568,7 +4577,9 @@ def _render_preview_body(
             if resolve_variant("section", sec) == "native":
                 sections.append(_render_preview_native_md(render_section_native(sec)))
             else:
-                fname = f"section-{slugify(sec.get('slug') or sec.get('title', 'section'))}.svg"
+                slug_raw = sec.get("slug")
+                slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else (_opt_str(sec.get("title")) or "section")
+                fname = f"section-{slugify(slug_src)}.svg"
                 img = preview_img(fname, derive_section_alt(sec), width="100%")
                 sections.append(f'<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
 

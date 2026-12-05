@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional
 
-from markframe.native import _escape_sub_text, _flatten_single_line, _md_link
+from markframe.native import _escape_md_label, _escape_sub_text, _flatten_single_line, _safe_md_url
 from markframe.registry import get_component, resolve_variant
 
 SECTION_WIDTH = 820
@@ -101,9 +101,11 @@ def validate_section_layout(
             errors.append(f"{prefix}.url uses disallowed or invalid URL scheme: {sec['url']!r}")
     if "alt" in sec and sec["alt"] is not None and not isinstance(sec["alt"], str):
         errors.append(f"{prefix}.alt must be a string")
+    if "slug" in sec and sec["slug"] is not None and not isinstance(sec["slug"], str):
+        errors.append(f"{prefix}.slug must be a string")
 
     _check_optional_color(sec.get("accent"), f"{prefix}.accent", errors)
-    for field in ("title", "index", "eyebrow", "meta", "alt", "slug"):
+    for field in ("title", "index", "eyebrow", "meta", "alt", "slug", "url"):
         _check_no_xml_illegal(sec.get(field), f"{prefix}.{field}", errors)
 
     title = _flatten_single_line(sec.get("title"))
@@ -132,12 +134,15 @@ def validate_section_layout(
             ew = measure_fn(eyebrow.upper(), 10.0, family="mono", bold=True, letter_spacing=1.2)
             left_w += ew
         meta_w = measure_fn(meta.upper(), 10.0, family="mono", bold=True, letter_spacing=0.8) if meta else 0.0
+        left_field = "eyebrow" if eyebrow else "index"
         if left_w > SECTION_WIDTH:
-            errors.append(f"{prefix}.eyebrow overflows {SECTION_WIDTH}px ({left_w:.0f}px > {SECTION_WIDTH}px)")
+            errors.append(f"{prefix}.{left_field} overflows {SECTION_WIDTH}px ({left_w:.0f}px > {SECTION_WIDTH}px)")
         if meta_w > SECTION_WIDTH:
             errors.append(f"{prefix}.meta overflows {SECTION_WIDTH}px ({meta_w:.0f}px > {SECTION_WIDTH}px)")
         if left_w > 0 and meta_w > 0 and left_w + 20 + meta_w > SECTION_WIDTH:
-            errors.append(f"{prefix}.eyebrow collides with meta ({left_w + 20 + meta_w:.0f}px > {SECTION_WIDTH}px)")
+            errors.append(
+                f"{prefix}.{left_field} collides with meta ({left_w + 20 + meta_w:.0f}px > {SECTION_WIDTH}px)"
+            )
         if title:
             tw = measure_fn(title, 21.0, family="serif", bold=True)
             if tw > SECTION_WIDTH:
@@ -202,17 +207,27 @@ def render_section_native(section: dict[str, Any]) -> str:
     """Render any section spec as a pure GitHub-Flavored Markdown heading + optional sub line."""
     if not isinstance(section, dict):
         raise ValueError("section must be an object")
-    for field in ("title", "index", "eyebrow", "meta"):
+    for field in ("title", "index", "eyebrow", "meta", "url"):
         if _has_xml_illegal_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
-    idx = _flatten_single_line(section.get("index"))
-    title = _flatten_single_line(section.get("title"))
+    raw_url = section.get("url")
+    safe_url = ""
+    if raw_url is not None:
+        if not isinstance(raw_url, str):
+            raise ValueError(f"section.url uses disallowed or invalid URL scheme: {raw_url!r}")
+        if raw_url.strip():
+            safe_url = _safe_md_url(raw_url)
+            if not safe_url:
+                raise ValueError(f"section.url uses disallowed or invalid URL scheme: {raw_url!r}")
+    idx = _escape_sub_text(section.get("index"))
+    title = _escape_sub_text(section.get("title"))
     if not title:
         raise ValueError("section module requires a non-empty 'title'")
     eyebrow = _escape_sub_text(section.get("eyebrow"))
     meta = _escape_sub_text(section.get("meta"))
     heading_text = f"{idx} · {title}" if idx else title
-    out = [f"## {_md_link(heading_text, section.get('url'))}"]
+    heading_md = f"[{_escape_md_label(heading_text)}]({safe_url})" if safe_url else heading_text
+    out = [f"## {heading_md}"]
     sub_parts = [p for p in (eyebrow, meta) if p]
     if sub_parts:
         out.append(f"<sub>{' · '.join(sub_parts)}</sub>")

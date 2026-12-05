@@ -13,7 +13,13 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional
 
-from markframe.native import _escape_md_label, _flatten_lines, _flatten_single_line, _md_link, _safe_md_url
+from markframe.native import (
+    _escape_md_label,
+    _escape_sub_text,
+    _flatten_lines,
+    _flatten_single_line,
+    _safe_md_url,
+)
 from markframe.registry import get_component, resolve_variant
 
 CALLOUT_WIDTH = 820
@@ -156,7 +162,7 @@ def validate_callout_layout(
         errors.append(f"{prefix}.auto_wrap must be a boolean")
 
     _check_optional_color(callout.get("accent"), f"{prefix}.accent", errors)
-    for field in ("title", "badge", "cta", "alt"):
+    for field in ("title", "badge", "cta", "alt", "url"):
         _check_no_xml_illegal(callout.get(field), f"{prefix}.{field}", errors)
 
     try:
@@ -278,23 +284,34 @@ def render_callout_native(callout: dict[str, Any]) -> str:
     if not isinstance(callout, dict):
         raise ValueError("callout must be an object")
     kind = _normalize_kind(callout.get("kind")).upper()
-    for field in ("title", "badge", "cta"):
+    for field in ("title", "badge", "cta", "url"):
         if _has_xml_illegal_char(callout.get(field)):
             raise ValueError(f"callout.{field} contains XML-illegal control characters")
+    raw_url = callout.get("url")
+    safe_url = ""
+    if raw_url is not None:
+        if not isinstance(raw_url, str):
+            raise ValueError(f"callout.url uses disallowed or invalid URL scheme: {raw_url!r}")
+        if raw_url.strip():
+            safe_url = _safe_md_url(raw_url)
+            if not safe_url:
+                raise ValueError(f"callout.url uses disallowed or invalid URL scheme: {raw_url!r}")
     raw_lines = callout.get("lines")
     line_errors: list[str] = []
     if not _validate_raw_lines(raw_lines, "callout", line_errors) or line_errors:
         raise ValueError(line_errors[0])
 
-    title = _flatten_single_line(callout.get("title"))
+    title = _escape_sub_text(callout.get("title"))
     if not title:
         raise ValueError("callout module requires a non-empty 'title'")
-    body = _flatten_lines(raw_lines)
-    cta = _flatten_single_line(callout.get("cta"))
-    safe_url = _safe_md_url(callout.get("url"))
+    body = _escape_sub_text(_flatten_lines(raw_lines))
+    cta = _escape_sub_text(callout.get("cta"))
 
     out = [f"> [!{kind}]"]
-    out.append(f"> **{_md_link(title, safe_url if not cta else None)}**")
+    if safe_url and not cta:
+        out.append(f"> **[{_escape_md_label(title)}]({safe_url})**")
+    else:
+        out.append(f"> **{title}**")
     if body:
         out.append(f"> {body}")
     if cta and safe_url:
