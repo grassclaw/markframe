@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -1757,7 +1758,7 @@ class TestMarkframe(unittest.TestCase):
                 self.assertIn("table-light.svg", readme_text)
                 self.assertIn("<details>", readme_text)
                 self.assertIn("<summary>Copy as Markdown</summary>", readme_text)
-                self.assertIn("External <widget> & A&#124;B", readme_text)
+                self.assertIn("`External <widget> & A\\|B`", readme_text)
                 self.assertIn("[native GFM](https://example.com/gfm)", readme_text)
 
         # Native table emits ZERO SVGs, encodes pipes/URLs safely, and links caption when table.url is set.
@@ -1775,6 +1776,12 @@ class TestMarkframe(unittest.TestCase):
                         {"text": "a\\|b `tick`", "url": "https://example.com/a|b) [evil](https://evil.test"},
                         "Built-in",
                         "1 ms",
+                        "a\\|b plain",
+                    ],
+                    [
+                        "grep a|b `q`",
+                        "a\\|b",
+                        "2 ms",
                         "ok",
                     ],
                 ],
@@ -1785,10 +1792,25 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(svgs, {})
         self.assertIn("| Engine | Host | Cold P95 | Status |", md)
         self.assertIn("| :--- | :--- | ---: | ---: |", md)
-        self.assertIn("A&#124;B", md)
+        # Inside GFM code spans, pipes use \\| (never literal &#124;); outside code spans, \\| uses &#92;&#124;.
+        self.assertIn("`External <widget> & A\\|B`", md)
+        self.assertNotIn("A&#124;B", md)
+        self.assertIn("`` grep a\\|b `q` ``", md)
+        self.assertIn("`a\\\\|b`", md)
+        self.assertIn("a&#92;&#124;b plain", md)
         self.assertIn("https://example.com/a%7Cb%29%20[evil]%28https://evil.test", md)
         self.assertNotIn(") [evil](", md)
         self.assertIn("<sub>[Native GFM &lt;table caption&gt;](https://example.com/bench)</sub>", md)
+        # Preview renders code-span pipes cleanly without decoding literal &#124; inside user code spans.
+        preview_tbl_html = render._render_preview_native_md(md)
+        self.assertIn("<code>External &lt;widget&gt; &amp; A|B</code>", preview_tbl_html)
+        self.assertIn("<code>grep a|b `q`</code>", preview_tbl_html)
+        self.assertIn("<code>a\\|b</code>", preview_tbl_html)
+        self.assertIn("a\\|b plain", preview_tbl_html)
+        self.assertIn("<sub><a href=\"https://example.com/bench\">Native GFM &lt;table caption&gt;</a></sub>", preview_tbl_html)
+        self.assertNotIn("&amp;lt;table", preview_tbl_html)
+        literal_ent_tbl = render._render_preview_native_md("| C | D |\n|---|---|\n| `a&#124;b` | x |")
+        self.assertIn("<code>a&amp;#124;b</code>", literal_ent_tbl)
 
         # Auto-allocated columns with IEEE-754 float boundary (40 * 0.62 * 12.5) must not self-reject (B3),
         # and explicit variant=None must resolve to default 'booktabs' consistently (M4).
@@ -2041,9 +2063,26 @@ class TestMarkframe(unittest.TestCase):
             self.assertNotIn('href="javascript:', p_html)
             self.assertIn("mf-alert-tip", p_html)
 
-            # M3 preview inline renderer hardening checks.
+            # M3 preview inline renderer hardening checks (ReDoS, bold-around-links, sentinel collision, multi-backtick).
             bold_url = render._render_preview_inline_md("[x](https://a.com/**foo**) **bold**")
             self.assertEqual(bold_url, '<a href="https://a.com/**foo**">x</a> <strong>bold</strong>')
+            bold_link = render._render_preview_inline_md("**[Docs](https://a.com/**x**)**")
+            self.assertEqual(bold_link, '<strong><a href="https://a.com/**x**">Docs</a></strong>')
+            cards_prev = render._render_preview_native_md(
+                render.render_cards_native([{"title": "Docs", "url": "#overview", "lines": ["Clean bullet link."]}])
+            )
+            self.assertIn('<strong><a href="#overview">Docs</a></strong>', cards_prev)
+            self.assertNotIn("**<a", cards_prev)
+            callout_prev = render._render_preview_native_md(
+                render.render_callout_native({"kind": "tip", "title": "Read docs", "url": "#overview", "lines": "Body."})
+            )
+            self.assertIn('<strong><a href="#overview">Read docs</a></strong>', callout_prev)
+            sentinel_safe = render._render_preview_inline_md("\x00MFLINK0\x00 **[Docs](#x)**")
+            self.assertEqual(sentinel_safe, '\x00MFLINK0\x00 <strong><a href="#x">Docs</a></strong>')
+            t0 = time.monotonic()
+            redos_out = render._render_preview_bold_and_links("[" + "\\" * 200 + "x")
+            self.assertLess(time.monotonic() - t0, 0.5)
+            self.assertEqual(redos_out, "[" + "\\" * 200 + "x")
             dos_guard = render._render_preview_inline_md("`\x00CODE1\x00\x00CODE1\x00` `x`")
             self.assertEqual(dos_guard, "<code>\x00CODE1\x00\x00CODE1\x00</code> <code>x</code>")
             multi_tick = render._render_preview_inline_md("``double ` backtick``")
