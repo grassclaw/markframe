@@ -91,16 +91,22 @@ stock Markdown or `shields.io` badge soup.
 - Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 28px`.
 - Stats strip (`860px` wide, 2–5 tiles across `804px`): optional eyebrow `<= 804px`; each tile's
   `label`, `value`, and optional `detail` `<= card_w - 28px`.
-- Section ribbon (`860 × 62`): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`;
-  `eyebrow` and `title` fit inside the remaining horizontal span without colliding with `meta`.
+- Section divider (`monograph`, `ledger`, `strip`, `boxed`, `native`, default `boxed`):
+  - `monograph` (`820px` transparent booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; `21px` serif `title` `<= 820px`.
+  - `ledger` (`820px` ultra-compact `34–40px` inline rule): optional `eyebrow` `<= 820px`, optional `index` `<= 80px`, `17px` sans `title` + `index` do not collide with right `meta` (`<= 300px`, `24px` minimum gutter).
+  - `strip` (`820px` recessed `44–52px` band + inset accent bar): optional `index` `<= 44px`, optional hairline `meta` pill `<= 280px`; `eyebrow` and `15.5px` sans `title` fit within the remaining span.
+  - `boxed` (`860 × 62` legacy ribbon): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`; `eyebrow` and `title` fit without colliding with `meta`.
 - Architecture diagram (`schematic`, `layers`, `boxed`, `auto`, `native`):
   - `schematic` (`820px` transparent monograph flow, 2–5 linear stages across `820px` with `40px`/`64px` arrow gaps): header `title` and `meta` do not collide; each node's `title`, `sub`/`sub1`/`sub2` `<= node_w - 22px`; optional `arrow_label` `<= gap - 6px`; optional `status` and `caption` fit within `820px`.
   - `layers` (`820px` recessed architectural stack, 2–4 tiers, 1–6 component chips per tier): left column (`160–240px`) fits `label` and `sub`; optional right `tag` pill `<= 180px`; each chip fits `item_w - 14px`.
   - `boxed` (`860px` framed dark/light band, backwards-compatible default for `nodes`-only specs): 2–5 nodes across `804px`, `title`/`caption` do not collide, `arrow_label` `<= arrow_gap - 4px`, `status` `<= 764px`.
   - `auto` router & top-level `"diagram_preference": "auto" | "svg" | "mermaid"`: explicit per-block `variant` always wins; otherwise `auto` renders compact linear flows as `schematic`, 2–4 tier stacks as `layers`, and routes branching `edges`, `>5` nodes, `>4` layers, typed `kind` (`sequence|state|er|graph`), or raw `mermaid` to `native` interactive GitHub Mermaid (zero SVGs).
   - `"interactive": true` on any SVG diagram variant appends a collapsible `<details><summary>Interactive diagram (Mermaid)</summary>` drawer compiled from `nodes`/`layers` (or a supplied deep-dive `"mermaid"` string) so readers get GitHub's native pan/zoom/fullscreen Mermaid canvas without cluttering the page.
-- Callout card (`860px` wide): `kind` in `note|tip|important|warning|caution`; badge does not
-  collide with optional `cta` pill; `title` and body (0–2 wrappable lines) `<= 808px`.
+- Callout (`rule`, `monograph`, `notice`, `boxed`, `native`, default `boxed`): `kind` in `note|tip|important|warning|caution`;
+  - `rule` (`820px` transparent quiet `2.5px` left semantic bar, 0–3 wrappable lines `<= 802px`): `badge` does not collide with inline right `cta`; `14.5px` sans `title` `<= 802px`.
+  - `monograph` (`820px` transparent booktabs top/bottom rules + left semantic margin rail `124–168px`, 0–3 lines): `badge` fits inside the rail; `14px` sans `title` does not collide with inline right `cta`; body lines fit within `820 - rail_w - 18px`.
+  - `notice` (`820px` recessed `subcard` bar + inset accent tick, 0–3 lines `<= 784px`): `badge` does not collide with hairline `cta` pill (`<= 240px`); `14px` sans `title` `<= 784px`.
+  - `boxed` (`860px` legacy framed card): `badge` does not collide with `cta` pill; `title` and body (0–2 wrappable lines) `<= 808px`.
 - Data table (`820px` wide, Markdown-matched type scale): `variant` in `booktabs|spec|matrix|native`
   (default `booktabs`); 2–6 columns and 1–20 rows; auto-computed column widths must fit within the
   `820px` budget (`20px` column gaps); optional `groups` column spanners must be non-overlapping and
