@@ -1,0 +1,156 @@
+{
+  "$schema": "../../spec.schema.json",
+  "palette": "spectral-navy",
+  "light_palette": "warm-paper",
+  "hero": {
+    "eyebrow": "FULL-PAGE SHOWCASE  ·  DARK + LIGHT MODULES",
+    "headline": [
+      "Frame the whole README,",
+      "not just the top banner."
+    ],
+    "subtitle": "Combine hero headers, KPI strips, editorial section ribbons, architecture flows, and callout banners with named mid-README slots.",
+    "chips": [
+      { "label": "4 Body Modules", "accent": "cyan" },
+      { "label": "Named Slots", "accent": "blue" },
+      { "label": "Dark + Light", "accent": "violet" }
+    ],
+    "schematic": {
+      "title": "SLOT ENGINE",
+      "left": { "title": "SPEC", "sub": "blocks" },
+      "center": { "title": "SPLICE", "sub1": "top + body", "sub2": "verified" },
+      "right": { "title": "MD", "sub": "synced" },
+      "status": "mode: dark + warm-paper",
+      "status_accent": "teal",
+      "status_pulse": true
+    }
+  },
+  "nav": [
+    { "label": "Architecture", "url": "#architecture", "accent": "cyan" },
+    { "label": "Modules", "url": "#modules", "accent": "blue" },
+    { "label": "Verification", "url": "#verification", "accent": "teal" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "violet" }
+  ],
+  "stats": {
+    "eyebrow": "ENGINE SNAPSHOT  ·  DETERMINISTIC BUILD",
+    "items": [
+      {
+        "label": "RUNTIME DEPS",
+        "value": "0",
+        "detail": "Python 3.9+ stdlib",
+        "accent": "cyan"
+      },
+      {
+        "label": "BODY MODULES",
+        "value": "4",
+        "detail": "stats, section, flow, callout",
+        "accent": "teal"
+      },
+      {
+        "label": "THEME MODES",
+        "value": "Dark + Light",
+        "detail": "Native <picture> swap",
+        "accent": "blue"
+      },
+      {
+        "label": "SAFETY GATE",
+        "value": "Fail-Closed",
+        "detail": "XML, bounds & links",
+        "accent": "violet"
+      }
+    ]
+  },
+  "blocks": {
+    "sec-architecture": {
+      "type": "section",
+      "index": "01",
+      "eyebrow": "PIPELINE",
+      "title": "Deterministic Render & Splice Architecture",
+      "meta": "STDLIB ONLY · ZERO NETWORK",
+      "accent": "cyan"
+    },
+    "pipeline-flow": {
+      "type": "diagram",
+      "title": "END-TO-END PIPELINE",
+      "caption": "ONE SPEC  ·  ALL SLOTS",
+      "nodes": [
+        {
+          "title": "SPEC",
+          "sub": "spec.json + extends",
+          "accent": "cyan",
+          "arrow_label": "PARSE"
+        },
+        {
+          "title": "VALIDATE",
+          "sub": "glyph bounds",
+          "accent": "blue",
+          "arrow_label": "PASS"
+        },
+        {
+          "title": "RENDER",
+          "sub1": "dark + light SVGs",
+          "sub2": "XML sanitized",
+          "accent": "violet",
+          "highlight": true,
+          "arrow_label": "SPLICE"
+        },
+        {
+          "title": "VERIFY",
+          "sub": "byte-for-byte CI",
+          "accent": "teal"
+        }
+      ],
+      "status": "checks: layout metrics + SVG XML safety + local Markdown anchors",
+      "status_accent": "teal",
+      "status_pulse": true
+    },
+    "sec-modules": {
+      "type": "section",
+      "index": "02",
+      "eyebrow": "COMPOSITION",
+      "title": "Editorial Mid-README Modules",
+      "meta": "6 BLOCK TYPES",
+      "accent": "violet"
+    },
+    "module-cards": {
+      "type": "cards",
+      "cards": [
+        {
+          "slug": "architecture-anchor",
+          "eyebrow": "DIAGRAM BLOCK",
+          "title": "Multi-Node Flows",
+          "url": "#architecture",
+          "accent": "cyan",
+          "lines": "Render 2 to 5 connected pipeline stages with optional edge labels, core emphasis, and a pulsing status bar.",
+          "footer": "TYPE  ·  diagram (860px)"
+        },
+        {
+          "slug": "verify-anchor",
+          "eyebrow": "CALLOUT BLOCK",
+          "title": "Semantic Notices",
+          "url": "#verification",
+          "accent": "amber",
+          "lines": "Ship editorial note, tip, important, warning, and caution banners with optional right-aligned CTA pills.",
+          "footer": "TYPE  ·  callout (860px)"
+        }
+      ]
+    },
+    "sec-verification": {
+      "type": "section",
+      "index": "03",
+      "eyebrow": "CI DRIFT GATE",
+      "title": "Zero-Drift Verification",
+      "meta": "--VERIFY --CHECK-LINKS",
+      "accent": "teal"
+    },
+    "ci-warning": {
+      "type": "callout",
+      "kind": "warning",
+      "title": "Do not hand-edit inside managed block markers",
+      "lines": "Update spec.json and re-run render.py --update-readme --check --clean instead so CI --verify stays byte-for-byte green.",
+      "cta": "QUICK START ↗",
+      "url": "#quick-start"
+    }
+  },
+  "attribution": false,
+  "divider": true
+}

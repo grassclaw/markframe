@@ -1041,20 +1041,459 @@ class TestMarkframe(unittest.TestCase):
             st, _, _ = render.handle_preview_request(bad_svg_spec, "/assets/hero.svg", bad_cache, lock)
             self.assertEqual(st, 404)
 
+    def test_body_modules_render_dark_and_light_all_palettes(self) -> None:
+        base_spec: dict[str, object] = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "hero": {
+                "eyebrow": "FULL PAGE",
+                "headline": ["Complete framing."],
+                "subtitle": ["All four body modules in dark and light."],
+            },
+            "stats": {
+                "eyebrow": "METRICS  ·  R&D <TEST>",
+                "url": "https://example.com/metrics",
+                "items": [
+                    {"label": "DEPS", "value": "0", "detail": "Stdlib only", "accent": "cyan"},
+                    {"label": "MODES", "value": "Dark & Light", "detail": "Auto swap", "accent": "teal"},
+                    {"label": "GATE", "value": "100%", "accent": "violet"},
+                ],
+            },
+            "diagram": {
+                "title": "DATA FLOW",
+                "caption": "2-5 STAGES",
+                "url": "https://example.com/flow",
+                "nodes": [
+                    {"title": "IN", "sub": "raw", "accent": "cyan", "arrow_label": "JSON"},
+                    {"title": "CHECK", "sub": "bounds", "accent": "blue", "arrow_label": "OK"},
+                    {
+                        "title": "CORE",
+                        "sub1": "render",
+                        "sub2": "sanitize",
+                        "accent": "violet",
+                        "highlight": True,
+                        "arrow_label": "SVG",
+                    },
+                    {"title": "OUT", "sub": "hosted", "accent": "teal"},
+                ],
+                "status": "pipeline: nominal & verified",
+                "status_accent": "teal",
+                "status_pulse": True,
+            },
+            "callout": {
+                "kind": "tip",
+                "title": "Zero-drift verification <CI>",
+                "lines": (
+                    "Run render.py --verify --check-links on every pull request so both top-level "
+                    "banners and mid-README named blocks stay byte-for-byte synced with spec.json."
+                ),
+                "cta": "GUIDE ↗",
+                "url": "https://example.com/ci",
+            },
+            "sections": [
+                {
+                    "index": "01",
+                    "eyebrow": "CHAPTER",
+                    "title": "Architecture & Flow",
+                    "meta": "ZERO DEPS",
+                    "accent": "cyan",
+                    "url": "https://example.com/arch",
+                },
+                {
+                    "slug": "minimal-sec",
+                    "title": "Minimal Ribbon Without Meta",
+                    "accent": "amber",
+                },
+            ],
+            "attribution": False,
+            "divider": True,
+        }
+
+        for palette_name in render.PALETTES:
+            spec = dict(base_spec, palette=palette_name)
+            with tempfile.TemporaryDirectory() as tmp:
+                out_dir = Path(tmp) / "assets"
+                readme = Path(tmp) / "README.md"
+                written = render.build_from_spec(spec, out_dir, readme_path=readme, check=True)
+                names = {p.name for p in written}
+                expected_stems = {
+                    "hero",
+                    "stats",
+                    "diagram",
+                    "callout",
+                    "section-architecture-flow",
+                    "section-minimal-sec",
+                }
+                for stem in expected_stems:
+                    self.assertIn(f"{stem}.svg", names)
+                    self.assertIn(f"{stem}-light.svg", names)
+
+                diag_svg = (out_dir / "diagram.svg").read_text(encoding="utf-8")
+                self.assertIn("mfDiagStatusRing", diag_svg)
+                self.assertIn("prefers-reduced-motion: reduce", diag_svg)
+                self.assertIn("&amp;", diag_svg)
+                self.assertIn("JSON", diag_svg)
+
+                callout_svg = (out_dir / "callout.svg").read_text(encoding="utf-8")
+                self.assertIn("&lt;CI&gt;", callout_svg)
+                self.assertIn("GUIDE ↗", callout_svg)
+                self.assertIn('height="118"', callout_svg)
+
+                readme_text = readme.read_text(encoding="utf-8")
+                self.assertIn("stats-light.svg", readme_text)
+                self.assertIn("diagram-light.svg", readme_text)
+                self.assertIn("callout-light.svg", readme_text)
+                self.assertIn("section-architecture-flow-light.svg", readme_text)
+
+        # Exercise all callout kinds (including title-only 0-line height=76 and 1-line height=100)
+        # plus 2-node and 5-node diagrams without status/arrow labels.
+        for kind in render.CALLOUT_PRESETS:
+            svg0 = render.render_callout({"kind": kind, "title": f"Kind {kind}"}, render.PALETTES["spectral-navy"])
+            render.validate_svg(svg0, f"callout-{kind}.svg")
+            self.assertIn('height="76"', svg0)
+            svg1 = render.render_callout(
+                {"kind": kind, "title": f"Kind {kind}", "lines": ["One clean line."]},
+                render.PALETTES["warm-paper"],
+            )
+            render.validate_svg(svg1, f"callout-{kind}-1.svg")
+            self.assertIn('height="100"', svg1)
+
+        for count in (2, 5):
+            diag = {"nodes": [{"title": f"S{i}", "sub": f"step {i}"} for i in range(1, count + 1)]}
+            self.assertEqual(render.validate_layout({"diagram": diag}), [])
+            dsvg = render.render_diagram(diag, render.PALETTES["spectral-navy"])
+            render.validate_svg(dsvg, f"diag-{count}.svg")
+            self.assertIn('height="166"', dsvg)
+
+    def test_body_modules_layout_bounds_and_validation(self) -> None:
+        bad_spec = {
+            "palette": "spectral-navy",
+            "stats": {
+                "eyebrow": "E" * 120,
+                "url": "javascript:alert(1)",
+                "items": [
+                    {"label": "A VERY LONG METRIC LABEL OVERFLOW", "value": "999999999999999999", "detail": "D" * 60},
+                    {"label": "OK", "value": "1"},
+                    {"label": "OK2", "value": "2"},
+                    {"label": "OK3", "value": "3"},
+                    {"label": "OK4", "value": "4"},
+                ],
+            },
+            "sections": [
+                {
+                    "index": "LONGIDX",
+                    "eyebrow": "EYEBROW",
+                    "title": "An Extremely Long Editorial Section Heading That Collides With The Right Metadata Pill",
+                    "meta": "META PILL TEXT THAT IS WAY TOO WIDE TO FIT INSIDE THREE HUNDRED PIXELS",
+                    "url": "javascript:bad()",
+                }
+            ],
+            "diagram": {
+                "title": "A VERY LONG ARCHITECTURE HEADER TITLE FOR COLLISION TESTING",
+                "caption": "RIGHT CAPTION THAT COLLIDES WITH HEADER TITLE ON THE SAME LINE",
+                "url": "javascript:bad()",
+                "nodes": [
+                    {
+                        "title": "OVERFLOWING_NODE_TITLE_TEXT",
+                        "sub": "A subtitle way too wide for the node box",
+                        "arrow_label": "WAYTOOLONGEDGE",
+                    },
+                    {"title": "NODE2", "sub1": "ok"},
+                    {"title": "NODE3", "sub1": "ok"},
+                    {"title": "NODE4", "sub1": "ok"},
+                    {"title": "NODE5", "sub1": "ok"},
+                ],
+                "status": "status: " + "x" * 140,
+            },
+            "callout": {
+                "kind": "bogus",
+                "badge": "A" * 100,
+                "cta": "OPEN GUIDE ↗",
+                "title": "T" * 100,
+                "lines": ["L1", "L2", "L3"],
+                "url": "javascript:bad()",
+            },
+            "blocks": {
+                "BAD_ID": {"type": "section", "title": "Nope"},
+                "bad-type": {"type": "unknown"},
+                "empty-cards": {"type": "cards", "cards": []},
+            },
+        }
+        errors = render.validate_layout(bad_spec)
+        joined = "\n".join(errors)
+        for expected in (
+            "stats.url",
+            "stats.eyebrow",
+            "stats.items[0].label",
+            "stats.items[0].value",
+            "stats.items[0].detail",
+            "sections[0].url",
+            "sections[0].index",
+            "sections[0].meta",
+            "sections[0].title",
+            "diagram.url",
+            "diagram.title collides with caption",
+            "diagram.nodes[0].title",
+            "diagram.nodes[0].sub",
+            "diagram.nodes[0].arrow_label",
+            "diagram.status",
+            "callout.url",
+            "callout.kind",
+            "callout.badge collides with CTA pill",
+            "callout.title",
+            "callout.lines has 3 lines",
+            "blocks.'BAD_ID'",
+            "blocks.bad-type.type",
+            "blocks.empty-cards.cards",
+        ):
+            self.assertIn(expected, joined)
+
+        # Item/node count bounds (<2 and >5).
+        count_errs = "\n".join(
+            render.validate_layout(
+                {
+                    "stats": {"items": [{"label": "ONE", "value": "1"}]},
+                    "diagram": {"nodes": [{"title": "ONLY"}]},
+                }
+            )
+        )
+        self.assertIn("stats.items must have 2 to 5 items", count_errs)
+        self.assertIn("diagram.nodes must have 2 to 5 items", count_errs)
+
+    def test_named_blocks_splicing_idempotency_verify_clean_and_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "docs").mkdir()
+            (tmp_path / "docs" / "ARCH.md").write_text("# Arch\n\n## Pipeline\n", encoding="utf-8")
+
+            readme = tmp_path / "README.md"
+            readme.write_text(
+                "## Overview\n\n"
+                "Inline doc mention: `<!-- markframe:block:not-real -->` must be ignored.\n\n"
+                "```markdown\n"
+                "<!-- markframe:block:also-ignored -->\n"
+                "```\n\n"
+                "<!-- markframe:block:kpi -->\n\n"
+                "## Pipeline\n\n"
+                "<!-- markframe:block:sec-pipe -->\n\n"
+                "<!-- markframe:block:flow -->\n\n"
+                "<!-- markframe:block:note-tip -->\n\n"
+                "<!-- markframe:block:extras -->\n",
+                encoding="utf-8",
+            )
+
+            out_dir = tmp_path / "assets"
+            out_dir.mkdir()
+            # Unmanaged logo survives --clean; stale managed body/block SVGs get pruned.
+            (out_dir / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            for orphan in (
+                "stats-stale.svg",
+                "section-stale.svg",
+                "diagram-stale.svg",
+                "callout-stale.svg",
+                "feature-stale.svg",
+                "card-stale-item.svg",
+            ):
+                (out_dir / orphan).write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+
+            spec = {
+                "palette": "github-slate",
+                "light_palette": "warm-paper",
+                "hero": {
+                    "eyebrow": "FULL PAGE",
+                    "headline": ["Top and body."],
+                    "subtitle": ["Named slots stay in sync."],
+                },
+                "blocks": {
+                    "kpi": {
+                        "type": "stats",
+                        "items": [
+                            {"label": "BLOCKS", "value": "5", "accent": "cyan"},
+                            {"label": "DRIFT", "value": "0", "accent": "teal"},
+                        ],
+                    },
+                    "sec-pipe": {
+                        "type": "section",
+                        "index": "01",
+                        "title": "Pipeline Flow",
+                        "url": "./docs/ARCH.md#pipeline",
+                    },
+                    "flow": {
+                        "type": "diagram",
+                        "nodes": [
+                            {"title": "IN", "sub": "spec"},
+                            {"title": "OUT", "sub": "readme"},
+                        ],
+                    },
+                    "note-tip": {
+                        "type": "callout",
+                        "kind": "note",
+                        "title": "Read the overview",
+                        "lines": "Links inside blocks are verified.",
+                        "cta": "TOP ↗",
+                        "url": "#overview",
+                    },
+                    "extras": {
+                        "type": "cards",
+                        "cards": [
+                            {
+                                "eyebrow": "DOC",
+                                "title": "Architecture",
+                                "url": "./docs/ARCH.md",
+                                "lines": "Verified relative path inside a cards block.",
+                                "footer": "VERIFIED",
+                            }
+                        ],
+                    },
+                },
+                "attribution": False,
+                "divider": True,
+            }
+
+            # Before rendering, verify flags missing SVGs, orphans, and unexpanded shorthand blocks.
+            pre_drifts = render.verify_from_spec(
+                spec, out_dir, update_readme_path=readme, asset_prefix="./assets", check_links=True
+            )
+            self.assertTrue(any("orphaned SVG" in d for d in pre_drifts))
+            self.assertTrue(any("drifted README block" in d for d in pre_drifts))
+
+            render.build_from_spec(
+                spec,
+                out_dir,
+                update_readme_path=readme,
+                asset_prefix="./assets",
+                check=True,
+                clean=True,
+                check_links=True,
+            )
+            self.assertTrue((out_dir / "logo.svg").is_file())
+            self.assertFalse((out_dir / "stats-stale.svg").exists())
+            self.assertFalse((out_dir / "diagram-stale.svg").exists())
+            self.assertTrue((out_dir / "stats-kpi.svg").is_file())
+            self.assertTrue((out_dir / "stats-kpi-light.svg").is_file())
+            self.assertTrue((out_dir / "card-extras-architecture.svg").is_file())
+
+            first = readme.read_text(encoding="utf-8")
+            self.assertIn("<!-- markframe:block:kpi:start -->", first)
+            self.assertIn("<!-- markframe:block:kpi:end -->", first)
+            self.assertIn("./assets/stats-kpi-light.svg", first)
+            self.assertIn("`<!-- markframe:block:not-real -->`", first)
+            self.assertIn("<!-- markframe:block:also-ignored -->", first)
+
+            # Second run is byte-for-byte idempotent and passes --verify --check-links.
+            render.build_from_spec(
+                spec,
+                out_dir,
+                update_readme_path=readme,
+                asset_prefix="./assets",
+                check=True,
+                clean=True,
+                check_links=True,
+            )
+            self.assertEqual(first, readme.read_text(encoding="utf-8"))
+            self.assertEqual(
+                render.verify_from_spec(
+                    spec, out_dir, update_readme_path=readme, asset_prefix="./assets", check_links=True
+                ),
+                [],
+            )
+
+            # Mutating one mid-README block is caught by --verify.
+            readme.write_text(first.replace("diagram-flow.svg", "diagram-tampered.svg"), encoding="utf-8")
+            tampered_drifts = render.verify_from_spec(
+                spec, out_dir, update_readme_path=readme, asset_prefix="./assets"
+            )
+            self.assertTrue(any("drifted README block" in d for d in tampered_drifts))
+
+            # Broken link inside a named block fails validate_links.
+            bad_link_spec = json.loads(json.dumps(spec))
+            bad_link_spec["blocks"]["note-tip"]["url"] = "#does-not-exist"
+            link_errs = render.validate_links(bad_link_spec, tmp_path, readme_text=first)
+            self.assertEqual(len(link_errs), 1)
+            self.assertIn("blocks.note-tip.url", link_errs[0])
+
+            # Blocks-only spec does not prepend an empty top marker block.
+            blocks_only_md = tmp_path / "BLOCKS_ONLY.md"
+            blocks_only_md.write_text("# Doc\n\n<!-- markframe:block:sec-only -->\n", encoding="utf-8")
+            blocks_only_spec = {
+                "palette": "spectral-navy",
+                "blocks": {"sec-only": {"type": "section", "title": "Mid Section"}},
+                "attribution": False,
+                "divider": False,
+            }
+            render.build_from_spec(
+                blocks_only_spec,
+                tmp_path / "only-assets",
+                update_readme_path=blocks_only_md,
+                asset_prefix="./only-assets",
+                check=True,
+            )
+            only_text = blocks_only_md.read_text(encoding="utf-8")
+            self.assertNotIn(render.README_START_MARKER, only_text)
+            self.assertIn("<!-- markframe:block:sec-only:start -->", only_text)
+
+        # Malformed/unknown/unbalanced block markers must raise clearly.
+        for bad_md in (
+            "<!-- markframe:block:unknown -->",
+            "<!-- markframe:block:kpi:start -->\nno end",
+            "<!-- markframe:block:kpi:end -->",
+            "<!-- markframe:block:kpi:start -->\n<!-- markframe:block:kpi:start -->\n<!-- markframe:block:kpi:end -->",
+            "<!-- markframe:block:INVALID_ID -->",
+        ):
+            with self.assertRaises(ValueError):
+                render.splice_named_blocks(bad_md, {"kpi": "<p>ok</p>"})
+
+    def test_preview_renders_body_modules_and_named_blocks(self) -> None:
+        full_spec = ROOT / "examples" / "full-page" / "spec.json"
+        html_doc, svgs = render.build_preview_html(full_spec, standalone=True)
+        self.assertIn("All checks passing", html_doc)
+        self.assertIn("Named mid-README blocks", html_doc)
+        self.assertIn("&lt;!-- markframe:block:pipeline-flow --&gt;", html_doc)
+        for fname in (
+            "stats.svg",
+            "stats-light.svg",
+            "section-sec-architecture.svg",
+            "diagram-pipeline-flow.svg",
+            "callout-ci-warning.svg",
+            "card-module-cards-architecture-anchor.svg",
+        ):
+            self.assertIn(fname, svgs)
+
     def test_json_schema_matches_palettes_and_nested_specs(self) -> None:
         schema = json.loads((ROOT / "spec.schema.json").read_text(encoding="utf-8"))
+        defs = schema.get("$defs", {})
         self.assertEqual(
-            set(schema["$defs"]["paletteName"]["enum"]),
+            set(defs["paletteName"]["enum"]),
             set(render.PALETTES.keys()),
         )
         palette_tokens = set(render.PALETTES["spectral-navy"].keys())
         self.assertEqual(
-            set(schema["$defs"]["paletteOverrides"]["properties"].keys()),
+            set(defs["paletteOverrides"]["properties"].keys()),
             palette_tokens,
         )
+        self.assertEqual(
+            set(defs["calloutKind"]["enum"]),
+            set(render.CALLOUT_PRESETS.keys()),
+        )
+
+        def resolve_node(node: dict[str, object], value: object = None) -> dict[str, object]:
+            cur = node
+            while "$ref" in cur:
+                ref = str(cur["$ref"])
+                self.assertTrue(ref.startswith("#/$defs/"), f"unexpected $ref: {ref}")
+                cur = defs[ref[len("#/$defs/") :]]
+            if "oneOf" in cur and isinstance(value, dict) and "type" in value:
+                for variant in cur["oneOf"]:
+                    vnode = resolve_node(variant)
+                    vprops = vnode.get("properties", {})
+                    if isinstance(vprops, dict) and vprops.get("type", {}).get("const") == value["type"]:
+                        return vnode
+            return cur
 
         def assert_keys_match(obj: dict[str, object], node: dict[str, object], path: str) -> None:
-            props = node.get("properties")
+            resolved = resolve_node(node, obj)
+            props = resolved.get("properties")
+            pat_props = resolved.get("patternProperties")
             if isinstance(props, dict):
                 unknown = set(obj.keys()) - set(props.keys())
                 self.assertEqual(unknown, set(), f"unknown keys at {path}: {unknown}")
@@ -1062,10 +1501,22 @@ class TestMarkframe(unittest.TestCase):
                     sub = props[key]
                     if isinstance(val, dict) and isinstance(sub, dict):
                         assert_keys_match(val, sub, f"{path}.{key}")
-                    elif isinstance(val, list) and isinstance(sub, dict) and isinstance(sub.get("items"), dict):
-                        for idx, item in enumerate(val):
-                            if isinstance(item, dict):
-                                assert_keys_match(item, sub["items"], f"{path}.{key}[{idx}]")
+                    elif isinstance(val, list) and isinstance(sub, dict):
+                        sub_resolved = resolve_node(sub)
+                        if isinstance(sub_resolved.get("items"), dict):
+                            for idx, item in enumerate(val):
+                                if isinstance(item, dict):
+                                    assert_keys_match(item, sub_resolved["items"], f"{path}.{key}[{idx}]")
+            elif isinstance(pat_props, dict):
+                for key, val in obj.items():
+                    matched_sub = None
+                    for pattern, sub in pat_props.items():
+                        if render.re.search(pattern, key):
+                            matched_sub = sub
+                            break
+                    self.assertIsNotNone(matched_sub, f"key {key!r} at {path} did not match patternProperties")
+                    if isinstance(val, dict) and isinstance(matched_sub, dict):
+                        assert_keys_match(val, matched_sub, f"{path}.{key}")
 
         scaffolded = render.scaffold_spec_from_repo(ROOT)
         for label, data in (
@@ -1073,6 +1524,10 @@ class TestMarkframe(unittest.TestCase):
             (
                 "examples/security-architect/spec.json",
                 json.loads((ROOT / "examples" / "security-architect" / "spec.json").read_text(encoding="utf-8")),
+            ),
+            (
+                "examples/full-page/spec.json",
+                json.loads((ROOT / "examples" / "full-page" / "spec.json").read_text(encoding="utf-8")),
             ),
             ("scaffold_spec_from_repo(ROOT)", scaffolded),
         ):
