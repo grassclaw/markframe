@@ -9,11 +9,14 @@ Variants:
 
 from __future__ import annotations
 
-import re
-from typing import Any, Callable
+import math
+from typing import Any, Callable, Optional
+
+from markframe.native import _clean_md_cell, _escape_md_label, _escape_sub_text, _md_code_span, _md_link, _safe_md_url
+from markframe.registry import get_component, resolve_variant
 
 TABLE_WIDTH = 820
-TABLE_VARIANTS = ("booktabs", "spec", "matrix", "native")
+TABLE_VARIANTS = get_component("table").variants
 TABLE_ALIGNS = ("left", "center", "right")
 TABLE_STYLES = ("sans", "mono", "bold", "muted", "dim", "status", "delta")
 TABLE_BAR_W = 88
@@ -21,29 +24,29 @@ TABLE_BAR_GAP = 12
 TABLE_COL_GAP = 20
 
 MeasureFn = Callable[..., float]
-ColorFn = Callable[[dict[str, str], str | None, str], str]
+ColorFn = Callable[[dict[str, str], Optional[str], str], str]
 EscFn = Callable[[str], str]
 SafeUrlFn = Callable[[str], bool]
 
 
-def _normalize_column(raw: Any) -> dict[str, Any] | None:
+def _normalize_column(raw: Any) -> Optional[dict[str, Any]]:
     if isinstance(raw, str):
         label = raw.strip()
         return {"label": label, "align": "left", "style": "sans", "width": None}
     if not isinstance(raw, dict):
         return None
-    align = str(raw.get("align", "left")).strip().lower()
-    style = str(raw.get("style", "sans")).strip().lower()
+    align = str(raw.get("align") or "left").strip().lower()
+    style = str(raw.get("style") or "sans").strip().lower()
     width = raw.get("width")
     return {
-        "label": str(raw.get("label", "")).strip(),
+        "label": str(raw.get("label") or "").strip(),
         "align": align,
         "style": style,
         "width": width,
     }
 
 
-def _normalize_cell(raw: Any, col: dict[str, Any]) -> dict[str, Any] | None:
+def _normalize_cell(raw: Any, col: dict[str, Any]) -> Optional[dict[str, Any]]:
     if isinstance(raw, (str, int, float)) and not isinstance(raw, bool):
         text = str(raw).strip()
         return {
@@ -58,25 +61,28 @@ def _normalize_cell(raw: Any, col: dict[str, Any]) -> dict[str, Any] | None:
         }
     if not isinstance(raw, dict):
         return None
-    text = str(raw.get("text", "")).strip()
-    badge = bool(raw.get("badge", False))
-    if "dot" in raw:
+    text = str(raw.get("text") or "").strip()
+    bar = raw.get("bar")
+    badge = bool(raw.get("badge", False)) if bar is None else False
+    if bar is not None:
+        dot = False
+    elif "dot" in raw:
         dot = bool(raw["dot"])
     else:
         dot = (col["style"] == "status") and not badge and bool(text)
     return {
         "text": text,
-        "sub": str(raw.get("sub", "")).strip(),
+        "sub": str(raw.get("sub") or "").strip(),
         "accent": raw.get("accent"),
         "dot": dot,
         "badge": badge,
-        "bar": raw.get("bar"),
+        "bar": bar,
         "bar_accent": raw.get("bar_accent"),
         "url": raw.get("url"),
     }
 
 
-def _normalize_row(raw: Any, cols: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _normalize_row(raw: Any, cols: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
     if isinstance(raw, list):
         raw_cells = raw
         highlight = False
@@ -102,7 +108,7 @@ def _normalize_row(raw: Any, cols: list[dict[str, Any]]) -> dict[str, Any] | Non
 
 def _cell_font_spec(col: dict[str, Any], cell: dict[str, Any], row: dict[str, Any]) -> tuple[float, str, bool]:
     style = col["style"]
-    if cell["badge"]:
+    if cell["bar"] is None and cell["badge"]:
         return 10.5, "mono", True
     if style == "status":
         return 11.5, "mono", True
@@ -115,17 +121,17 @@ def _cell_font_spec(col: dict[str, Any], cell: dict[str, Any], row: dict[str, An
     return 13.5, "sans", False
 
 
-def _measure_cell_text(cell: dict[str, Any], col: dict[str, Any], row: dict[str, Any], measure_fn: MeasureFn) -> float:
+def _measure_cell_width(cell: dict[str, Any], col: dict[str, Any], row: dict[str, Any], measure_fn: MeasureFn) -> float:
     size, fam, bold = _cell_font_spec(col, cell, row)
-    tw = measure_fn(cell["text"], size, family=fam, bold=bold) if cell["text"] else 0.0
-    if cell["badge"] and cell["text"]:
-        tw = max(68.0, tw + 22.0)
+    main_w = measure_fn(cell["text"], size, family=fam, bold=bold) if cell["text"] else 0.0
+    if cell["bar"] is not None:
+        main_w = (main_w + TABLE_BAR_GAP + TABLE_BAR_W) if main_w > 0 else float(TABLE_BAR_W)
+    elif cell["badge"] and cell["text"]:
+        main_w = max(68.0, main_w + 22.0)
     elif cell["dot"] and cell["text"]:
-        tw += 14.0
-    if cell["sub"]:
-        sw = measure_fn(cell["sub"], 11.5, family="sans")
-        tw = max(tw, sw)
-    return tw
+        main_w += 14.0
+    sub_w = measure_fn(cell["sub"], 11.5, family="sans") if cell["sub"] else 0.0
+    return max(main_w, sub_w)
 
 
 def _compute_column_layout(
@@ -144,19 +150,14 @@ def _compute_column_layout(
     need_w: list[float] = []
     for ci, col in enumerate(cols):
         hdr_w = measure_fn(col["label"].upper(), 10.5, family="mono", bold=True, letter_spacing=1.0)
-        max_text_w = 0.0
-        col_has_bar = False
+        max_cell_w = 0.0
         for row in rows:
             cell = row["cells"][ci]
-            ctw = _measure_cell_text(cell, col, row, measure_fn)
-            if ctw > max_text_w:
-                max_text_w = ctw
-            if cell["bar"] is not None:
-                col_has_bar = True
-        cell_need = (max_text_w + TABLE_BAR_GAP + TABLE_BAR_W) if col_has_bar else max_text_w
-        need_w.append(max(hdr_w, cell_need, 36.0))
+            cw = _measure_cell_width(cell, col, row, measure_fn)
+            if cw > max_cell_w:
+                max_cell_w = cw
+        need_w.append(max(hdr_w, max_cell_w, 36.0))
 
-    # Allocate widths: respect explicit column widths, distribute remaining slack cleanly.
     col_w: list[int] = [0] * ncols
     flex_indices: list[int] = []
     used = 0
@@ -165,7 +166,7 @@ def _compute_column_layout(
             col_w[ci] = col["width"]
             used += col["width"]
         else:
-            base = int(need_w[ci] + 0.999)
+            base = math.ceil(round(need_w[ci], 6))
             col_w[ci] = base
             used += base
             flex_indices.append(ci)
@@ -193,19 +194,20 @@ def _compute_column_layout(
 
 
 def derive_table_alt(table: dict[str, Any]) -> str:
-    explicit = (table.get("alt") or "").strip()
-    if explicit:
-        return explicit
-    caption = str(table.get("caption", "")).strip()
-    if caption:
-        return caption
-    raw_cols = table.get("columns") or []
-    labels = []
-    for raw in raw_cols:
-        col = _normalize_column(raw)
-        if col and col["label"]:
-            labels.append(col["label"])
-    row_count = len(table.get("rows") or []) if isinstance(table.get("rows"), list) else 0
+    raw_alt = table.get("alt")
+    if isinstance(raw_alt, str) and raw_alt.strip():
+        return raw_alt.strip()
+    raw_caption = table.get("caption")
+    if isinstance(raw_caption, str) and raw_caption.strip():
+        return raw_caption.strip()
+    raw_cols = table.get("columns")
+    labels: list[str] = []
+    if isinstance(raw_cols, list):
+        for raw in raw_cols:
+            col = _normalize_column(raw)
+            if col and col["label"]:
+                labels.append(col["label"])
+    row_count = len(table["rows"]) if isinstance(table.get("rows"), list) else 0
     if labels:
         return f"Table ({row_count} rows) -- {', '.join(labels)}"
     return "Table"
@@ -229,6 +231,12 @@ def collect_table_urls(table: Any, prefix: str) -> list[tuple[str, str]]:
     return urls
 
 
+def _is_valid_bar(bar: Any) -> bool:
+    if isinstance(bar, bool) or not isinstance(bar, (int, float)):
+        return False
+    return math.isfinite(bar) and 0.0 <= float(bar) <= 1.0
+
+
 def validate_table_layout(
     table: Any,
     prefix: str,
@@ -241,14 +249,17 @@ def validate_table_layout(
         errors.append(f"{prefix} must be an object")
         return
 
-    variant = str(table.get("variant", "booktabs")).strip().lower()
-    if variant not in TABLE_VARIANTS:
-        valid = ", ".join(TABLE_VARIANTS)
-        errors.append(f"{prefix}.variant {variant!r} invalid; expected one of: {valid}")
+    try:
+        variant = resolve_variant("table", table)
+    except ValueError as exc:
+        msg = str(exc)
+        errors.append(f"{prefix}.{msg[len('table.'):]}" if msg.startswith("table.") else f"{prefix}: {msg}")
         return
 
     if table.get("url") and not is_safe_url_fn(str(table["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {table['url']!r}")
+    if table.get("alt") is not None and not isinstance(table["alt"], str):
+        errors.append(f"{prefix}.alt must be a string")
 
     raw_cols = table.get("columns")
     if not isinstance(raw_cols, list) or len(raw_cols) < 2 or len(raw_cols) > 6:
@@ -309,10 +320,9 @@ def validate_table_layout(
                 if raw_cell.get("url") and not is_safe_url_fn(str(raw_cell["url"])):
                     errors.append(f"{prefix}.rows[{ri}][{ci}].url uses disallowed URL scheme: {raw_cell['url']!r}")
                 bar = raw_cell.get("bar")
-                if bar is not None:
-                    if isinstance(bar, bool) or not isinstance(bar, (int, float)) or bar < 0.0 or bar > 1.0:
-                        errors.append(f"{prefix}.rows[{ri}][{ci}].bar must be a number between 0.0 and 1.0")
-                        row_struct_ok = False
+                if bar is not None and not _is_valid_bar(bar):
+                    errors.append(f"{prefix}.rows[{ri}][{ci}].bar must be a finite number between 0.0 and 1.0")
+                    row_struct_ok = False
         norm_row = _normalize_row(raw_r, cols)
         if norm_row is None:
             errors.append(f"{prefix}.rows[{ri}] contains an invalid cell (expected string or object)")
@@ -333,7 +343,7 @@ def validate_table_layout(
                     errors.append(f"{prefix}.groups[{gi}] must be an object")
                     row_struct_ok = False
                     continue
-                glabel = str(grp.get("label", "")).strip()
+                glabel = str(grp.get("label") or "").strip()
                 gstart = grp.get("start")
                 gend = grp.get("end")
                 if not glabel:
@@ -371,7 +381,7 @@ def validate_table_layout(
             f"{prefix} columns overflow {TABLE_WIDTH}px table budget ({total_allocated}px > {budget_w}px)"
         )
     for ci, col in enumerate(cols):
-        if col_w[ci] < need_w[ci]:
+        if col_w[ci] + 1e-6 < need_w[ci]:
             errors.append(
                 f"{prefix}.columns[{ci}] ({col['label']!r}) width {col_w[ci]}px is narrower than content ({need_w[ci]:.0f}px)"
             )
@@ -382,15 +392,11 @@ def validate_table_layout(
         if gw > span_w:
             errors.append(f"{prefix}.groups[{gi}].label overflows spanner ({gw:.0f}px > {span_w}px)")
 
-    caption = str(table.get("caption", "")).strip()
+    caption = str(table.get("caption") or "").strip()
     if caption:
         cw = measure_fn(caption, 10.0, family="mono", letter_spacing=0.4)
         if cw > TABLE_WIDTH - 2 * pad_x:
             errors.append(f"{prefix}.caption overflows table width ({cw:.0f}px > {TABLE_WIDTH - 2 * pad_x}px)")
-
-
-def _clean_gfm_cell(text: str) -> str:
-    return re.sub(r"\s+", " ", text.replace("|", "\\|")).strip()
 
 
 def render_table_native(table: dict[str, Any]) -> str:
@@ -416,7 +422,7 @@ def render_table_native(table: dict[str, Any]) -> str:
             raise ValueError(f"table.rows[{ri}] does not match column count ({len(cols)})")
         rows.append(row)
 
-    headers = [_clean_gfm_cell(c["label"]) for c in cols]
+    headers = [_clean_md_cell(c["label"]) for c in cols]
     align_map = {"left": ":---", "center": ":---:", "right": "---:"}
     seps = [align_map.get(c["align"], ":---") for c in cols]
 
@@ -427,26 +433,26 @@ def render_table_native(table: dict[str, Any]) -> str:
     for row in rows:
         formatted: list[str] = []
         for cell, col in zip(row["cells"], cols):
-            txt = _clean_gfm_cell(cell["text"])
-            if txt and col["style"] in ("mono", "dim") and not cell["url"]:
-                piece = f"`{txt}`"
+            txt = _clean_md_cell(cell["text"])
+            safe_url = _safe_md_url(cell["url"])
+            if txt and col["style"] in ("mono", "dim") and not safe_url:
+                piece = _md_code_span(txt)
             elif txt and (col["style"] == "bold" or row["highlight"] or row["summary"]):
                 piece = f"**{txt}**"
             else:
                 piece = txt
-            if cell["url"] and txt:
-                url = str(cell["url"]).strip()
-                piece = f"[{piece}]({url})"
+            if safe_url and txt:
+                piece = f"[{_escape_md_label(piece)}]({safe_url})"
             if cell["sub"]:
-                sub = _clean_gfm_cell(cell["sub"])
+                sub = _clean_md_cell(cell["sub"])
                 piece = f"{piece} ({sub})" if piece else sub
             formatted.append(piece)
         md_lines.append("| " + " | ".join(formatted) + " |")
 
-    caption = str(table.get("caption", "")).strip()
+    caption = _escape_sub_text(table.get("caption"))
     if caption:
         md_lines.append("")
-        md_lines.append(f"<sub>{caption}</sub>")
+        md_lines.append(f"<sub>{_md_link(caption, table.get('url'))}</sub>")
     return "\n".join(md_lines)
 
 
@@ -461,7 +467,7 @@ def render_table_svg(
     esc_fn: EscFn,
 ) -> str:
     """Render a transparent Markdown-outwards SVG table (booktabs, spec, or matrix)."""
-    variant = str(table.get("variant", "booktabs")).strip().lower()
+    variant = resolve_variant("table", table)
     if variant not in ("booktabs", "spec", "matrix"):
         raise ValueError(f"render_table_svg supports booktabs, spec, or matrix, got {variant!r}")
 
@@ -481,6 +487,9 @@ def render_table_svg(
             raise ValueError(f"table.columns[{ci}].align {col['align']!r} invalid")
         if col["style"] not in TABLE_STYLES:
             raise ValueError(f"table.columns[{ci}].style {col['style']!r} invalid")
+        if col["width"] is not None:
+            if not isinstance(col["width"], int) or isinstance(col["width"], bool) or col["width"] < 40 or col["width"] > 780:
+                raise ValueError(f"table.columns[{ci}].width must be an integer between 40 and 780")
         cols.append(col)
 
     rows: list[dict[str, Any]] = []
@@ -496,7 +505,7 @@ def render_table_svg(
             raise ValueError("table.groups must be a list")
         covered: set[int] = set()
         for gi, grp in enumerate(table["groups"]):
-            if not isinstance(grp, dict) or not str(grp.get("label", "")).strip():
+            if not isinstance(grp, dict) or not str(grp.get("label") or "").strip():
                 raise ValueError(f"table.groups[{gi}] requires a non-empty 'label'")
             gstart = grp.get("start")
             gend = grp.get("end")
@@ -557,7 +566,6 @@ def render_table_svg(
             )
         y_cur = y_hdr_top + 38
     else:
-        # booktabs / matrix: 1.5px strong top rule + small cyan anchor tick
         parts.append(
             f'  <line x1="0" y1="0.75" x2="{TABLE_WIDTH}" y2="0.75" '
             f'stroke="{p["fg"]}" stroke-opacity="0.72" stroke-width="1.5"/>'
@@ -647,8 +655,8 @@ def render_table_svg(
 
             if cell["bar"] is not None:
                 bar_raw = cell["bar"]
-                if isinstance(bar_raw, bool) or not isinstance(bar_raw, (int, float)) or bar_raw < 0.0 or bar_raw > 1.0:
-                    raise ValueError(f"table.rows[{ri}][{ci}].bar must be a number between 0.0 and 1.0")
+                if not _is_valid_bar(bar_raw):
+                    raise ValueError(f"table.rows[{ri}][{ci}].bar must be a finite number between 0.0 and 1.0")
                 bar_val = float(bar_raw)
                 bar_fill = color_fn(p, cell["bar_accent"] or cell["accent"], "cyan")
                 bar_x = cx_right - TABLE_BAR_W
@@ -741,7 +749,7 @@ def render_table_svg(
             f'stroke="{p["fg"]}" stroke-opacity="0.72" stroke-width="1.5"/>'
         )
 
-    caption = str(table.get("caption", "")).strip()
+    caption = str(table.get("caption") or "").strip()
     if caption:
         parts.append(
             f'  <text x="{pad_x}" y="{y_bot + 22}" fill="{p["dim"]}" font-family="{mono}" '
