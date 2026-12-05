@@ -1298,16 +1298,50 @@ class TestMarkframe(unittest.TestCase):
             "WARNING: Fallback badge",
         )
 
-        # Non-dict cards/blocks fail cleanly with ValueError (not KeyError/AttributeError) even without --check.
+        # Non-dict cards/blocks/sections/nav fail cleanly with ValueError (not KeyError/AttributeError) even without --check.
         with self.assertRaises(ValueError):
             render.render_bundle({"blocks": []}, check=False)
         with self.assertRaises(ValueError):
             render.render_bundle({"cards": [{"eyebrow": "E"}]}, check=False)
         with self.assertRaises(ValueError):
+            render.render_bundle({"sections": [{}]}, check=False)
+        with self.assertRaises(ValueError):
+            render.render_bundle({"nav": [{"label": "MissingUrl"}]}, check=False)
+        with self.assertRaises(ValueError):
             render.render_bundle(
                 {"blocks": {"b1": {"type": "cards", "cards": [{"eyebrow": "E"}]}}},
                 check=False,
             )
+
+        # Malformed top-level hero/nav/chips produce layout errors instead of AttributeError.
+        malformed_errs = "\n".join(
+            render.validate_layout(
+                {
+                    "hero": None,
+                    "nav": "not-a-list",
+                }
+            )
+        )
+        self.assertIn("hero must be an object", malformed_errs)
+        self.assertIn("nav must be a list", malformed_errs)
+        chip_errs = "\n".join(
+            render.validate_layout(
+                {"hero": {"eyebrow": "X", "chips": ["not-a-dict"], "schematic": "not-a-dict"}}
+            )
+        )
+        self.assertIn("hero.chips[0] must be an object", chip_errs)
+        self.assertIn("hero.schematic must be an object", chip_errs)
+
+        # Diagram node with sub1/sub2 ignores an unused over-wide 'sub' field (matching render_diagram).
+        diag_prec = {
+            "diagram": {
+                "nodes": [
+                    {"title": "IN", "sub": "unused " * 20, "sub1": "used1", "sub2": "used2"},
+                    {"title": "OUT", "sub": "done"},
+                ]
+            }
+        }
+        self.assertEqual(render.validate_layout(diag_prec), [])
 
         # Filename collisions across stats + blocks.light (light mode), sections vs blocks, and cards blocks.
         for colliding_spec in (
@@ -1353,7 +1387,11 @@ class TestMarkframe(unittest.TestCase):
                                 "title": "Old",
                                 "url": "https://example.com/old",
                                 "lines": ["Old line"],
-                            }
+                            },
+                            "drop-me": {
+                                "type": "section",
+                                "title": "Removed in child",
+                            },
                         },
                     }
                 ),
@@ -1363,13 +1401,18 @@ class TestMarkframe(unittest.TestCase):
                 json.dumps(
                     {
                         "extends": "base.json",
-                        "blocks": {"slot": {"type": "section", "title": "New Section"}},
+                        "blocks": {
+                            "slot": {"type": "section", "title": "New Section"},
+                            "drop-me": None,
+                        },
                     }
                 ),
                 encoding="utf-8",
             )
             merged = render.load_spec(child_f)
             self.assertEqual(merged["blocks"]["slot"], {"type": "section", "title": "New Section"})
+            self.assertNotIn("drop-me", merged["blocks"])
+            self.assertEqual(render.validate_layout(merged), [])
 
     def test_named_blocks_splicing_idempotency_verify_clean_and_links(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

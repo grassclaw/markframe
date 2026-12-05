@@ -318,6 +318,10 @@ def _deep_merge_spec(
     for key, val in child.items():
         if key == "extends":
             continue
+        # Setting an inherited named block to null removes it from the child spec.
+        if _path == ("blocks",) and val is None:
+            merged.pop(key, None)
+            continue
         if isinstance(val, dict) and isinstance(merged.get(key), dict):
             sub_path = (*_path, key)
             # Replacing a named block with a different module type must not inherit stale fields.
@@ -902,8 +906,11 @@ def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
             tw = measure_text_px(ntitle, 11.5, family="mono", bold=True)
             if tw > inner_w:
                 errors.append(f"{prefix}.nodes[{idx}].title overflows ({tw:.0f}px > {inner_w}px): {ntitle!r}")
-        for field in ("sub", "sub1", "sub2"):
-            val = str(node.get(field, "")).strip()
+        sub1_raw = str(node.get("sub1", "")).strip()
+        sub2_raw = str(node.get("sub2", "")).strip()
+        sub_raw = str(node.get("sub", "")).strip()
+        sub_fields = (("sub1", sub1_raw), ("sub2", sub2_raw)) if (sub1_raw or sub2_raw) else (("sub", sub_raw),)
+        for field, val in sub_fields:
             if val:
                 sw = measure_text_px(val, 11.0, family="sans")
                 if sw > inner_w:
@@ -978,127 +985,154 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
 
     if "hero" in spec:
         hero = spec["hero"]
-        hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
-        has_lockup = bool(hero.get("mark"))
-        has_schematic = bool(hero.get("schematic"))
-        max_x = 516 if has_schematic else 824
-        left_max_w = max_x - 36
-        header_x = 86 if has_lockup else 36
-        header_max_w = max_x - header_x
+        if not isinstance(hero, dict):
+            errors.append("hero must be an object")
+        else:
+            hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
+            has_lockup = bool(hero.get("mark"))
+            has_schematic = bool(hero.get("schematic"))
+            max_x = 516 if has_schematic else 824
+            left_max_w = max_x - 36
+            header_x = 86 if has_lockup else 36
+            header_max_w = max_x - header_x
 
-        wordmark = str(hero.get("wordmark", ""))
-        if has_lockup and wordmark:
-            w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
-            if w > header_max_w:
-                errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
+            wordmark = str(hero.get("wordmark", ""))
+            if has_lockup and wordmark:
+                w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
+                if w > header_max_w:
+                    errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
 
-        eyebrow = str(hero.get("eyebrow", ""))
-        if eyebrow:
-            eb_size = 10.5 if (has_lockup and wordmark) else 11.0
-            eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
-            w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
-            if w > header_max_w:
-                errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
+            eyebrow = str(hero.get("eyebrow", ""))
+            if eyebrow:
+                eb_size = 10.5 if (has_lockup and wordmark) else 11.0
+                eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
+                w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
+                if w > header_max_w:
+                    errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
 
-        hl_size = 29 if has_lockup else 30
-        raw_hl = hero.get("headline", [])
-        if isinstance(raw_hl, list) and not hero_wrap and len(raw_hl) > 2:
-            errors.append(f"hero.headline has {len(raw_hl)} lines (max 2)")
-        headlines = resolve_lines(raw_hl, left_max_w, 2, hl_size, family="serif", bold=True, auto_wrap=hero_wrap)
-        for idx, line in enumerate(headlines):
-            w = measure_text_px(line, hl_size, family="serif", bold=True)
-            if w > left_max_w:
-                errors.append(f"hero.headline[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
+            hl_size = 29 if has_lockup else 30
+            raw_hl = hero.get("headline", [])
+            if isinstance(raw_hl, list) and not hero_wrap and len(raw_hl) > 2:
+                errors.append(f"hero.headline has {len(raw_hl)} lines (max 2)")
+            headlines = resolve_lines(raw_hl, left_max_w, 2, hl_size, family="serif", bold=True, auto_wrap=hero_wrap)
+            for idx, line in enumerate(headlines):
+                w = measure_text_px(line, hl_size, family="serif", bold=True)
+                if w > left_max_w:
+                    errors.append(f"hero.headline[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
 
-        raw_sub = hero.get("subtitle", [])
-        if isinstance(raw_sub, list) and not hero_wrap and len(raw_sub) > 2:
-            errors.append(f"hero.subtitle has {len(raw_sub)} lines (max 2)")
-        subtitles = resolve_lines(raw_sub, left_max_w, 2, 13.5, family="sans", auto_wrap=hero_wrap)
-        for idx, line in enumerate(subtitles):
-            w = measure_text_px(line, 13.5, family="sans")
-            if w > left_max_w:
-                errors.append(f"hero.subtitle[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
+            raw_sub = hero.get("subtitle", [])
+            if isinstance(raw_sub, list) and not hero_wrap and len(raw_sub) > 2:
+                errors.append(f"hero.subtitle has {len(raw_sub)} lines (max 2)")
+            subtitles = resolve_lines(raw_sub, left_max_w, 2, 13.5, family="sans", auto_wrap=hero_wrap)
+            for idx, line in enumerate(subtitles):
+                w = measure_text_px(line, 13.5, family="sans")
+                if w > left_max_w:
+                    errors.append(f"hero.subtitle[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
 
-        chips = hero.get("chips", [])
-        if len(chips) > 4:
-            errors.append(f"hero.chips has {len(chips)} items (max 4)")
-        if chips:
-            for ci, chip in enumerate(chips[:4]):
-                cw = chip_width(chip)
-                if cw < 40:
-                    errors.append(f"hero.chips[{ci}].width ({cw}px) must be at least 40px")
-                needed = measure_text_px(str(chip["label"]), 11.5, family="sans") + 32
-                if cw < needed:
+            chips = hero.get("chips", [])
+            if not isinstance(chips, list):
+                errors.append("hero.chips must be a list of chip objects")
+            else:
+                if len(chips) > 4:
+                    errors.append(f"hero.chips has {len(chips)} items (max 4)")
+                valid_chips: list[dict[str, Any]] = []
+                for ci, chip in enumerate(chips[:4]):
+                    if not isinstance(chip, dict) or not str(chip.get("label", "")).strip():
+                        errors.append(f"hero.chips[{ci}] must be an object with a non-empty 'label'")
+                        continue
+                    valid_chips.append(chip)
+                    cw = chip_width(chip)
+                    if cw < 40:
+                        errors.append(f"hero.chips[{ci}].width ({cw}px) must be at least 40px")
+                    needed = measure_text_px(str(chip["label"]), 11.5, family="sans") + 32
+                    if cw < needed:
+                        errors.append(
+                            f"hero.chips[{ci}] explicit width ({cw}px) is narrower than label ({needed:.0f}px)"
+                        )
+                if valid_chips:
+                    total_chips_w = sum(chip_width(c) for c in valid_chips) + 10 * max(0, len(valid_chips) - 1)
+                    if 36 + total_chips_w > max_x:
+                        errors.append(
+                            f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
+                        )
+            if hero.get("url") and not is_safe_url(str(hero["url"])):
+                errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
+
+            schematic = hero.get("schematic")
+            if schematic is not None and not isinstance(schematic, dict):
+                errors.append("hero.schematic must be an object")
+            elif isinstance(schematic, dict):
+                s_title = str(schematic.get("title", "ARCHITECTURE"))
+                w = measure_text_px(s_title, 10, family="mono", letter_spacing=1.2)
+                if w > 264:
+                    errors.append(f"hero.schematic.title overflows ({w:.0f}px > 264px)")
+
+                left = schematic.get("left", {"title": "INPUT", "sub": "parsed"})
+                if isinstance(left, dict):
+                    for field, size, fam, bold in (
+                        ("title", 10.5, "mono", True),
+                        ("sub", 10.0, "sans", False),
+                    ):
+                        val = str(left.get(field, ""))
+                        w = measure_text_px(val, size, family=fam, bold=bold)
+                        if w > 72:
+                            errors.append(f"hero.schematic.left.{field} overflows node ({w:.0f}px > 72px): {val!r}")
+
+                center = schematic.get("center", {"title": "CORE", "sub1": "policy", "sub2": "gate"})
+                if isinstance(center, dict):
+                    for field, size, fam, bold in (
+                        ("title", 10.5, "mono", True),
+                        ("sub1", 10.0, "sans", False),
+                        ("sub2", 10.0, "sans", False),
+                    ):
+                        val = str(center.get(field, ""))
+                        w = measure_text_px(val, size, family=fam, bold=bold)
+                        if w > 76:
+                            errors.append(f"hero.schematic.center.{field} overflows node ({w:.0f}px > 76px): {val!r}")
+
+                right = schematic.get("right", {"title": "OUT", "sub": "verified"})
+                if isinstance(right, dict):
+                    for field, size, fam, bold in (
+                        ("title", 10.0, "mono", True),
+                        ("sub", 10.0, "sans", False),
+                    ):
+                        val = str(right.get(field, ""))
+                        w = measure_text_px(val, size, family=fam, bold=bold)
+                        if w > 50:
+                            errors.append(f"hero.schematic.right.{field} overflows node ({w:.0f}px > 50px): {val!r}")
+
+                status = str(schematic.get("status", "status: nominal"))
+                w = measure_text_px(status, 10, family="mono")
+                if w > 231:
+                    errors.append(f"hero.schematic.status overflows status bar ({w:.0f}px > 231px): {status!r}")
+
+    if "nav" in spec:
+        nav_items = spec["nav"]
+        if not isinstance(nav_items, list):
+            errors.append("nav must be a list of link objects")
+        elif nav_items:
+            valid_nav: list[dict[str, Any]] = []
+            for ni, item in enumerate(nav_items):
+                if not isinstance(item, dict) or not str(item.get("label", "")).strip():
+                    errors.append(f"nav[{ni}] must be an object with a non-empty 'label'")
+                    continue
+                if not str(item.get("url", "")).strip():
+                    errors.append(f"nav[{ni}].url is required")
+                valid_nav.append(item)
+                nw = nav_pill_width(item)
+                if nw < 40:
+                    errors.append(f"nav[{ni}].width ({nw}px) must be at least 40px")
+                needed = measure_text_px(str(item["label"]), 12.0, family="sans") + 32
+                if nw < needed:
                     errors.append(
-                        f"hero.chips[{ci}] explicit width ({cw}px) is narrower than label ({needed:.0f}px)"
+                        f"nav[{ni}] explicit width ({nw}px) is narrower than label ({needed:.0f}px)"
                     )
-            total_chips_w = sum(chip_width(c) for c in chips[:4]) + 10 * max(0, min(len(chips), 4) - 1)
-            if 36 + total_chips_w > max_x:
-                errors.append(
-                    f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
-                )
-        if hero.get("url") and not is_safe_url(str(hero["url"])):
-            errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
-
-        schematic = hero.get("schematic")
-        if schematic:
-            s_title = str(schematic.get("title", "ARCHITECTURE"))
-            w = measure_text_px(s_title, 10, family="mono", letter_spacing=1.2)
-            if w > 264:
-                errors.append(f"hero.schematic.title overflows ({w:.0f}px > 264px)")
-
-            left = schematic.get("left", {"title": "INPUT", "sub": "parsed"})
-            for field, size, fam, bold in (
-                ("title", 10.5, "mono", True),
-                ("sub", 10.0, "sans", False),
-            ):
-                val = str(left.get(field, ""))
-                w = measure_text_px(val, size, family=fam, bold=bold)
-                if w > 72:
-                    errors.append(f"hero.schematic.left.{field} overflows node ({w:.0f}px > 72px): {val!r}")
-
-            center = schematic.get("center", {"title": "CORE", "sub1": "policy", "sub2": "gate"})
-            for field, size, fam, bold in (
-                ("title", 10.5, "mono", True),
-                ("sub1", 10.0, "sans", False),
-                ("sub2", 10.0, "sans", False),
-            ):
-                val = str(center.get(field, ""))
-                w = measure_text_px(val, size, family=fam, bold=bold)
-                if w > 76:
-                    errors.append(f"hero.schematic.center.{field} overflows node ({w:.0f}px > 76px): {val!r}")
-
-            right = schematic.get("right", {"title": "OUT", "sub": "verified"})
-            for field, size, fam, bold in (
-                ("title", 10.0, "mono", True),
-                ("sub", 10.0, "sans", False),
-            ):
-                val = str(right.get(field, ""))
-                w = measure_text_px(val, size, family=fam, bold=bold)
-                if w > 50:
-                    errors.append(f"hero.schematic.right.{field} overflows node ({w:.0f}px > 50px): {val!r}")
-
-            status = str(schematic.get("status", "status: nominal"))
-            w = measure_text_px(status, 10, family="mono")
-            if w > 231:
-                errors.append(f"hero.schematic.status overflows status bar ({w:.0f}px > 231px): {status!r}")
-
-    nav_items = spec.get("nav", [])
-    if nav_items:
-        for ni, item in enumerate(nav_items):
-            nw = nav_pill_width(item)
-            if nw < 40:
-                errors.append(f"nav[{ni}].width ({nw}px) must be at least 40px")
-            needed = measure_text_px(str(item["label"]), 12.0, family="sans") + 32
-            if nw < needed:
-                errors.append(
-                    f"nav[{ni}] explicit width ({nw}px) is narrower than label ({needed:.0f}px)"
-                )
-            if item.get("url") and not is_safe_url(str(item["url"])):
-                errors.append(f"nav[{ni}].url uses disallowed URL scheme: {item['url']!r}")
-        total_nav_w = sum(nav_pill_width(item) for item in nav_items) + 6 * max(0, len(nav_items) - 1)
-        if total_nav_w > 860:
-            errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
+                if item.get("url") and not is_safe_url(str(item["url"])):
+                    errors.append(f"nav[{ni}].url uses disallowed URL scheme: {item['url']!r}")
+            if valid_nav:
+                total_nav_w = sum(nav_pill_width(item) for item in valid_nav) + 6 * max(0, len(valid_nav) - 1)
+                if total_nav_w > 860:
+                    errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
 
     if "stats" in spec:
         _validate_stats_layout(spec["stats"], "stats", errors)
@@ -2676,6 +2710,8 @@ def _render_bundle_full(
 
     if "hero" in spec:
         hero = spec["hero"]
+        if not isinstance(hero, dict):
+            raise ValueError("hero must be a JSON object")
         emit_pair(
             "hero.svg",
             render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap),
@@ -2683,17 +2719,28 @@ def _render_bundle_full(
         )
 
     nav_files: list[tuple[dict[str, Any], str]] = []
-    for item in spec.get("nav", []):
-        fname = f"nav-{slugify(item.get('slug') or item['label'])}.svg"
+    raw_nav = spec.get("nav", [])
+    if not isinstance(raw_nav, list):
+        raise ValueError("nav must be a list of link objects")
+    for ni, item in enumerate(raw_nav):
+        if not isinstance(item, dict) or not str(item.get("label", "")).strip():
+            raise ValueError(f"nav[{ni}] requires a non-empty 'label'")
+        if not str(item.get("url", "")).strip():
+            raise ValueError(f"nav[{ni}] requires a non-empty 'url'")
+        fname = f"nav-{slugify(item.get('slug') or str(item['label']))}.svg"
         emit_pair(fname, render_nav_pill(item, palette), lambda lp, it=item: render_nav_pill(it, lp))
         nav_files.append((item, fname))
 
     if "stats" in spec:
         stats = spec["stats"]
+        if not isinstance(stats, dict):
+            raise ValueError("stats must be a JSON object")
         emit_pair("stats.svg", render_stats(stats, palette), lambda lp: render_stats(stats, lp))
 
     if "feature" in spec:
         feat = spec["feature"]
+        if not isinstance(feat, dict):
+            raise ValueError("feature must be a JSON object")
         emit_pair(
             "feature.svg",
             render_feature(feat, palette, auto_wrap=auto_wrap),
@@ -2702,10 +2749,14 @@ def _render_bundle_full(
 
     if "diagram" in spec:
         diag = spec["diagram"]
+        if not isinstance(diag, dict):
+            raise ValueError("diagram must be a JSON object")
         emit_pair("diagram.svg", render_diagram(diag, palette), lambda lp: render_diagram(diag, lp))
 
     if "callout" in spec:
         callout = spec["callout"]
+        if not isinstance(callout, dict):
+            raise ValueError("callout must be a JSON object")
         emit_pair(
             "callout.svg",
             render_callout(callout, palette, auto_wrap=auto_wrap),
@@ -2713,8 +2764,13 @@ def _render_bundle_full(
         )
 
     section_files: list[tuple[dict[str, Any], str]] = []
-    for sec in spec.get("sections", []):
-        fname = f"section-{slugify(sec.get('slug') or sec['title'])}.svg"
+    raw_sections = spec.get("sections", [])
+    if not isinstance(raw_sections, list):
+        raise ValueError("sections must be a list of section objects")
+    for si, sec in enumerate(raw_sections):
+        if not isinstance(sec, dict) or not str(sec.get("title", "")).strip():
+            raise ValueError(f"sections[{si}] requires a non-empty 'title'")
+        fname = f"section-{slugify(sec.get('slug') or str(sec['title']))}.svg"
         emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
         section_files.append((sec, fname))
 
