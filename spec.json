@@ -164,7 +164,7 @@
       "type": "callout",
       "kind": "tip",
       "title": "Frame entire READMEs without breaking hand-written Markdown",
-      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice stats strips, section ribbons, flow diagrams, callouts, or card grids while keeping surrounding prose and tables untouched.",
+      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice data tables, stats strips, section ribbons, flow diagrams, or callouts while keeping surrounding prose untouched.",
       "cta": "SEE EXAMPLE ↗",
       "url": "./examples/full-page/spec.json"
     }

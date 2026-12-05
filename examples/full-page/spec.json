@@ -10,7 +10,7 @@
     ],
     "subtitle": "Combine hero headers, KPI strips, editorial section ribbons, architecture flows, and callout banners with named mid-README slots.",
     "chips": [
-      { "label": "4 Body Modules", "accent": "cyan" },
+      { "label": "5 Body Modules", "accent": "cyan" },
       { "label": "Named Slots", "accent": "blue" },
       { "label": "Dark + Light", "accent": "violet" }
     ],
@@ -41,8 +41,8 @@
       },
       {
         "label": "BODY MODULES",
-        "value": "4",
-        "detail": "stats, section, flow, callout",
+        "value": "5",
+        "detail": "table, stats, section & more",
         "accent": "teal"
       },
       {
@@ -108,7 +108,7 @@
       "index": "02",
       "eyebrow": "COMPOSITION",
       "title": "Editorial Mid-README Modules",
-      "meta": "6 BLOCK TYPES",
+      "meta": "7 BLOCK TYPES",
       "accent": "violet"
     },
     "module-cards": {

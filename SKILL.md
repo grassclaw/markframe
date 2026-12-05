@@ -61,7 +61,7 @@ stock Markdown or `shields.io` badge soup.
    marked with `<!-- markframe:block:<id> -->` (which expand on first run into paired
    `<!-- markframe:block:<id>:start -->` / `<!-- markframe:block:<id>:end -->` blocks),
    leaving surrounding prose, quickstarts, and tables untouched. Define named blocks in
-   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|feature|cards", ... } }`
+   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|feature|cards", ... } }`
    to frame entire READMEs instead of only the top header. Set `"divider": true` in
    `spec.json` to include a trailing `---` divider when `footer_lines` and `attribution`
    are omitted.
