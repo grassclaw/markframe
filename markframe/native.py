@@ -136,16 +136,9 @@ def render_stats_native(stats: dict[str, Any]) -> str:
 
 
 def render_section_native(section: dict[str, Any]) -> str:
-    idx = _flatten_single_line(section.get("index"))
-    title = _flatten_single_line(section.get("title"))
-    eyebrow = _escape_sub_text(section.get("eyebrow"))
-    meta = _escape_sub_text(section.get("meta"))
-    heading_text = f"{idx} · {title}" if idx else title
-    out = [f"## {_md_link(heading_text, section.get('url'))}"]
-    sub_parts = [p for p in (eyebrow, meta) if p]
-    if sub_parts:
-        out.append(f"<sub>{' · '.join(sub_parts)}</sub>")
-    return "\n\n".join(out)
+    from markframe.components.section import render_section_native as _render_section_native
+
+    return _render_section_native(section)
 
 
 def render_diagram_native(diagram: dict[str, Any]) -> str:
@@ -155,22 +148,9 @@ def render_diagram_native(diagram: dict[str, Any]) -> str:
 
 
 def render_callout_native(callout: dict[str, Any]) -> str:
-    kind = _flatten_single_line(callout.get("kind") or "note").upper()
-    if kind not in ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"):
-        kind = "NOTE"
-    title = _flatten_single_line(callout.get("title"))
-    body = _flatten_lines(callout.get("lines"))
-    cta = _flatten_single_line(callout.get("cta"))
-    safe_url = _safe_md_url(callout.get("url"))
+    from markframe.components.callout import render_callout_native as _render_callout_native
 
-    out = [f"> [!{kind}]"]
-    if title:
-        out.append(f"> **{_md_link(title, safe_url if not cta else None)}**")
-    if body:
-        out.append(f"> {body}")
-    if cta and safe_url:
-        out.append(f"> [{_escape_md_label(cta)}]({safe_url})")
-    return "\n".join(out)
+    return _render_callout_native(callout)
 
 
 def render_feature_native(feature: dict[str, Any]) -> str:

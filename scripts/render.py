@@ -26,6 +26,16 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from markframe.components.callout import (  # noqa: E402
+    CALLOUT_PRESETS,
+    CALLOUT_VARIANTS,
+    CALLOUT_WIDTH,
+    collect_callout_urls,
+    derive_callout_alt,
+    render_callout_native,
+    render_callout_svg,
+    validate_callout_layout,
+)
 from markframe.components.code import (  # noqa: E402
     CODE_VARIANTS,
     CODE_WIDTH,
@@ -51,6 +61,15 @@ from markframe.components.diagram import (  # noqa: E402
     validate_diagram_layout,
     validate_diagram_preference,
 )
+from markframe.components.section import (  # noqa: E402
+    SECTION_VARIANTS,
+    SECTION_WIDTH,
+    collect_section_urls,
+    derive_section_alt,
+    render_section_native,
+    render_section_svg,
+    validate_section_layout,
+)
 from markframe.components.table import (  # noqa: E402
     TABLE_ALIGNS,
     TABLE_STYLES,
@@ -63,12 +82,10 @@ from markframe.components.table import (  # noqa: E402
     validate_table_layout,
 )
 from markframe.native import (  # noqa: E402
-    render_callout_native,
     render_cards_native,
     render_feature_native,
     render_hero_native,
     render_nav_native,
-    render_section_native,
     render_stats_native,
 )
 from markframe.registry import (  # noqa: E402
@@ -88,13 +105,6 @@ TOP_MARKER_RE = re.compile(r"<!--\s*markframe:(start|end)\s*-->")
 BLOCK_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BLOCK_ANY_MARKER_RE = re.compile(r"<!--\s*markframe:block:([^\s>]+)\s*-->")
 
-CALLOUT_PRESETS: dict[str, tuple[str, str]] = {
-    "note": ("blue", "NOTE"),
-    "tip": ("teal", "TIP"),
-    "important": ("violet", "IMPORTANT"),
-    "warning": ("amber", "WARNING"),
-    "caution": ("coral", "CAUTION"),
-}
 BLOCK_TYPES = frozenset(name for name, comp in COMPONENT_REGISTRY.items() if comp.supports_blocks)
 
 # Cross-platform proportional glyph advance widths (in em units, calibrated
@@ -656,30 +666,6 @@ def derive_stats_alt(stats: dict[str, Any]) -> str:
     return summary or eyebrow or "Metrics"
 
 
-def derive_section_alt(section: dict[str, Any]) -> str:
-    explicit = (section.get("alt") or "").strip()
-    if explicit:
-        return explicit
-    idx = str(section.get("index", "")).strip()
-    title = str(section.get("title", "")).strip()
-    if idx and title:
-        return f"{idx} -- {title}"
-    return title or "Section"
-
-
-def derive_callout_alt(callout: dict[str, Any]) -> str:
-    explicit = (callout.get("alt") or "").strip()
-    if explicit:
-        return explicit
-    kind = str(callout.get("kind", "note")).lower()
-    _, default_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
-    badge = str(callout.get("badge") or "").strip() or default_badge
-    title = str(callout.get("title", "")).strip()
-    if badge and title:
-        return f"{badge}: {title}"
-    return title or badge or "Notice"
-
-
 def github_heading_slug(heading: str) -> str:
     """Compute GitHub's Markdown anchor slug for a heading line."""
     text = re.sub(r"`([^`]*)`", r"\1", heading)
@@ -923,21 +909,11 @@ def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
                 errors.append(f"{prefix}.items[{idx}].detail overflows ({dw:.0f}px > {inner_w}px): {detail!r}")
 
 
-def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
-    if not isinstance(sec, dict):
-        errors.append(f"{prefix} must be an object")
-        return
-    variant = _check_variant("section", sec, prefix, errors)
-    if sec.get("url") and not is_safe_url(str(sec["url"])):
-        errors.append(f"{prefix}.url uses disallowed URL scheme: {sec['url']!r}")
-    title = str(sec.get("title", "")).strip()
-    if not title:
-        errors.append(f"{prefix}.title is required")
-    if variant == "native":
-        return
-    index = str(sec.get("index", "")).strip()
-    eyebrow = str(sec.get("eyebrow", "")).strip()
-    meta = str(sec.get("meta", "")).strip()
+def _validate_section_boxed_layout(sec: dict[str, Any], prefix: str, errors: list[str]) -> None:
+    title = _opt_str(sec.get("title"))
+    index = _opt_str(sec.get("index"))
+    eyebrow = _opt_str(sec.get("eyebrow"))
+    meta = _opt_str(sec.get("meta"))
     if index:
         iw = measure_text_px(index, 11.0, family="mono", bold=True)
         if iw > 28:
@@ -962,6 +938,18 @@ def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
         tw = measure_text_px(title, t_size, family="serif", bold=True)
         if tw > avail_w:
             errors.append(f"{prefix}.title overflows ({tw:.0f}px > {avail_w}px): {title!r}")
+
+
+def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
+    errors.extend(
+        validate_section_layout(
+            sec,
+            measure_fn=measure_text_px,
+            safe_url_fn=is_safe_url,
+            boxed_validate_fn=_validate_section_boxed_layout,
+            prefix=prefix,
+        )
+    )
 
 
 def _validate_diagram_boxed_layout(diag: dict[str, Any], prefix: str, errors: list[str]) -> None:
@@ -1042,35 +1030,17 @@ def _validate_diagram_layout(
     )
 
 
-def _validate_callout_layout(
-    callout: Any,
+def _validate_callout_boxed_layout(
+    callout: dict[str, Any],
     prefix: str,
-    auto_wrap: bool,
+    callout_wrap: bool,
     errors: list[str],
 ) -> None:
-    if not isinstance(callout, dict):
-        errors.append(f"{prefix} must be an object")
-        return
-    variant = _check_variant("callout", callout, prefix, errors)
-    if callout.get("url") and not is_safe_url(str(callout["url"])):
-        errors.append(f"{prefix}.url uses disallowed URL scheme: {callout['url']!r}")
-    kind = str(callout.get("kind", "note")).lower()
-    if kind not in CALLOUT_PRESETS:
-        valid = ", ".join(sorted(CALLOUT_PRESETS))
-        errors.append(f"{prefix}.kind {kind!r} invalid; expected one of: {valid}")
-    title = str(callout.get("title", "")).strip()
-    if not title:
-        errors.append(f"{prefix}.title is required")
-    raw_lines = callout.get("lines", [])
-    if raw_lines is not None and not isinstance(raw_lines, (str, list)):
-        errors.append(f"{prefix}.lines must be a string or list of strings")
-        return
-    if variant == "native":
-        return
-
+    raw_kind = callout.get("kind")
+    kind = raw_kind.strip().lower() if isinstance(raw_kind, str) else "note"
     _, preset_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
-    badge = str(callout.get("badge") or "").strip() or preset_badge
-    cta_raw = str(callout.get("cta", "")).strip()
+    badge = _opt_str(callout.get("badge")) or preset_badge
+    cta_raw = _opt_str(callout.get("cta"))
     badge_right = 41 + measure_text_px(badge, 10.0, family="mono", bold=True, letter_spacing=1.3)
     if cta_raw:
         cta_x = 832 - feature_cta_width(cta_raw)
@@ -1079,12 +1049,13 @@ def _validate_callout_layout(
     elif badge_right > 832:
         errors.append(f"{prefix}.badge overflows 832px ({badge_right:.0f}px > 832px)")
 
+    title = _opt_str(callout.get("title"))
     if title:
         tw = measure_text_px(title, 17.5, family="serif", bold=True)
         if tw > 808:
             errors.append(f"{prefix}.title overflows 808px ({tw:.0f}px > 808px): {title!r}")
 
-    callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
+    raw_lines = callout.get("lines", [])
     if isinstance(raw_lines, list) and not callout_wrap and len(raw_lines) > 2:
         errors.append(f"{prefix}.lines has {len(raw_lines)} lines (max 2)")
     c_lines = resolve_lines(raw_lines, 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
@@ -1092,6 +1063,25 @@ def _validate_callout_layout(
         w = measure_text_px(line, 13.0, family="sans")
         if w > 808:
             errors.append(f"{prefix}.lines[{li}] overflows 808px ({w:.0f}px > 808px): {line!r}")
+
+
+def _validate_callout_layout(
+    callout: Any,
+    prefix: str,
+    auto_wrap: bool,
+    errors: list[str],
+) -> None:
+    errors.extend(
+        validate_callout_layout(
+            callout,
+            measure_fn=measure_text_px,
+            resolve_lines_fn=resolve_lines,
+            safe_url_fn=is_safe_url,
+            boxed_validate_fn=_validate_callout_boxed_layout,
+            auto_wrap=auto_wrap,
+            prefix=prefix,
+        )
+    )
 
 
 def validate_layout(spec: dict[str, Any]) -> list[str]:
@@ -1380,15 +1370,15 @@ def validate_links(
         urls.append(("feature.url", str(spec["feature"]["url"])))
     if "diagram" in spec and isinstance(spec["diagram"], dict):
         urls.extend(collect_diagram_urls(spec["diagram"], "diagram"))
-    if "callout" in spec and isinstance(spec["callout"], dict) and spec["callout"].get("url"):
-        urls.append(("callout.url", str(spec["callout"]["url"])))
+    if "callout" in spec and isinstance(spec["callout"], dict):
+        urls.extend(collect_callout_urls(spec["callout"], "callout"))
     if "table" in spec:
         urls.extend(collect_table_urls(spec["table"], "table"))
     if "code" in spec and isinstance(spec["code"], dict):
         urls.extend(collect_code_urls(spec["code"], "code"))
     for idx, sec in enumerate(spec.get("sections", [])):
-        if isinstance(sec, dict) and sec.get("url"):
-            urls.append((f"sections[{idx}].url", str(sec["url"])))
+        if isinstance(sec, dict):
+            urls.extend(collect_section_urls(sec, f"sections[{idx}]"))
     for idx, card in enumerate(spec.get("cards", [])):
         if isinstance(card, dict) and card.get("url"):
             urls.append((f"cards[{idx}].url", str(card["url"])))
@@ -1403,6 +1393,10 @@ def validate_links(
                 urls.extend(collect_code_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "diagram":
                 urls.extend(collect_diagram_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "callout":
+                urls.extend(collect_callout_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "section":
+                urls.extend(collect_section_urls(block, f"blocks.{bid}"))
             elif block.get("url"):
                 urls.append((f"blocks.{bid}.url", str(block["url"])))
             if block.get("type") == "cards" and isinstance(block.get("cards"), list):
@@ -2126,14 +2120,23 @@ def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
-    title_raw = str(section.get("title", "")).strip()
+def _has_control_char(val: Any) -> bool:
+    return isinstance(val, str) and bool(re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]", val))
+
+
+def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
+    if not isinstance(section, dict):
+        raise ValueError("section must be an object")
+    for field in ("title", "index", "eyebrow", "meta"):
+        if _has_control_char(section.get(field)):
+            raise ValueError(f"section.{field} contains XML-illegal control characters")
+    title_raw = _opt_str(section.get("title"))
     if not title_raw:
         raise ValueError("section module requires a non-empty 'title'")
     accent = color_of(p, section.get("accent"), "cyan")
-    index_raw = str(section.get("index", "")).strip()
-    eyebrow_raw = str(section.get("eyebrow", "")).strip()
-    meta_raw = str(section.get("meta", "")).strip()
+    index_raw = _opt_str(section.get("index"))
+    eyebrow_raw = _opt_str(section.get("eyebrow"))
+    meta_raw = _opt_str(section.get("meta"))
 
     index_svg = ""
     if index_raw:
@@ -2187,6 +2190,27 @@ def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
   <rect x="0.5" y="0.5" width="859" height="61" rx="12" stroke="{p['border']}"/>
 </svg>
 """
+
+
+def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
+    """Render an SVG section divider (monograph, ledger, strip, or legacy boxed)."""
+    if not isinstance(section, dict):
+        raise ValueError("section must be an object")
+    variant = resolve_variant("section", section)
+    if variant in ("monograph", "ledger", "strip"):
+        return render_section_svg(
+            section,
+            p,
+            sans=SANS,
+            serif=SERIF,
+            mono=MONO,
+            measure_fn=measure_text_px,
+            color_fn=color_of,
+            esc_fn=esc,
+        )
+    if variant == "boxed":
+        return render_section_boxed(section, p)
+    raise ValueError(f"render_section supports SVG variants only, resolved {variant!r}")
 
 
 def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
@@ -2364,26 +2388,47 @@ def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_callout(
+def render_callout_boxed(
     callout: dict[str, Any],
     p: dict[str, str],
     auto_wrap: bool = False,
 ) -> str:
-    kind = str(callout.get("kind", "note")).lower()
+    if not isinstance(callout, dict):
+        raise ValueError("callout must be an object")
+    for field in ("title", "badge", "cta"):
+        if _has_control_char(callout.get(field)):
+            raise ValueError(f"callout.{field} contains XML-illegal control characters")
+    raw_kind = callout.get("kind")
+    if raw_kind is None:
+        kind = "note"
+    elif isinstance(raw_kind, str):
+        kind = raw_kind.strip().lower()
+    else:
+        valid = ", ".join(sorted(CALLOUT_PRESETS))
+        raise ValueError(f"unknown callout kind {raw_kind!r}; expected one of: {valid}")
     if kind not in CALLOUT_PRESETS:
         valid = ", ".join(sorted(CALLOUT_PRESETS))
         raise ValueError(f"unknown callout kind {kind!r}; expected one of: {valid}")
     preset_accent, preset_badge = CALLOUT_PRESETS[kind]
     accent = color_of(p, callout.get("accent"), preset_accent)
-    badge = esc(str(callout.get("badge") or "").strip() or preset_badge)
-    title_raw = str(callout.get("title", "")).strip()
+    badge = esc(_opt_str(callout.get("badge")) or preset_badge)
+    title_raw = _opt_str(callout.get("title"))
     if not title_raw:
         raise ValueError("callout module requires a non-empty 'title'")
-    callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
-    lines = resolve_lines(callout.get("lines", []), 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
+    raw_lines = callout.get("lines")
+    if raw_lines is not None and not isinstance(raw_lines, (str, list)):
+        raise ValueError("callout.lines must be a string or list of strings")
+    if isinstance(raw_lines, list) and not all(isinstance(x, str) for x in raw_lines):
+        raise ValueError("callout.lines items must be strings")
+    if isinstance(raw_lines, str) and _has_control_char(raw_lines):
+        raise ValueError("callout.lines contains XML-illegal control characters")
+    if isinstance(raw_lines, list) and any(_has_control_char(x) for x in raw_lines):
+        raise ValueError("callout.lines contains XML-illegal control characters")
+    callout_wrap = callout["auto_wrap"] if isinstance(callout.get("auto_wrap"), bool) else auto_wrap
+    lines = resolve_lines(raw_lines, 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
     height = 76 if len(lines) == 0 else (100 if len(lines) == 1 else 118)
 
-    cta_raw = str(callout.get("cta", "")).strip()
+    cta_raw = _opt_str(callout.get("cta"))
     cta_svg = ""
     if cta_raw:
         cta_w = feature_cta_width(cta_raw)
@@ -2423,6 +2468,32 @@ def render_callout(
   <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="12" stroke="{p['border']}"/>
 </svg>
 """
+
+
+def render_callout(
+    callout: dict[str, Any],
+    p: dict[str, str],
+    auto_wrap: bool = False,
+) -> str:
+    """Render an SVG callout (rule, monograph, notice, or legacy boxed)."""
+    if not isinstance(callout, dict):
+        raise ValueError("callout must be an object")
+    variant = resolve_variant("callout", callout)
+    if variant in ("rule", "monograph", "notice"):
+        return render_callout_svg(
+            callout,
+            p,
+            sans=SANS,
+            mono=MONO,
+            measure_fn=measure_text_px,
+            resolve_lines_fn=resolve_lines,
+            color_fn=color_of,
+            esc_fn=esc,
+            auto_wrap=auto_wrap,
+        )
+    if variant == "boxed":
+        return render_callout_boxed(callout, p, auto_wrap=auto_wrap)
+    raise ValueError(f"render_callout supports SVG variants only, resolved {variant!r}")
 
 
 def render_table(table: dict[str, Any], p: dict[str, str]) -> str:

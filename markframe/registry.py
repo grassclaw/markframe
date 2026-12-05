@@ -88,8 +88,8 @@ register_component(
     ComponentSpec(
         name="section",
         default_variant="boxed",
-        variants=("boxed", "native"),
-        summary="Editorial chapter divider with optional index badge, eyebrow, and metadata.",
+        variants=("monograph", "ledger", "strip", "boxed", "native"),
+        summary="Editorial chapter divider: monograph rule, inline ledger, recessed strip, framed ribbon, or native GFM.",
     )
 )
 register_component(
@@ -104,8 +104,8 @@ register_component(
     ComponentSpec(
         name="callout",
         default_variant="boxed",
-        variants=("boxed", "native"),
-        summary="Semantic notice banner (note, tip, important, warning, caution).",
+        variants=("rule", "monograph", "notice", "boxed", "native"),
+        summary="Semantic editorial notice: quiet rule, monograph rail, recessed notice, framed card, or native GFM alert.",
     )
 )
 register_component(
