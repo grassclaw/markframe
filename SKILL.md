@@ -98,6 +98,9 @@ stock Markdown or `shields.io` badge soup.
   `arrow_label` `<= arrow_gap - 4px` (`42px` when edge labels are used); optional `status` `<= 764px`.
 - Callout card (`860px` wide): `kind` in `note|tip|important|warning|caution`; badge does not
   collide with optional `cta` pill; `title` and body (0–2 wrappable lines) `<= 808px`.
-- Named mid-README `blocks`: every block ID must match `^[a-z0-9][a-z0-9-]*$`, and every
-  `<!-- markframe:block:<id> -->` marker outside Markdown code fences/backticks must reference a
-  defined block ID.
+- Named mid-README `blocks`: every block ID must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` (no `--`
+  runs inside HTML comments), and every `<!-- markframe:block:<id> -->` marker outside Markdown
+  code fences/backticks must reference a defined block ID. For blocks-only specs that should not
+  prepend a top `<!-- markframe:start -->` block, set `"attribution": false`. Note that `--clean`
+  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout` and
+  `(nav|card|feature|stats|section|diagram|callout)-*.svg` in `--out`.

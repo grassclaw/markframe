@@ -488,7 +488,7 @@
       "description": "Named mid-README modules keyed by lowercase slug ID, spliced at <!-- markframe:block:<id> --> markers.",
       "additionalProperties": false,
       "patternProperties": {
-        "^[a-z0-9][a-z0-9-]*$": { "$ref": "#/$defs/blockEntry" }
+        "^[a-z0-9]+(?:-[a-z0-9]+)*$": { "$ref": "#/$defs/blockEntry" }
       }
     },
     "footer_lines": {
