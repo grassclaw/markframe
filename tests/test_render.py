@@ -1248,17 +1248,128 @@ class TestMarkframe(unittest.TestCase):
         ):
             self.assertIn(expected, joined)
 
-        # Item/node count bounds (<2 and >5).
+        # Item/node count bounds (<2 and >5) plus non-dict/missing-required guards (M1, M2, Minor 4).
         count_errs = "\n".join(
             render.validate_layout(
                 {
                     "stats": {"items": [{"label": "ONE", "value": "1"}]},
                     "diagram": {"nodes": [{"title": "ONLY"}]},
+                    "feature": {"pillars": ["not-a-dict"]},
+                    "cards": [{"eyebrow": "NO TITLE"}],
+                    "blocks": {
+                        "too-many-stats": {
+                            "type": "stats",
+                            "items": [{"label": f"M{i}", "value": str(i)} for i in range(6)],
+                        },
+                        "too-many-nodes": {
+                            "type": "diagram",
+                            "nodes": [{"title": f"N{i}"} for i in range(6)],
+                        },
+                        "bad-nodes": {"type": "diagram", "nodes": ["a", "b"]},
+                        "bad-cards": {"type": "cards", "cards": [{"eyebrow": "MISSING"}]},
+                        "bad-lines": {"type": "callout", "title": "Ok", "lines": 123},
+                        "double--dash": {"type": "section", "title": "Nope"},
+                    },
                 }
             )
         )
-        self.assertIn("stats.items must have 2 to 5 items", count_errs)
-        self.assertIn("diagram.nodes must have 2 to 5 items", count_errs)
+        for expected in (
+            "stats.items must have 2 to 5 items",
+            "diagram.nodes must have 2 to 5 items",
+            "feature.pillars[0] must be an object",
+            "cards[0].title is required",
+            "blocks.too-many-stats.items must have 2 to 5 items",
+            "blocks.too-many-nodes.nodes must have 2 to 5 items",
+            "blocks.bad-nodes.nodes[0] must be an object",
+            "blocks.bad-cards.cards[0].title is required",
+            "blocks.bad-lines.lines must be a string or list of strings",
+            "blocks.'double--dash' ID must match",
+        ):
+            self.assertIn(expected, count_errs)
+
+        # Whitespace-only callout badge falls back to preset label instead of rendering empty.
+        ws_callout = render.render_callout(
+            {"kind": "warning", "badge": "   ", "title": "Fallback badge"},
+            render.PALETTES["spectral-navy"],
+        )
+        self.assertIn(">WARNING<", ws_callout)
+        self.assertEqual(
+            render.derive_callout_alt({"kind": "warning", "badge": "   ", "title": "Fallback badge"}),
+            "WARNING: Fallback badge",
+        )
+
+        # Non-dict cards/blocks fail cleanly with ValueError (not KeyError/AttributeError) even without --check.
+        with self.assertRaises(ValueError):
+            render.render_bundle({"blocks": []}, check=False)
+        with self.assertRaises(ValueError):
+            render.render_bundle({"cards": [{"eyebrow": "E"}]}, check=False)
+        with self.assertRaises(ValueError):
+            render.render_bundle(
+                {"blocks": {"b1": {"type": "cards", "cards": [{"eyebrow": "E"}]}}},
+                check=False,
+            )
+
+        # Filename collisions across stats + blocks.light (light mode), sections vs blocks, and cards blocks.
+        for colliding_spec in (
+            {
+                "palette": "spectral-navy",
+                "light_palette": "warm-paper",
+                "stats": {"items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]},
+                "blocks": {
+                    "light": {
+                        "type": "stats",
+                        "items": [{"label": "C", "value": "3"}, {"label": "D", "value": "4"}],
+                    }
+                },
+            },
+            {
+                "palette": "spectral-navy",
+                "sections": [{"slug": "intro", "title": "Intro"}],
+                "blocks": {"intro": {"type": "section", "title": "Intro Block"}},
+            },
+            {
+                "palette": "spectral-navy",
+                "cards": [{"slug": "grp-one", "title": "Top Card"}],
+                "blocks": {"grp": {"type": "cards", "cards": [{"slug": "one", "title": "Block Card"}]}},
+            },
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                render.render_bundle(colliding_spec, check=True)
+            self.assertIn("duplicate SVG output filename", str(ctx.exception))
+
+        # Inheriting a block and changing its 'type' must replace instead of leaking stale parent keys.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            parent_f = tmp_path / "base.json"
+            child_f = tmp_path / "child.json"
+            parent_f.write_text(
+                json.dumps(
+                    {
+                        "palette": "spectral-navy",
+                        "blocks": {
+                            "slot": {
+                                "type": "callout",
+                                "kind": "warning",
+                                "title": "Old",
+                                "url": "https://example.com/old",
+                                "lines": ["Old line"],
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            child_f.write_text(
+                json.dumps(
+                    {
+                        "extends": "base.json",
+                        "blocks": {"slot": {"type": "section", "title": "New Section"}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            merged = render.load_spec(child_f)
+            self.assertEqual(merged["blocks"]["slot"], {"type": "section", "title": "New Section"})
 
     def test_named_blocks_splicing_idempotency_verify_clean_and_links(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1278,6 +1389,7 @@ class TestMarkframe(unittest.TestCase):
                 "<!-- markframe:block:sec-pipe -->\n\n"
                 "<!-- markframe:block:flow -->\n\n"
                 "<!-- markframe:block:note-tip -->\n\n"
+                "<!-- markframe:block:feat-mid -->\n\n"
                 "<!-- markframe:block:extras -->\n",
                 encoding="utf-8",
             )
@@ -1333,6 +1445,18 @@ class TestMarkframe(unittest.TestCase):
                         "cta": "TOP ↗",
                         "url": "#overview",
                     },
+                    "feat-mid": {
+                        "type": "feature",
+                        "eyebrow": "MID-PAGE FEATURE",
+                        "title": "Named Feature Block",
+                        "lead": "Full feature modules also work in mid-README slots.",
+                        "lead_emphasis": "Validated and dark/light paired.",
+                        "url": "#pipeline",
+                        "pillars": [
+                            {"label": "01 FAST", "lines": ["Measured bounds."]},
+                            {"label": "02 SAFE", "lines": ["GitHub XML check."]},
+                        ],
+                    },
                     "extras": {
                         "type": "cards",
                         "cards": [
@@ -1371,11 +1495,15 @@ class TestMarkframe(unittest.TestCase):
             self.assertFalse((out_dir / "diagram-stale.svg").exists())
             self.assertTrue((out_dir / "stats-kpi.svg").is_file())
             self.assertTrue((out_dir / "stats-kpi-light.svg").is_file())
+            self.assertTrue((out_dir / "feature-feat-mid.svg").is_file())
+            self.assertTrue((out_dir / "feature-feat-mid-light.svg").is_file())
             self.assertTrue((out_dir / "card-extras-architecture.svg").is_file())
 
             first = readme.read_text(encoding="utf-8")
             self.assertIn("<!-- markframe:block:kpi:start -->", first)
             self.assertIn("<!-- markframe:block:kpi:end -->", first)
+            self.assertIn("<!-- markframe:block:feat-mid:start -->", first)
+            self.assertIn("./assets/feature-feat-mid-light.svg", first)
             self.assertIn("./assets/stats-kpi-light.svg", first)
             self.assertIn("`<!-- markframe:block:not-real -->`", first)
             self.assertIn("<!-- markframe:block:also-ignored -->", first)
@@ -1432,6 +1560,38 @@ class TestMarkframe(unittest.TestCase):
             self.assertNotIn(render.README_START_MARKER, only_text)
             self.assertIn("<!-- markframe:block:sec-only:start -->", only_text)
 
+        # CommonMark §4.5 backtick fence & §6.1 multi-backtick code span edge cases (B2).
+        cm_fence_inline = render.splice_named_blocks(
+            "```<!-- markframe:block:doc -->```\n\n<!-- markframe:block:real -->\n",
+            {"real": "<p>REAL</p>"},
+        )
+        self.assertIn("```<!-- markframe:block:doc -->```", cm_fence_inline)
+        self.assertIn("<!-- markframe:block:real:start -->\n<p>REAL</p>\n<!-- markframe:block:real:end -->", cm_fence_inline)
+
+        cm_fence_inner = render.splice_named_blocks(
+            "```inline ` code``` then <!-- markframe:block:real -->\n",
+            {"real": "<p>REAL</p>"},
+        )
+        self.assertIn("<!-- markframe:block:real:start -->\n<p>REAL</p>\n<!-- markframe:block:real:end -->", cm_fence_inner)
+
+        cm_code_nested = render.splice_named_blocks(
+            "Example: `wrap ```md <!-- markframe:block:kpi -->` here.\n",
+            {"kpi": "<p>KPI</p>"},
+        )
+        self.assertEqual(cm_code_nested, "Example: `wrap ```md <!-- markframe:block:kpi -->` here.\n")
+
+        cm_double_tick = render.splice_named_blocks(
+            "See ``a ```b`` then <!-- markframe:block:kpi --> and `done`.\n",
+            {"kpi": "<p>KPI</p>"},
+        )
+        self.assertIn("<!-- markframe:block:kpi:start -->\n<p>KPI</p>\n<!-- markframe:block:kpi:end -->", cm_double_tick)
+
+        cm_unmatched_ticks = render.splice_named_blocks(
+            "Literal ``` here, then <!-- markframe:block:kpi --> and `done`.\n",
+            {"kpi": "<p>KPI</p>"},
+        )
+        self.assertIn("<!-- markframe:block:kpi:start -->\n<p>KPI</p>\n<!-- markframe:block:kpi:end -->", cm_unmatched_ticks)
+
         # Malformed/unknown/unbalanced block markers must raise clearly.
         for bad_md in (
             "<!-- markframe:block:unknown -->",
@@ -1439,6 +1599,7 @@ class TestMarkframe(unittest.TestCase):
             "<!-- markframe:block:kpi:end -->",
             "<!-- markframe:block:kpi:start -->\n<!-- markframe:block:kpi:start -->\n<!-- markframe:block:kpi:end -->",
             "<!-- markframe:block:INVALID_ID -->",
+            "<!-- markframe:block:double--dash -->",
         ):
             with self.assertRaises(ValueError):
                 render.splice_named_blocks(bad_md, {"kpi": "<p>ok</p>"})
@@ -1475,6 +1636,11 @@ class TestMarkframe(unittest.TestCase):
             set(defs["calloutKind"]["enum"]),
             set(render.CALLOUT_PRESETS.keys()),
         )
+        block_consts = {
+            v["properties"]["type"]["const"]
+            for v in defs["blockEntry"]["oneOf"]
+        }
+        self.assertEqual(block_consts, set(render.BLOCK_TYPES))
 
         def resolve_node(node: dict[str, object], value: object = None) -> dict[str, object]:
             cur = node
@@ -1488,6 +1654,7 @@ class TestMarkframe(unittest.TestCase):
                     vprops = vnode.get("properties", {})
                     if isinstance(vprops, dict) and vprops.get("type", {}).get("const") == value["type"]:
                         return vnode
+                self.fail(f"no oneOf variant matched type={value['type']!r}")
             return cur
 
         def assert_keys_match(obj: dict[str, object], node: dict[str, object], path: str) -> None:
