@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from markframe.components.callout import (
+    CALLOUT_PRESETS,
+    CALLOUT_VARIANTS,
+    CALLOUT_WIDTH,
+    collect_callout_urls,
+    derive_callout_alt,
+    render_callout_native,
+    render_callout_svg,
+    validate_callout_layout,
+)
 from markframe.components.code import (
     CODE_VARIANTS,
     CODE_WIDTH,
@@ -27,6 +37,15 @@ from markframe.components.diagram import (
     validate_diagram_layout,
     validate_diagram_preference,
 )
+from markframe.components.section import (
+    SECTION_VARIANTS,
+    SECTION_WIDTH,
+    collect_section_urls,
+    derive_section_alt,
+    render_section_native,
+    render_section_svg,
+    validate_section_layout,
+)
 from markframe.components.table import (
     TABLE_ALIGNS,
     TABLE_STYLES,
@@ -40,6 +59,9 @@ from markframe.components.table import (
 )
 
 __all__ = [
+    "CALLOUT_PRESETS",
+    "CALLOUT_VARIANTS",
+    "CALLOUT_WIDTH",
     "CODE_VARIANTS",
     "CODE_WIDTH",
     "DIFF_OPS",
@@ -47,27 +69,39 @@ __all__ = [
     "DIAGRAM_PREFERENCES",
     "DIAGRAM_VARIANTS",
     "DIAGRAM_WIDTH",
+    "SECTION_VARIANTS",
+    "SECTION_WIDTH",
     "TERMINAL_KINDS",
     "TABLE_ALIGNS",
     "TABLE_STYLES",
     "TABLE_VARIANTS",
     "TABLE_WIDTH",
+    "collect_callout_urls",
     "collect_code_urls",
     "collect_diagram_urls",
+    "collect_section_urls",
     "collect_table_urls",
+    "derive_callout_alt",
     "derive_code_alt",
     "derive_diagram_alt",
+    "derive_section_alt",
     "derive_table_alt",
+    "render_callout_native",
+    "render_callout_svg",
     "render_code_native",
     "render_code_svg",
     "render_diagram_layers_svg",
     "render_diagram_native",
     "render_diagram_schematic_svg",
+    "render_section_native",
+    "render_section_svg",
     "render_table_native",
     "render_table_svg",
     "resolve_diagram_variant",
+    "validate_callout_layout",
     "validate_code_layout",
     "validate_diagram_layout",
     "validate_diagram_preference",
+    "validate_section_layout",
     "validate_table_layout",
 ]

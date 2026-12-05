@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from urllib.parse import urlparse
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
 
 
 def _flatten_single_line(text: Any) -> str:
@@ -18,9 +21,15 @@ def _flatten_single_line(text: Any) -> str:
 
 def _safe_md_url(url: Any) -> str:
     """Sanitize a URL for safe placement inside Markdown [label](url) syntax."""
-    raw = _flatten_single_line(url)
-    if not raw:
+    if not isinstance(url, str) or _CONTROL_CHAR_RE.search(url):
         return ""
+    raw = _flatten_single_line(url)
+    if not raw or raw.startswith("//"):
+        return ""
+    if not raw.startswith("#"):
+        parsed = urlparse(raw)
+        if parsed.scheme and parsed.scheme.lower() not in ("http", "https", "mailto"):
+            return ""
     return (
         raw.replace(" ", "%20")
         .replace("(", "%28")
@@ -32,7 +41,7 @@ def _safe_md_url(url: Any) -> str:
 
 
 def _escape_md_label(text: str) -> str:
-    return text.replace("[", "\\[").replace("]", "\\]")
+    return text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
 
 def _escape_sub_text(text: str) -> str:
@@ -136,16 +145,9 @@ def render_stats_native(stats: dict[str, Any]) -> str:
 
 
 def render_section_native(section: dict[str, Any]) -> str:
-    idx = _flatten_single_line(section.get("index"))
-    title = _flatten_single_line(section.get("title"))
-    eyebrow = _escape_sub_text(section.get("eyebrow"))
-    meta = _escape_sub_text(section.get("meta"))
-    heading_text = f"{idx} · {title}" if idx else title
-    out = [f"## {_md_link(heading_text, section.get('url'))}"]
-    sub_parts = [p for p in (eyebrow, meta) if p]
-    if sub_parts:
-        out.append(f"<sub>{' · '.join(sub_parts)}</sub>")
-    return "\n\n".join(out)
+    from markframe.components.section import render_section_native as _render_section_native
+
+    return _render_section_native(section)
 
 
 def render_diagram_native(diagram: dict[str, Any]) -> str:
@@ -155,22 +157,9 @@ def render_diagram_native(diagram: dict[str, Any]) -> str:
 
 
 def render_callout_native(callout: dict[str, Any]) -> str:
-    kind = _flatten_single_line(callout.get("kind") or "note").upper()
-    if kind not in ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"):
-        kind = "NOTE"
-    title = _flatten_single_line(callout.get("title"))
-    body = _flatten_lines(callout.get("lines"))
-    cta = _flatten_single_line(callout.get("cta"))
-    safe_url = _safe_md_url(callout.get("url"))
+    from markframe.components.callout import render_callout_native as _render_callout_native
 
-    out = [f"> [!{kind}]"]
-    if title:
-        out.append(f"> **{_md_link(title, safe_url if not cta else None)}**")
-    if body:
-        out.append(f"> {body}")
-    if cta and safe_url:
-        out.append(f"> [{_escape_md_label(cta)}]({safe_url})")
-    return "\n".join(out)
+    return _render_callout_native(callout)
 
 
 def render_feature_native(feature: dict[str, Any]) -> str:

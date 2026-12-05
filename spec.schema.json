@@ -82,6 +82,14 @@
       "type": "string",
       "enum": ["schematic", "layers", "boxed", "auto", "native"]
     },
+    "calloutVariant": {
+      "type": "string",
+      "enum": ["rule", "monograph", "notice", "boxed", "native"]
+    },
+    "sectionVariant": {
+      "type": "string",
+      "enum": ["monograph", "ledger", "strip", "boxed", "native"]
+    },
     "diagramPreference": {
       "type": "string",
       "enum": ["auto", "svg", "mermaid"],
@@ -172,13 +180,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["title"],
-      "description": "Editorial section ribbon or native Markdown heading.",
+      "description": "Editorial section divider: monograph chapter rule, inline ledger, recessed strip, framed ribbon, or native Markdown heading.",
       "properties": {
-        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+        "variant": { "$ref": "#/$defs/sectionVariant" },
         "slug": { "type": "string" },
         "index": { "type": "string" },
         "eyebrow": { "type": "string" },
-        "title": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
         "meta": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" },
         "url": { "type": "string" },
@@ -277,13 +285,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["title"],
-      "description": "Editorial notice banner or native GitHub Markdown alert.",
+      "description": "Semantic editorial notice: quiet rule, monograph rail, recessed notice, framed banner, or native GitHub Markdown alert.",
       "properties": {
-        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+        "variant": { "$ref": "#/$defs/calloutVariant" },
         "kind": { "$ref": "#/$defs/calloutKind" },
         "badge": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" },
-        "title": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
         "lines": { "$ref": "#/$defs/wrappableLines" },
         "cta": { "type": "string" },
         "url": { "type": "string" },
@@ -512,10 +520,10 @@
           "required": ["type", "title"],
           "properties": {
             "type": { "const": "section" },
-            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+            "variant": { "$ref": "#/$defs/sectionVariant" },
             "index": { "type": "string" },
             "eyebrow": { "type": "string" },
-            "title": { "type": "string" },
+            "title": { "type": "string", "minLength": 1 },
             "meta": { "type": "string" },
             "accent": { "$ref": "#/$defs/colorToken" },
             "url": { "type": "string" },
@@ -571,11 +579,11 @@
           "required": ["type", "title"],
           "properties": {
             "type": { "const": "callout" },
-            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+            "variant": { "$ref": "#/$defs/calloutVariant" },
             "kind": { "$ref": "#/$defs/calloutKind" },
             "badge": { "type": "string" },
             "accent": { "$ref": "#/$defs/colorToken" },
-            "title": { "type": "string" },
+            "title": { "type": "string", "minLength": 1 },
             "lines": { "$ref": "#/$defs/wrappableLines" },
             "cta": { "type": "string" },
             "url": { "type": "string" },

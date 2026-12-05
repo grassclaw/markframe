@@ -44,6 +44,18 @@ Place shorthand markers like `<!-- markframe:block:module-cards -->` anywhere in
 
 <!-- markframe:block:ci-warning -->
 
+<!-- markframe:block:sec-monograph -->
+
+<!-- markframe:block:callout-rule -->
+
+<!-- markframe:block:sec-ledger -->
+
+<!-- markframe:block:callout-monograph -->
+
+<!-- markframe:block:sec-strip -->
+
+<!-- markframe:block:callout-notice -->
+
 ## Quick Start
 
 ```bash
