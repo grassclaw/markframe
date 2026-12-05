@@ -57,6 +57,263 @@
         }
       ],
       "description": "Either a single string (auto-wrapped deterministically) or an explicit array of lines."
+    },
+    "cardItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "slug": { "type": "string" },
+        "eyebrow": { "type": "string" },
+        "title": { "type": "string" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "lines": { "$ref": "#/$defs/wrappableLines" },
+        "footer": { "type": "string" },
+        "auto_wrap": { "type": "boolean" }
+      }
+    },
+    "featurePillar": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "lines": { "$ref": "#/$defs/wrappableLines" }
+      }
+    },
+    "featureModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pillars"],
+      "properties": {
+        "eyebrow": { "type": "string" },
+        "cta": { "type": "string" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "title": { "type": "string" },
+        "lead": { "type": "string" },
+        "lead_emphasis": { "type": "string" },
+        "auto_wrap": { "type": "boolean" },
+        "pillars": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/featurePillar" }
+        }
+      }
+    },
+    "statItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string" },
+        "detail": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" }
+      }
+    },
+    "statsModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "description": "Horizontal KPI metric strip (2 to 5 tiles across 860px).",
+      "properties": {
+        "eyebrow": { "type": "string" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/statItem" }
+        }
+      }
+    },
+    "sectionModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "description": "Editorial section ribbon with optional chapter index badge, eyebrow, serif title, and metadata pill.",
+      "properties": {
+        "slug": { "type": "string" },
+        "index": { "type": "string" },
+        "eyebrow": { "type": "string" },
+        "title": { "type": "string" },
+        "meta": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" }
+      }
+    },
+    "diagramNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "sub": { "type": "string" },
+        "sub1": { "type": "string" },
+        "sub2": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "highlight": { "type": "boolean" },
+        "arrow_label": { "type": "string" }
+      }
+    },
+    "diagramModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodes"],
+      "description": "Full-width 2 to 5 stage flow or architecture diagram with optional edge labels and status strip.",
+      "properties": {
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "status": { "type": "string" },
+        "status_accent": { "$ref": "#/$defs/colorToken" },
+        "status_pulse": { "type": "boolean" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/diagramNode" }
+        }
+      }
+    },
+    "calloutKind": {
+      "type": "string",
+      "enum": ["note", "tip", "important", "warning", "caution"]
+    },
+    "calloutModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "description": "Editorial notice banner with semantic accent preset, badge, serif title, 0-2 wrappable body lines, and optional CTA pill.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/calloutKind" },
+        "badge": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "title": { "type": "string" },
+        "lines": { "$ref": "#/$defs/wrappableLines" },
+        "cta": { "type": "string" },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "auto_wrap": { "type": "boolean" }
+      }
+    },
+    "blockEntry": {
+      "description": "Named mid-README module spliced at <!-- markframe:block:<id> --> markers.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "items"],
+          "properties": {
+            "type": { "const": "stats" },
+            "eyebrow": { "type": "string" },
+            "url": { "type": "string" },
+            "alt": { "type": "string" },
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 5,
+              "items": { "$ref": "#/$defs/statItem" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title"],
+          "properties": {
+            "type": { "const": "section" },
+            "index": { "type": "string" },
+            "eyebrow": { "type": "string" },
+            "title": { "type": "string" },
+            "meta": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "url": { "type": "string" },
+            "alt": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "nodes"],
+          "properties": {
+            "type": { "const": "diagram" },
+            "title": { "type": "string" },
+            "caption": { "type": "string" },
+            "status": { "type": "string" },
+            "status_accent": { "$ref": "#/$defs/colorToken" },
+            "status_pulse": { "type": "boolean" },
+            "url": { "type": "string" },
+            "alt": { "type": "string" },
+            "nodes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 5,
+              "items": { "$ref": "#/$defs/diagramNode" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title"],
+          "properties": {
+            "type": { "const": "callout" },
+            "kind": { "$ref": "#/$defs/calloutKind" },
+            "badge": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "title": { "type": "string" },
+            "lines": { "$ref": "#/$defs/wrappableLines" },
+            "cta": { "type": "string" },
+            "url": { "type": "string" },
+            "alt": { "type": "string" },
+            "auto_wrap": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "pillars"],
+          "properties": {
+            "type": { "const": "feature" },
+            "eyebrow": { "type": "string" },
+            "cta": { "type": "string" },
+            "url": { "type": "string" },
+            "alt": { "type": "string" },
+            "title": { "type": "string" },
+            "lead": { "type": "string" },
+            "lead_emphasis": { "type": "string" },
+            "auto_wrap": { "type": "boolean" },
+            "pillars": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": { "$ref": "#/$defs/featurePillar" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "cards"],
+          "properties": {
+            "type": { "const": "cards" },
+            "auto_wrap": { "type": "boolean" },
+            "cards": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/cardItem" }
+            }
+          }
+        }
+      ]
     }
   },
   "properties": {
@@ -88,7 +345,7 @@
     "auto_wrap": {
       "type": "boolean",
       "default": false,
-      "description": "Re-wrap array-based hero headlines, subtitles, card lines, and feature pillar lines to fit pixel bounds."
+      "description": "Re-wrap array-based hero headlines, subtitles, card lines, feature pillar lines, and callout lines to fit pixel bounds."
     },
     "hero": {
       "type": "object",
@@ -213,52 +470,25 @@
         }
       }
     },
-    "feature": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["pillars"],
-      "properties": {
-        "eyebrow": { "type": "string" },
-        "cta": { "type": "string" },
-        "url": { "type": "string" },
-        "alt": { "type": "string" },
-        "title": { "type": "string" },
-        "lead": { "type": "string" },
-        "lead_emphasis": { "type": "string" },
-        "auto_wrap": { "type": "boolean" },
-        "pillars": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 4,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "label": { "type": "string" },
-              "accent": { "$ref": "#/$defs/colorToken" },
-              "lines": { "$ref": "#/$defs/wrappableLines" }
-            }
-          }
-        }
-      }
+    "stats": { "$ref": "#/$defs/statsModule" },
+    "feature": { "$ref": "#/$defs/featureModule" },
+    "diagram": { "$ref": "#/$defs/diagramModule" },
+    "callout": { "$ref": "#/$defs/calloutModule" },
+    "sections": {
+      "type": "array",
+      "description": "Optional editorial section ribbons rendered in the main README block.",
+      "items": { "$ref": "#/$defs/sectionModule" }
     },
     "cards": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["title"],
-        "properties": {
-          "slug": { "type": "string" },
-          "eyebrow": { "type": "string" },
-          "title": { "type": "string" },
-          "url": { "type": "string" },
-          "alt": { "type": "string" },
-          "accent": { "$ref": "#/$defs/colorToken" },
-          "lines": { "$ref": "#/$defs/wrappableLines" },
-          "footer": { "type": "string" },
-          "auto_wrap": { "type": "boolean" }
-        }
+      "items": { "$ref": "#/$defs/cardItem" }
+    },
+    "blocks": {
+      "type": "object",
+      "description": "Named mid-README modules keyed by lowercase slug ID, spliced at <!-- markframe:block:<id> --> markers.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z0-9]+(?:-[a-z0-9]+)*$": { "$ref": "#/$defs/blockEntry" }
       }
     },
     "footer_lines": {

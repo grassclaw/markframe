@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="206" viewBox="0 0 860 206" fill="none">
+  <defs>
+    <linearGradient id="diagSpec" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5bc8ff"/>
+      <stop offset="50%" stop-color="#6f8eff"/>
+      <stop offset="100%" stop-color="#a285f2"/>
+    </linearGradient>
+    <radialGradient id="diagGlow" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#6f8eff" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#a285f2" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#070d1d" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      @keyframes mfDiagStatusRing { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(2.0); opacity: 0; } }
+      .mf-diag-status-ring { transform-box: fill-box; transform-origin: center; animation: mfDiagStatusRing 3.8s ease-out infinite; }
+      @media (prefers-reduced-motion: reduce) { .mf-diag-status-ring { animation: none !important; opacity: 0 !important; } }
+    </style>
+    <pattern id="diagDots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#243356" fill-opacity="0.38"/>
+    </pattern>
+    <clipPath id="diagClip">
+      <rect width="860" height="206" rx="14"/>
+    </clipPath>
+    <clipPath id="diagNodeClip">
+      <rect width="166" height="84" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#diagClip)">
+    <rect width="860" height="206" fill="#070d1d"/>
+    <rect width="860" height="206" fill="url(#diagGlow)"/>
+    <rect width="860" height="206" fill="url(#diagDots)"/>
+    <rect x="0" y="0" width="860" height="3" fill="url(#diagSpec)"/>
+
+    <text x="28" y="29" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.4">DETERMINISTIC BUILD FLOW</text>
+    <text x="832" y="29" text-anchor="end" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">PYTHON 3.9+  ·  ZERO DEPS</text>
+    <line x1="28" y1="41" x2="832" y2="41" stroke="#243356" stroke-width="1"/>
+
+    <g transform="translate(29, 58)">
+      <g clip-path="url(#diagNodeClip)">
+        <rect width="166" height="84" fill="#111d3a"/>
+        <rect x="0" y="0" width="166" height="3" fill="#5bc8ff"/>
+      </g>
+      <rect x="0.5" y="0.5" width="165" height="83" rx="9.5" stroke="#304470"/>
+    </g>
+    <text x="112.0" y="95" text-anchor="middle" fill="#5bc8ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">SPEC</text>
+    <text x="112.0" y="114" text-anchor="middle" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">spec.json + extends</text>
+
+    <line x1="198" y1="100" x2="232" y2="100" stroke="#5bc8ff" stroke-width="1.5"/>
+    <polygon points="232,96 239,100 232,104" fill="#5bc8ff"/>
+    <text x="218.5" y="91" text-anchor="middle" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9">JSON</text>
+
+    <g transform="translate(241, 58)">
+      <g clip-path="url(#diagNodeClip)">
+        <rect width="166" height="84" fill="#111d3a"/>
+        <rect x="0" y="0" width="166" height="3" fill="#6f8eff"/>
+      </g>
+      <rect x="0.5" y="0.5" width="165" height="83" rx="9.5" stroke="#304470"/>
+    </g>
+    <text x="324.0" y="95" text-anchor="middle" fill="#6f8eff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">BOUNDS</text>
+    <text x="324.0" y="114" text-anchor="middle" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">glyph metrics</text>
+
+    <line x1="410" y1="100" x2="444" y2="100" stroke="#6f8eff" stroke-width="1.5"/>
+    <polygon points="444,96 451,100 444,104" fill="#6f8eff"/>
+    <text x="430.5" y="91" text-anchor="middle" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9">CHECK</text>
+
+    <rect x="453" y="54" width="166" height="92" rx="10" fill="#0d162d" stroke="url(#diagSpec)" stroke-width="1.5"/>
+    <rect x="465" y="60" width="142" height="2" rx="1" fill="url(#diagSpec)" opacity="0.75"/>
+    <text x="536.0" y="87" text-anchor="middle" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">RENDER</text>
+    <text x="536.0" y="106" text-anchor="middle" fill="#6f8eff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">dark + light SVGs</text>
+    <text x="536.0" y="122" text-anchor="middle" fill="#a285f2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">XML sanitized</text>
+
+    <line x1="622" y1="100" x2="656" y2="100" stroke="#a285f2" stroke-width="1.5"/>
+    <polygon points="656,96 663,100 656,104" fill="#a285f2"/>
+    <text x="642.5" y="91" text-anchor="middle" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9">SPLICE</text>
+
+    <g transform="translate(665, 58)">
+      <g clip-path="url(#diagNodeClip)">
+        <rect width="166" height="84" fill="#111d3a"/>
+        <rect x="0" y="0" width="166" height="3" fill="#38d9c0"/>
+      </g>
+      <rect x="0.5" y="0.5" width="165" height="83" rx="9.5" stroke="#304470"/>
+    </g>
+    <text x="748.0" y="95" text-anchor="middle" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">README</text>
+    <text x="748.0" y="114" text-anchor="middle" fill="#98a7c4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">top + named slots</text>
+    <rect x="28" y="160" width="804" height="28" rx="8" fill="#0d162d" stroke="#243356"/>
+    <circle class="mf-diag-status-ring" cx="44" cy="174" r="3.4" fill="none" stroke="#38d9c0" stroke-width="1.2"/>
+    <circle cx="44" cy="174" r="3.2" fill="#38d9c0"/>
+    <text x="56" y="178" fill="#98a7c4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">gate: pixel bounds + XML safety + local links verified</text>
+  </g>
+  <rect x="0.5" y="0.5" width="859" height="205" rx="14" stroke="#243356"/>
+</svg>

@@ -28,6 +28,7 @@
   },
   "nav": [
     { "label": "Agent Skill", "url": "#agent-skill", "accent": "cyan" },
+    { "label": "Body Modules", "url": "#body-modules", "accent": "blue" },
     { "label": "Quick Start", "url": "#quick-start", "accent": "teal" },
     { "label": "Palettes", "url": "#palettes", "accent": "violet" },
     { "label": "Live Example", "url": "https://github.com/grassclaw", "accent": "amber" }
@@ -104,6 +105,51 @@
       "footer": "STDLIB ONLY  ·  --check gate built in"
     }
   ],
+  "blocks": {
+    "pipeline": {
+      "type": "diagram",
+      "title": "DETERMINISTIC BUILD FLOW",
+      "caption": "PYTHON 3.9+  ·  ZERO DEPS",
+      "nodes": [
+        {
+          "title": "SPEC",
+          "sub": "spec.json + extends",
+          "accent": "cyan",
+          "arrow_label": "JSON"
+        },
+        {
+          "title": "BOUNDS",
+          "sub": "glyph metrics",
+          "accent": "blue",
+          "arrow_label": "CHECK"
+        },
+        {
+          "title": "RENDER",
+          "sub1": "dark + light SVGs",
+          "sub2": "XML sanitized",
+          "accent": "violet",
+          "highlight": true,
+          "arrow_label": "SPLICE"
+        },
+        {
+          "title": "README",
+          "sub": "top + named slots",
+          "accent": "teal"
+        }
+      ],
+      "status": "gate: pixel bounds + XML safety + local links verified",
+      "status_accent": "teal",
+      "status_pulse": true
+    },
+    "ci-gate": {
+      "type": "callout",
+      "kind": "tip",
+      "title": "Frame entire READMEs without breaking hand-written Markdown",
+      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice stats strips, section ribbons, flow diagrams, callouts, or card grids while keeping surrounding prose and tables untouched.",
+      "cta": "SEE EXAMPLE ↗",
+      "url": "./examples/full-page/spec.json"
+    }
+  },
   "attribution": false,
   "divider": true
 }
