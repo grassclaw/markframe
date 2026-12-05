@@ -723,7 +723,10 @@ def _check_variant(
         return resolve_variant(component_name, data, explicit=explicit)
     except ValueError as exc:
         msg = str(exc)
-        if msg.startswith(f"{component_name}."):
+        if msg.startswith(f"{component_name}.variant "):
+            rest = msg[len(f"{component_name}.variant ") :]
+            msg = f"{prefix} {rest}" if prefix.endswith("_variant") else f"{prefix}.variant {rest}"
+        elif msg.startswith(f"{component_name}."):
             msg = f"{prefix}.{msg[len(component_name) + 1:]}"
         else:
             msg = f"{prefix}: {msg}"
@@ -2559,7 +2562,7 @@ def render_readme(
     if nav_variant == "native" and spec.get("nav"):
         native_nav = render_nav_native(spec["nav"])
         if native_nav:
-            sections.append(f'<p align="center">\n  {native_nav}\n</p>')
+            sections.append(f'<div align="center">\n\n{native_nav}\n\n</div>')
     elif nav_files:
         pills = [
             f'  <a href="{esc(item["url"])}">'
@@ -3963,31 +3966,59 @@ def _render_preview_footer_line(line: str) -> str:
     return escaped
 
 
+def _render_preview_bold_and_links(text: str) -> str:
+    """Safely render Markdown links and **bold** without corrupting href attributes."""
+    link_re = re.compile(r"\[((?:\\.|[^\]])+)\]\(([^)\s]+)\)")
+    out: list[str] = []
+    pos = 0
+    for match in link_re.finditer(text):
+        before = text[pos : match.start()]
+        if before:
+            out.append(re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(before)))
+        raw_label = match.group(1).replace("\\[", "[").replace("\\]", "]")
+        label_html = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(raw_label))
+        raw_url = match.group(2)
+        if is_safe_url(raw_url):
+            out.append(f'<a href="{esc(raw_url)}">{label_html}</a>')
+        else:
+            out.append(label_html)
+        pos = match.end()
+    tail = text[pos:]
+    if tail:
+        out.append(re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(tail)))
+    return "".join(out)
+
+
 def _render_preview_inline_md(text: str) -> str:
-    """Safely render inline Markdown (`code`, **bold**, [label](url)) to escaped HTML."""
-    # Protect inline code spans first so bold/link regexes do not run inside code.
-    code_tokens: list[str] = []
+    """Safely render inline Markdown (CommonMark code spans, **bold**, [label](url)) to HTML."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", text)]
+    spans: list[tuple[int, int, int]] = []
+    idx = 0
+    while idx < len(runs):
+        start_pos, run_len = runs[idx]
+        close_idx = idx + 1
+        while close_idx < len(runs) and runs[close_idx][1] != run_len:
+            close_idx += 1
+        if close_idx < len(runs):
+            end_pos = runs[close_idx][0] + runs[close_idx][1]
+            spans.append((start_pos, end_pos, run_len))
+            idx = close_idx + 1
+        else:
+            idx += 1
 
-    def _stash_code(match: re.Match[str]) -> str:
-        idx = len(code_tokens)
-        code_tokens.append(f"<code>{esc(match.group(1))}</code>")
-        return f"\x00CODE{idx}\x00"
-
-    work = re.sub(r"`([^`]+)`", _stash_code, text)
-    escaped = esc(work)
-
-    def _safe_md_link(match: re.Match[str]) -> str:
-        label_html = match.group(1)
-        raw_url = match.group(2).replace("&amp;", "&").replace("&quot;", '"')
-        if not is_safe_url(raw_url):
-            return label_html
-        return f'<a href="{esc(raw_url)}">{label_html}</a>'
-
-    escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _safe_md_link, escaped)
-    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
-    for idx, tok in enumerate(code_tokens):
-        escaped = escaped.replace(f"\x00CODE{idx}\x00", tok)
-    return escaped
+    out: list[str] = []
+    cursor = 0
+    for start_pos, end_pos, run_len in spans:
+        if start_pos > cursor:
+            out.append(_render_preview_bold_and_links(text[cursor:start_pos]))
+        inner = text[start_pos + run_len : end_pos - run_len]
+        if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
+            inner = inner[1:-1]
+        out.append(f"<code>{esc(inner)}</code>")
+        cursor = end_pos
+    if cursor < len(text):
+        out.append(_render_preview_bold_and_links(text[cursor:]))
+    return "".join(out)
 
 
 def _split_gfm_row(line: str) -> list[str]:
@@ -4006,11 +4037,11 @@ def _split_gfm_row(line: str) -> list[str]:
         elif ch == "\\":
             escaped_flag = True
         elif ch == "|":
-            cells.append("".join(buf).strip())
+            cells.append("".join(buf).strip().replace("&#124;", "|"))
             buf = []
         else:
             buf.append(ch)
-    cells.append("".join(buf).strip())
+    cells.append("".join(buf).strip().replace("&#124;", "|"))
     return cells
 
 
@@ -4407,7 +4438,7 @@ setInterval(async () => {{
   .mf-alert-warning {{ border-left-color: #d29922; }}
   .mf-alert-caution {{ border-left-color: #f85149; }}
   .mf-alert-title {{ font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; margin-bottom: 4px; }}
-  .markdown-body details {{ margin: 8px 0 16px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }}
+  .markdown-body details {{ margin: 8px 0 16px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }}
   .markdown-body summary {{ cursor: pointer; font-size: 12.5px; color: var(--muted); }}
   .mf-missing {{ display: inline-block; padding: 8px 12px; border: 1px dashed #f85149; border-radius: 6px; color: #f85149; font-size: 12px; }}
   .mf-blocks-hdr {{ margin: 24px 0 10px; padding-top: 16px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }}
