@@ -45,12 +45,28 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 </p>
 <!-- markframe:block:modules-table:end -->
 
-The `table` (`booktabs`, `spec`, `matrix`, `native`) and `code` (`listing`, `terminal`, `diff`, `split`, `native`) components build from Markdown outwards on a transparent `820px` canvas with optional `"copy_fallback": true` for collapsible Markdown/command copy-paste.
+The `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), and `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`) components build from Markdown outwards on a transparent `820px` canvas — with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
   <picture><source media="(prefers-color-scheme: light)" srcset="./assets/diagram-pipeline-light.svg"/><img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/></picture>
 </p>
+
+<details>
+<summary>Interactive diagram (Mermaid)</summary>
+
+```mermaid
+flowchart LR
+  N0["SPEC<br/>spec.json + extends"]
+  N1["BOUNDS<br/>glyph metrics"]
+  N2["RENDER<br/>dark + light SVGs<br/>XML sanitized"]
+  N3["README<br/>top + named slots"]
+  N0 -->|JSON| N1
+  N1 -->|CHECK| N2
+  N2 -->|SPLICE| N3
+```
+
+</details>
 <!-- markframe:block:pipeline:end -->
 
 Define named blocks under `"blocks"` in `spec.json` and drop a shorthand marker anywhere in `README.md`:
