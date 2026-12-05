@@ -609,9 +609,13 @@ def section_meta_width(meta: str) -> int:
     return max(64, round(measure_text_px(meta, 10.5, family="mono") + 24))
 
 
+def _opt_str(val: Any) -> str:
+    return "" if val is None else str(val).strip()
+
+
 def diagram_arrow_gap(nodes: list[Any]) -> int:
     has_edge_label = any(
-        isinstance(node, dict) and bool(str(node.get("arrow_label", "")).strip())
+        isinstance(node, dict) and bool(_opt_str(node.get("arrow_label")))
         for node in nodes[:-1]
     )
     return 46 if has_edge_label else 34
@@ -966,8 +970,9 @@ def _validate_diagram_boxed_layout(diag: dict[str, Any], prefix: str, errors: li
         count = len(nodes) if isinstance(nodes, list) else type(nodes).__name__
         errors.append(f"{prefix}.nodes must have 2 to 5 items, got {count}")
         return
-    title = str(diag.get("title", "ARCHITECTURE")).strip()
-    caption = str(diag.get("caption", "")).strip()
+    title_val = diag.get("title")
+    title = "ARCHITECTURE" if title_val is None else str(title_val).strip()
+    caption = _opt_str(diag.get("caption"))
     title_w = measure_text_px(title, 10.5, family="mono", bold=True, letter_spacing=1.4) if title else 0.0
     caption_w = measure_text_px(caption, 10.5, family="mono") if caption else 0.0
     if title_w > 804:
@@ -987,23 +992,23 @@ def _validate_diagram_boxed_layout(diag: dict[str, Any], prefix: str, errors: li
         if not isinstance(node, dict):
             errors.append(f"{prefix}.nodes[{idx}] must be an object")
             continue
-        ntitle = str(node.get("title", "")).strip()
+        ntitle = _opt_str(node.get("title"))
         if not ntitle:
             errors.append(f"{prefix}.nodes[{idx}].title is required")
         else:
             tw = measure_text_px(ntitle, 11.5, family="mono", bold=True)
             if tw > inner_w:
                 errors.append(f"{prefix}.nodes[{idx}].title overflows ({tw:.0f}px > {inner_w}px): {ntitle!r}")
-        sub1_raw = str(node.get("sub1", "")).strip()
-        sub2_raw = str(node.get("sub2", "")).strip()
-        sub_raw = str(node.get("sub", "")).strip()
+        sub1_raw = _opt_str(node.get("sub1"))
+        sub2_raw = _opt_str(node.get("sub2"))
+        sub_raw = _opt_str(node.get("sub"))
         sub_fields = (("sub1", sub1_raw), ("sub2", sub2_raw)) if (sub1_raw or sub2_raw) else (("sub", sub_raw),)
         for field, val in sub_fields:
             if val:
                 sw = measure_text_px(val, 11.0, family="sans")
                 if sw > inner_w:
                     errors.append(f"{prefix}.nodes[{idx}].{field} overflows ({sw:.0f}px > {inner_w}px): {val!r}")
-        edge = str(node.get("arrow_label", "")).strip()
+        edge = _opt_str(node.get("arrow_label"))
         if edge and idx < n - 1:
             ew = measure_text_px(edge, 9.0, family="mono")
             if ew > arrow_gap - 4:
@@ -1011,7 +1016,7 @@ def _validate_diagram_boxed_layout(diag: dict[str, Any], prefix: str, errors: li
                     f"{prefix}.nodes[{idx}].arrow_label overflows gap ({ew:.0f}px > {arrow_gap - 4}px): {edge!r}"
                 )
 
-    status = str(diag.get("status", "")).strip()
+    status = _opt_str(diag.get("status"))
     if status:
         sw = measure_text_px(status, 10.5, family="mono")
         if sw > 764:
@@ -2193,8 +2198,8 @@ def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
 
     title_val = diagram.get("title")
     title_raw = "ARCHITECTURE" if title_val is None else str(title_val).strip()
-    caption_raw = str(diagram.get("caption") or "").strip()
-    status_raw = str(diagram.get("status") or "").strip()
+    caption_raw = _opt_str(diagram.get("caption"))
+    status_raw = _opt_str(diagram.get("status"))
     has_status = bool(status_raw)
     height = 206 if has_status else 166
 
@@ -2211,11 +2216,14 @@ def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
         cx = x + node_w / 2
         accent = color_of(p, node.get("accent"), default_accents[idx % len(default_accents)])
         highlight = bool(node.get("highlight", False))
-        ntitle = esc(str(node.get("title", "")).strip())
+        ntitle_raw = _opt_str(node.get("title"))
+        if not ntitle_raw:
+            raise ValueError(f"diagram.nodes[{idx}].title is required")
+        ntitle = esc(ntitle_raw)
 
-        sub1_raw = str(node.get("sub1", "")).strip()
-        sub2_raw = str(node.get("sub2", "")).strip()
-        sub_raw = str(node.get("sub", "")).strip()
+        sub1_raw = _opt_str(node.get("sub1"))
+        sub2_raw = _opt_str(node.get("sub2"))
+        sub_raw = _opt_str(node.get("sub"))
         if sub1_raw or sub2_raw:
             subs = [s for s in (sub1_raw, sub2_raw) if s]
         elif sub_raw:
@@ -2278,7 +2286,7 @@ def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
                 f'    <line x1="{ax1}" y1="100" x2="{ax2}" y2="100" stroke="{accent}" stroke-width="1.5"/>',
                 f'    <polygon points="{ax2},96 {tip},100 {ax2},104" fill="{accent}"/>',
             ]
-            edge_raw = str(node.get("arrow_label", "")).strip()
+            edge_raw = _opt_str(node.get("arrow_label"))
             if edge_raw:
                 arrow_parts.append(
                     f'    <text x="{amid:.1f}" y="91" text-anchor="middle" fill="{p["dim"]}" '
