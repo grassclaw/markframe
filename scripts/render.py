@@ -28,7 +28,7 @@ MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
 README_START_MARKER = "<!-- markframe:start -->"
 README_END_MARKER = "<!-- markframe:end -->"
-BLOCK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+BLOCK_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BLOCK_ANY_MARKER_RE = re.compile(r"<!--\s*markframe:block:([^\s>]+)\s*-->")
 
 CALLOUT_PRESETS: dict[str, tuple[str, str]] = {
@@ -319,6 +319,15 @@ def _deep_merge_spec(
             continue
         if isinstance(val, dict) and isinstance(merged.get(key), dict):
             sub_path = (*_path, key)
+            # Replacing a named block with a different module type must not inherit stale fields.
+            if (
+                len(sub_path) == 2
+                and sub_path[0] == "blocks"
+                and "type" in val
+                and merged[key].get("type") != val.get("type")
+            ):
+                merged[key] = dict(val)
+                continue
             sub_merged = _deep_merge_spec(merged[key], val, _path=sub_path)
             # Switching mark source mode in a child must clear incompatible parent source keys.
             if sub_path == ("hero", "mark"):
@@ -509,6 +518,8 @@ def resolve_lines(
         return []
     if isinstance(raw, str):
         return wrap_text_lines(raw, max_px, max_lines, font_size, family=family, bold=bold)
+    if not isinstance(raw, (list, tuple)):
+        return []
     items = [str(line) for line in raw if str(line).strip()]
     if auto_wrap and items:
         return wrap_text_lines(" ".join(items), max_px, max_lines, font_size, family=family, bold=bold)
@@ -537,8 +548,11 @@ def section_meta_width(meta: str) -> int:
     return max(64, round(measure_text_px(meta, 10.5, family="mono") + 24))
 
 
-def diagram_arrow_gap(nodes: list[dict[str, Any]]) -> int:
-    has_edge_label = any(bool(str(node.get("arrow_label", "")).strip()) for node in nodes[:-1])
+def diagram_arrow_gap(nodes: list[Any]) -> int:
+    has_edge_label = any(
+        isinstance(node, dict) and bool(str(node.get("arrow_label", "")).strip())
+        for node in nodes[:-1]
+    )
     return 46 if has_edge_label else 34
 
 
@@ -608,7 +622,7 @@ def derive_callout_alt(callout: dict[str, Any]) -> str:
         return explicit
     kind = str(callout.get("kind", "note")).lower()
     _, default_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
-    badge = str(callout.get("badge") or default_badge).strip()
+    badge = str(callout.get("badge") or "").strip() or default_badge
     title = str(callout.get("title", "")).strip()
     if badge and title:
         return f"{badge}: {title}"
@@ -699,11 +713,17 @@ def _validate_feature_layout(
         card_w = (804 - 12 * (n - 1)) // n
         inner_w = card_w - 28
         for pi, pillar in enumerate(pillars):
+            if not isinstance(pillar, dict):
+                errors.append(f"{prefix}.pillars[{pi}] must be an object")
+                continue
             p_label = str(pillar.get("label", f"0{pi + 1}"))
             lw = measure_text_px(p_label, 10, family="mono", bold=True)
             if lw > inner_w:
                 errors.append(f"{prefix}.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
             raw_pl = pillar.get("lines", [])
+            if raw_pl is not None and not isinstance(raw_pl, (str, list)):
+                errors.append(f"{prefix}.pillars[{pi}].lines must be a string or list of strings")
+                continue
             if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
                 errors.append(f"{prefix}.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
             p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
@@ -735,11 +755,17 @@ def _validate_cards_layout(
         eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
         if eb_w > 342:
             errors.append(f"{prefix}[{ci}].eyebrow overflows ({eb_w:.0f}px > 342px)")
-        title = str(card.get("title", ""))
-        tw = measure_text_px(title, 19, family="serif", bold=True)
-        if tw > 378:
-            errors.append(f"{prefix}[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
+        title = str(card.get("title", "")).strip()
+        if not title:
+            errors.append(f"{prefix}[{ci}].title is required")
+        else:
+            tw = measure_text_px(title, 19, family="serif", bold=True)
+            if tw > 378:
+                errors.append(f"{prefix}[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
         raw_cl = card.get("lines", [])
+        if raw_cl is not None and not isinstance(raw_cl, (str, list)):
+            errors.append(f"{prefix}[{ci}].lines must be a string or list of strings")
+            continue
         if isinstance(raw_cl, list) and not card_wrap and len(raw_cl) > 2:
             errors.append(f"{prefix}[{ci}].lines has {len(raw_cl)} lines (max 2)")
         c_lines = resolve_lines(raw_cl, 378, 2, 12.5, family="sans", auto_wrap=card_wrap)
@@ -912,7 +938,7 @@ def _validate_callout_layout(
         valid = ", ".join(sorted(CALLOUT_PRESETS))
         errors.append(f"{prefix}.kind {kind!r} invalid; expected one of: {valid}")
     _, preset_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
-    badge = str(callout.get("badge") or preset_badge).strip()
+    badge = str(callout.get("badge") or "").strip() or preset_badge
     cta_raw = str(callout.get("cta", "")).strip()
     badge_right = 41 + measure_text_px(badge, 10.0, family="mono", bold=True, letter_spacing=1.3)
     if cta_raw:
@@ -932,6 +958,9 @@ def _validate_callout_layout(
 
     callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
     raw_lines = callout.get("lines", [])
+    if raw_lines is not None and not isinstance(raw_lines, (str, list)):
+        errors.append(f"{prefix}.lines must be a string or list of strings")
+        return
     if isinstance(raw_lines, list) and not callout_wrap and len(raw_lines) > 2:
         errors.append(f"{prefix}.lines has {len(raw_lines)} lines (max 2)")
     c_lines = resolve_lines(raw_lines, 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
@@ -1100,7 +1129,7 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         else:
             for bid, block in blocks.items():
                 if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
-                    errors.append(f"blocks.{bid!r} ID must match ^[a-z0-9][a-z0-9-]*$")
+                    errors.append(f"blocks.{bid!r} ID must match ^[a-z0-9]+(?:-[a-z0-9]+)*$")
                     continue
                 if not isinstance(block, dict):
                     errors.append(f"blocks.{bid} must be an object")
@@ -2129,7 +2158,7 @@ def render_callout(
         raise ValueError(f"unknown callout kind {kind!r}; expected one of: {valid}")
     preset_accent, preset_badge = CALLOUT_PRESETS[kind]
     accent = color_of(p, callout.get("accent"), preset_accent)
-    badge = esc(str(callout.get("badge") or preset_badge).strip())
+    badge = esc(str(callout.get("badge") or "").strip() or preset_badge)
     title_raw = str(callout.get("title", "")).strip()
     if not title_raw:
         raise ValueError("callout module requires a non-empty 'title'")
@@ -2268,10 +2297,16 @@ def _render_single_block_html(
             prefix, f"feature-{block_id}.svg", alt, block.get("url"), has_light=has_light
         )
     if btype == "cards":
-        card_files = [
-            (card, f"card-{block_id}-{slugify(card.get('slug') or card['title'])}.svg")
-            for card in block.get("cards", [])
-        ]
+        b_cards = block.get("cards")
+        if not isinstance(b_cards, list) or not b_cards:
+            raise ValueError(f"blocks.{block_id}.cards must be a non-empty list")
+        card_files: list[tuple[dict[str, Any], str]] = []
+        for ci, card in enumerate(b_cards):
+            if not isinstance(card, dict) or not str(card.get("title", "")).strip():
+                raise ValueError(f"blocks.{block_id}.cards[{ci}] requires a non-empty 'title'")
+            card_files.append(
+                (card, f"card-{block_id}-{slugify(card.get('slug') or str(card['title']))}.svg")
+            )
         return _render_cards_html(prefix, card_files, has_light=has_light)
     raise ValueError(f"unsupported block type {btype!r} for block {block_id!r}")
 
@@ -2281,15 +2316,21 @@ def render_block_snippets(
     asset_prefix: str = "./assets",
 ) -> dict[str, str]:
     """Render HTML snippets for named mid-README blocks keyed by block ID."""
-    blocks = spec.get("blocks")
-    if not isinstance(blocks, dict) or not blocks:
+    if "blocks" not in spec or spec["blocks"] is None:
         return {}
+    blocks = spec["blocks"]
+    if not isinstance(blocks, dict):
+        raise ValueError("blocks must be a JSON object mapping block IDs to module definitions")
     prefix = asset_prefix.rstrip("/")
     has_light = _has_light_mode(spec)
-    return {
-        bid: _render_single_block_html(bid, block, prefix, has_light=has_light)
-        for bid, block in blocks.items()
-    }
+    out: dict[str, str] = {}
+    for bid, block in blocks.items():
+        if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
+            raise ValueError(f"invalid block ID {bid!r}; must match ^[a-z0-9]+(?:-[a-z0-9]+)*$")
+        if not isinstance(block, dict):
+            raise ValueError(f"blocks.{bid} must be a JSON object")
+        out[bid] = _render_single_block_html(bid, block, prefix, has_light=has_light)
+    return out
 
 
 def render_readme(
@@ -2393,9 +2434,30 @@ def splice_readme_markers(existing: str, rendered_block: str) -> str:
     return wrapped + "\n\n" + existing.lstrip("\n")
 
 
-_BLOCK_TOKEN_SCAN_RE = re.compile(
-    r"(`+)(?:(?!\1).)*?\1|<!--\s*markframe:block:([^\s>]+)\s*-->"
-)
+def _find_block_markers_outside_code_spans(line: str) -> list[tuple[int, int, str, str]]:
+    """Find markframe block markers on a line outside CommonMark §6.1 backtick code spans."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
+    code_spans: list[tuple[int, int]] = []
+    idx = 0
+    while idx < len(runs):
+        start_pos, run_len = runs[idx]
+        close_idx = idx + 1
+        while close_idx < len(runs) and runs[close_idx][1] != run_len:
+            close_idx += 1
+        if close_idx < len(runs):
+            end_pos = runs[close_idx][0] + runs[close_idx][1]
+            code_spans.append((start_pos, end_pos))
+            idx = close_idx + 1
+        else:
+            idx += 1
+
+    found: list[tuple[int, int, str, str]] = []
+    for match in BLOCK_ANY_MARKER_RE.finditer(line):
+        ms, me = match.start(), match.end()
+        if any(cs <= ms < ce or cs < me <= ce for cs, ce in code_spans):
+            continue
+        found.append((ms, me, match.group(1), match.group(0)))
+    return found
 
 
 def splice_named_blocks(existing: str, block_snippets: dict[str, str]) -> str:
@@ -2408,17 +2470,21 @@ def splice_named_blocks(existing: str, block_snippets: dict[str, str]) -> str:
         m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
         if m_fence:
             marker = m_fence.group(1)
+            tail = line[m_fence.end() :]
             if not fence_char:
-                fence_char, fence_len = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len and line[m_fence.end() :].strip() == "":
+                # CommonMark §4.5: backtick code fence info strings cannot contain backticks.
+                if marker[0] == "`" and "`" in tail:
+                    for ms, me, token, raw_tag in _find_block_markers_outside_code_spans(line):
+                        markers.append((offset + ms, offset + me, token, raw_tag))
+                else:
+                    fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and tail.strip() == "":
                 fence_char, fence_len = "", 0
             offset += len(line)
             continue
         if not fence_char:
-            for match in _BLOCK_TOKEN_SCAN_RE.finditer(line):
-                token = match.group(2)
-                if token is not None:
-                    markers.append((offset + match.start(), offset + match.end(), token, match.group(0)))
+            for ms, me, token, raw_tag in _find_block_markers_outside_code_spans(line):
+                markers.append((offset + ms, offset + me, token, raw_tag))
         offset += len(line)
 
     if not markers:
@@ -2555,7 +2621,7 @@ def _render_bundle_full(
     def emit(filename: str, svg_text: str) -> None:
         if filename in svgs:
             raise ValueError(
-                f"duplicate SVG output filename {filename!r}; set an explicit 'slug' to disambiguate"
+                f"duplicate SVG output filename {filename!r}; set an explicit 'slug' or distinct block ID to disambiguate"
             )
         if check:
             validate_svg(svg_text, filename)
@@ -2611,8 +2677,10 @@ def _render_bundle_full(
         section_files.append((sec, fname))
 
     card_files: list[tuple[dict[str, Any], str]] = []
-    for card in spec.get("cards", []):
-        fname = f"card-{slugify(card.get('slug') or card['title'])}.svg"
+    for ci, card in enumerate(spec.get("cards", [])):
+        if not isinstance(card, dict) or not str(card.get("title", "")).strip():
+            raise ValueError(f"cards[{ci}] requires a non-empty 'title'")
+        fname = f"card-{slugify(card.get('slug') or str(card['title']))}.svg"
         emit_pair(
             fname,
             render_card(card, palette, auto_wrap=auto_wrap),
@@ -2622,11 +2690,13 @@ def _render_bundle_full(
 
     block_snippets: dict[str, str] = {}
     prefix = asset_prefix.rstrip("/")
-    blocks = spec.get("blocks")
-    if isinstance(blocks, dict):
+    if "blocks" in spec and spec["blocks"] is not None:
+        blocks = spec["blocks"]
+        if not isinstance(blocks, dict):
+            raise ValueError("blocks must be a JSON object mapping block IDs to module definitions")
         for bid, block in blocks.items():
             if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
-                raise ValueError(f"invalid block ID {bid!r}; must match ^[a-z0-9][a-z0-9-]*$")
+                raise ValueError(f"invalid block ID {bid!r}; must match ^[a-z0-9]+(?:-[a-z0-9]+)*$")
             if not isinstance(block, dict):
                 raise ValueError(f"blocks.{bid} must be a JSON object")
             btype = block.get("type")
@@ -2658,8 +2728,10 @@ def _render_bundle_full(
                 b_cards = block.get("cards") or []
                 if not isinstance(b_cards, list) or not b_cards:
                     raise ValueError(f"blocks.{bid}.cards must be a non-empty list")
-                for card in b_cards:
-                    cfname = f"card-{bid}-{slugify(card.get('slug') or card['title'])}.svg"
+                for ci, card in enumerate(b_cards):
+                    if not isinstance(card, dict) or not str(card.get("title", "")).strip():
+                        raise ValueError(f"blocks.{bid}.cards[{ci}] requires a non-empty 'title'")
+                    cfname = f"card-{bid}-{slugify(card.get('slug') or str(card['title']))}.svg"
                     emit_pair(
                         cfname,
                         render_card(card, palette, auto_wrap=bwrap),
@@ -3601,13 +3673,14 @@ def _render_preview_body(
             return f'<a href="{esc(str(url))}">{html_inner}</a>'
         return html_inner
 
-    def preview_cards(cards_list: list[dict[str, Any]], block_prefix: str = "") -> str:
+    def preview_cards(cards_list: list[Any], block_prefix: str = "") -> str:
+        valid_cards = [c for c in cards_list if isinstance(c, dict)]
         rows: list[str] = []
-        for idx in range(0, len(cards_list), 2):
-            pair = cards_list[idx : idx + 2]
+        for idx in range(0, len(valid_cards), 2):
+            pair = valid_cards[idx : idx + 2]
             cells = []
             for card in pair:
-                slug = slugify(card.get("slug") or card["title"])
+                slug = slugify(card.get("slug") or str(card.get("title", "card")))
                 fname = f"card-{block_prefix}{slug}.svg"
                 alt = str(card.get("alt") or card.get("title", "Card"))
                 cells.append("  " + wrap_link(preview_img(fname, alt, width="48.8%"), card.get("url")))
