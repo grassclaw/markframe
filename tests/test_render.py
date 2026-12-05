@@ -2816,8 +2816,9 @@ class TestMarkframe(unittest.TestCase):
                 self.assertEqual(set(svgs.keys()), {"callout.svg", "callout-light.svg"})
                 self.assertIn('width="820"', svgs["callout.svg"])
                 self.assertIn(f"&lt;{kind}&gt; &amp; note", svgs["callout.svg"])
-                # Transparent canvas: must never paint full-bleed dark bg rect.
+                # Transparent canvas: must never paint full-bleed dark or warm-paper bg rect.
                 self.assertNotIn('fill="#070d1d"', svgs["callout.svg"])
+                self.assertNotIn('fill="#faf8f5"', svgs["callout-light.svg"])
                 self.assertIn("callout-light.svg", md)
 
         # Title-only (0 lines), 3-line list, and falsy 0 title parity across SVG and native.
@@ -2830,20 +2831,51 @@ class TestMarkframe(unittest.TestCase):
         self.assertIn(">0<", z_svgs["callout.svg"])
         self.assertIn("> **0**", render.render_callout_native({"kind": "tip", "title": 0}))
 
-        # 3-line list works on transparent variants; auto_wrap wraps long paragraph to <= 3 lines on monograph rail.
+        # 3-line list works on transparent variants; auto_wrap wraps >3 items to <= 3 lines on monograph rail
+        # and blocks.<id> with auto_wrap=None inherits top-level auto_wrap=True identically to top-level callout.
         three_line_spec = {
+            "auto_wrap": True,
             "callout": {
                 "variant": "monograph",
                 "kind": "important",
                 "badge": "SECURITY NOTE",
-                "title": "Monograph rail handles 3-line body",
-                "lines": ["Line one.", "Line two.", "Line three."],
+                "auto_wrap": None,
+                "title": "Monograph rail handles auto-wrapped 4-item list",
+                "lines": ["First clause.", "Second clause.", "Third clause.", "Fourth clause."],
+            },
+            "blocks": {
+                "c1": {
+                    "type": "callout",
+                    "variant": "rule",
+                    "auto_wrap": None,
+                    "title": "Block inherits top-level auto_wrap",
+                    "lines": ["Alpha.", "Beta.", "Gamma.", "Delta."],
+                }
             },
             "attribution": False,
         }
         self.assertEqual(render.validate_layout(three_line_spec), [])
         m_svgs, _ = render.render_bundle(three_line_spec, check=True)
-        self.assertIn("Line three.", m_svgs["callout.svg"])
+        self.assertIn("Fourth clause.", m_svgs["callout.svg"])
+        self.assertIn("Delta.", m_svgs["callout-c1.svg"])
+        # Non-bool auto_wrap on a block must NOT enable wrapping or suppress line-count errors.
+        bad_block_wrap_errs = "\n".join(
+            render.validate_layout(
+                {
+                    "blocks": {
+                        "c1": {
+                            "type": "callout",
+                            "variant": "rule",
+                            "auto_wrap": "yes",
+                            "title": "Hi",
+                            "lines": ["1", "2", "3", "4"],
+                        }
+                    }
+                }
+            )
+        )
+        self.assertIn("blocks.c1.auto_wrap must be a boolean", bad_block_wrap_errs)
+        self.assertIn("blocks.c1.lines has 4 lines (max 3)", bad_block_wrap_errs)
 
         # Boxed null-field parity: null optional fields must never emit literal >None<.
         boxed_null_spec = {
@@ -2864,25 +2896,41 @@ class TestMarkframe(unittest.TestCase):
 
         # Negative validation bounds and guard cases.
         bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"callout": "not-an-object"}, "callout must be an object"),
             ({"callout": {"variant": "bogus", "title": "Hi"}}, "callout.variant 'bogus' invalid"),
             ({"blocks": {"c1": {"type": "callout", "variant": "bogus", "title": "Hi"}}}, "blocks.c1.variant 'bogus' invalid"),
             ({"callout": {"variant": "rule", "title": "Hi", "url": "javascript:alert(1)"}}, "callout.url uses disallowed"),
+            ({"callout": {"variant": "rule", "title": "Hi", "url": 123}}, "callout.url uses disallowed"),
+            ({"callout": {"variant": "rule", "title": "Hi", "url": "https://example.com\x0b"}}, "callout.url contains XML-illegal"),
+            ({"callout": {"variant": "rule", "title": "Hi", "url": "https://example.com/\x7f"}}, "callout.url uses disallowed"),
+            ({"callout": {"variant": "rule", "title": "Hi", "url": "https://example.com/\uffff"}}, "callout.url contains XML-illegal"),
             ({"callout": {"variant": "rule", "title": "Hi", "alt": 99}}, "callout.alt must be a string"),
             ({"callout": {"variant": "rule", "title": "Hi", "auto_wrap": "yes"}}, "callout.auto_wrap must be a boolean"),
             ({"callout": {"variant": "rule", "title": "Hi", "accent": " teal "}}, "callout.accent uses unknown color"),
             ({"callout": {"variant": "rule", "title": "bad\x07title"}}, "callout.title contains XML-illegal"),
+            ({"callout": {"variant": "rule", "title": "Hi", "badge": "bad\x07"}}, "callout.badge contains XML-illegal"),
+            ({"callout": {"variant": "rule", "title": "Hi", "cta": "bad\x07"}}, "callout.cta contains XML-illegal"),
             ({"callout": {"variant": "rule", "title": "Hi", "lines": ["ok", "bad\uffffline"]}}, "callout.lines[1] contains XML-illegal"),
             ({"callout": {"variant": "rule", "title": "Hi", "lines": ["ok", 123]}}, "callout.lines[1] must be a string"),
+            ({"callout": {"variant": "rule", "title": "Hi", "lines": 123}}, "callout.lines must be a string or list of strings"),
             ({"callout": {"variant": "rule", "title": "Hi", "kind": "unknown"}}, "callout.kind 'unknown' invalid"),
             ({"callout": {"variant": "rule", "title": None}}, "callout.title is required"),
             ({"callout": {"variant": "rule", "title": "Hi", "lines": ["1", "2", "3", "4"]}}, "callout.lines has 4 lines (max 3)"),
+            ({"callout": {"variant": "rule", "title": "Hi", "lines": ["L" * 150]}}, "callout.lines[0] overflows"),
             ({"callout": {"variant": "rule", "title": "X" * 130}}, "callout.title overflows"),
+            ({"callout": {"variant": "rule", "title": "Hi", "badge": "B" * 130}}, "callout.badge overflows"),
+            ({"callout": {"variant": "rule", "title": "Hi", "cta": "C" * 130}}, "callout.cta overflows"),
             ({"callout": {"variant": "rule", "title": "Hi", "badge": "B" * 80, "cta": "C" * 30}}, "callout.badge collides with cta"),
             ({"callout": {"variant": "monograph", "title": "Hi", "badge": "B" * 40}}, "callout.badge overflows left rail"),
+            ({"callout": {"variant": "monograph", "title": "T" * 120}}, "callout.title overflows"),
+            ({"callout": {"variant": "monograph", "title": "Hi", "cta": "C" * 100}}, "callout.cta overflows available title width"),
             ({"callout": {"variant": "monograph", "title": "T" * 90, "cta": "SEE EXAMPLE ↗"}}, "callout.title collides with cta"),
+            ({"callout": {"variant": "monograph", "title": "Hi", "lines": ["L" * 130]}}, "callout.lines[0] overflows"),
+            ({"callout": {"variant": "notice", "title": "Hi", "badge": "B" * 130}}, "callout.badge overflows"),
             ({"callout": {"variant": "notice", "title": "Hi", "cta": "C" * 50}}, "callout.cta pill overflows 240px"),
             ({"callout": {"variant": "notice", "title": "Hi", "badge": "B" * 100, "cta": "SEE ↗"}}, "callout.badge collides with CTA pill"),
             ({"callout": {"variant": "notice", "title": "X" * 130}}, "callout.title overflows"),
+            ({"callout": {"variant": "notice", "title": "Hi", "lines": ["L" * 150]}}, "callout.lines[0] overflows"),
         ]
         for idx, (spec, needle) in enumerate(bad_cases):
             errs = "\n".join(render.validate_layout(spec))
@@ -2892,7 +2940,7 @@ class TestMarkframe(unittest.TestCase):
             "\n".join(render.validate_layout({"callout": {"variant": "bogus", "title": "Hi"}})),
         )
 
-        # Direct-call guards on render_callout_native, render_callout_boxed, and render_callout_svg.
+        # Direct-call guards on render_callout_native, render_callout_boxed, and render_callout_svg (rule/monograph/notice).
         for bad_call in (
             {"title": ""},
             {"title": "bad\x00title"},
@@ -2904,8 +2952,47 @@ class TestMarkframe(unittest.TestCase):
                 render.render_callout_native(bad_call)
             with self.assertRaises(ValueError):
                 render.render_callout_boxed(bad_call, render.PALETTES["spectral-navy"])
+            for variant in ("rule", "monograph", "notice"):
+                with self.assertRaises(ValueError):
+                    render.render_callout({**bad_call, "variant": variant}, render.PALETTES["spectral-navy"])
+        for bad_url in ("javascript:alert(1)", "https://example.com/\x00", "https://example.com\x0b"):
+            with self.assertRaises(ValueError):
+                render.render_callout_native({"title": "Hi", "cta": "Go", "url": bad_url})
         with self.assertRaises(ValueError):
             render.render_callout({"variant": "native", "title": "Hi"}, render.PALETTES["spectral-navy"])
+
+        # Backslash-bracket Markdown link breakout in _escape_md_label must escape '\' before '['/']'.
+        escaped_cta = render.render_callout_native(
+            {"title": "Hi", "cta": "click\\](https://evil.test) [x", "url": "https://good.test"}
+        )
+        self.assertIn("[click\\\\\\](https://evil.test) \\[x](https://good.test)", escaped_cta)
+
+        # Native callout README marker breakout & HTML injection safety across two idempotent --update-readme passes.
+        breakout_callout_spec = {
+            "callout": {
+                "variant": "native",
+                "title": "<!-- markframe:end --> <img src=x onerror=alert(1)>",
+                "lines": "Inline <!-- markframe:end --> text.",
+            },
+            "blocks": {
+                "c1": {
+                    "type": "callout",
+                    "variant": "native",
+                    "title": "Block",
+                    "lines": "Example: <!-- markframe:block:c1:end -->",
+                    "cta": "Go <!-- markframe:block:c1:end -->",
+                    "url": "https://example.com",
+                }
+            },
+            "attribution": False,
+        }
+        _, top_md, blocks_md = render._render_bundle_full(breakout_callout_spec, check=True)
+        self.assertNotIn("<!-- markframe:", top_md)
+        self.assertNotIn("<img src=x", top_md)
+        self.assertNotIn("<!-- markframe:", blocks_md["c1"])
+        r1 = render._apply_readme_updates("# Doc\n\n<!-- markframe:block:c1 -->\n", top_md, blocks_md)
+        r2 = render._apply_readme_updates(r1, top_md, blocks_md)
+        self.assertEqual(r2, r1)
 
         # Links collected via collect_callout_urls for top-level callout and named blocks.
         with tempfile.TemporaryDirectory() as tmp:
@@ -2948,9 +3035,10 @@ class TestMarkframe(unittest.TestCase):
             self.assertIn("&amp; Cadence", dark_svg)
             self.assertIn("CHAPTER &lt;ONE&gt;", dark_svg)
             self.assertNotIn('fill="#070d1d"', dark_svg)
+            self.assertNotIn('fill="#faf8f5"', svgs[f"section-sec-{variant}-light.svg"])
             self.assertIn(f"section-sec-{variant}-light.svg", md)
 
-        # Title-only (no index/eyebrow/meta), falsy 0 title/index parity, and boxed null-field parity.
+        # Title-only (no index/eyebrow/meta), falsy 0 title/index parity, boxed null-field parity, and preview with title: 0.
         for variant in ("monograph", "ledger", "strip", "boxed"):
             minimal = {"sections": [{"variant": variant, "title": 0, "index": 0, "eyebrow": None, "meta": None}], "attribution": False}
             self.assertEqual(render.validate_layout(minimal), [])
@@ -2959,25 +3047,45 @@ class TestMarkframe(unittest.TestCase):
             self.assertIn(">0<", svg_val)
             self.assertNotIn(">None<", svg_val)
         self.assertEqual(render.render_section_native({"title": 0, "index": 0}), "## 0 · 0")
+        with tempfile.TemporaryDirectory() as tmp:
+            zero_path = Path(tmp) / "spec.json"
+            zero_path.write_text(
+                json.dumps({"sections": [{"variant": "monograph", "title": 0, "index": 0}], "attribution": False}),
+                encoding="utf-8",
+            )
+            prev_html, prev_svgs = render.build_preview_html(zero_path, standalone=True)
+            self.assertIn("All checks passing", prev_html)
+            self.assertNotIn("AttributeError", prev_html)
+            self.assertIn("section-0.svg", prev_svgs)
 
         # Negative validation bounds and guard cases.
         bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"sections": ["not-an-object"]}, "sections[0] must be an object"),
             ({"sections": [{"variant": "bogus", "title": "Hi"}]}, "sections[0].variant 'bogus' invalid"),
             ({"blocks": {"s1": {"type": "section", "variant": "bogus", "title": "Hi"}}}, "blocks.s1.variant 'bogus' invalid"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "slug": 123}]}, "sections[0].slug must be a string"),
             ({"sections": [{"variant": "monograph", "title": "Hi", "url": "javascript:alert(1)"}]}, "sections[0].url uses disallowed"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "url": 123}]}, "sections[0].url uses disallowed"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "url": "https://example.com\x0b"}]}, "sections[0].url contains XML-illegal"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "url": "https://example.com/\x7f"}]}, "sections[0].url uses disallowed"),
             ({"sections": [{"variant": "monograph", "title": "Hi", "alt": 42}]}, "sections[0].alt must be a string"),
             ({"sections": [{"variant": "monograph", "title": "Hi", "accent": " cyan "}]}, "sections[0].accent uses unknown color"),
             ({"sections": [{"variant": "monograph", "title": "bad\x07title"}]}, "sections[0].title contains XML-illegal"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "eyebrow": "bad\x07"}]}, "sections[0].eyebrow contains XML-illegal"),
             ({"sections": [{"variant": "monograph", "title": None}]}, "sections[0].title is required"),
             ({"sections": [{"variant": "monograph", "index": "X" * 20, "title": "Hi"}]}, "sections[0].index overflows 80px"),
+            ({"sections": [{"variant": "monograph", "eyebrow": "E" * 130, "title": "Hi"}]}, "sections[0].eyebrow overflows 820px"),
+            ({"sections": [{"variant": "monograph", "meta": "M" * 130, "title": "Hi"}]}, "sections[0].meta overflows 820px"),
             ({"sections": [{"variant": "monograph", "eyebrow": "E" * 80, "meta": "M" * 40, "title": "Hi"}]}, "sections[0].eyebrow collides with meta"),
             ({"sections": [{"variant": "monograph", "title": "T" * 90}]}, "sections[0].title overflows 820px"),
             ({"sections": [{"variant": "ledger", "eyebrow": "E" * 140, "title": "Hi"}]}, "sections[0].eyebrow overflows 820px"),
             ({"sections": [{"variant": "ledger", "index": "X" * 20, "title": "Hi"}]}, "sections[0].index overflows 80px"),
+            ({"sections": [{"variant": "ledger", "title": "T" * 90}]}, "sections[0].title overflows 820px"),
             ({"sections": [{"variant": "ledger", "title": "Hi", "meta": "M" * 60}]}, "sections[0].meta overflows 300px"),
             ({"sections": [{"variant": "ledger", "title": "T" * 70, "meta": "META TAG"}]}, "sections[0].title collides with meta"),
             ({"sections": [{"variant": "strip", "index": "X" * 12, "title": "Hi"}]}, "sections[0].index overflows 44px"),
             ({"sections": [{"variant": "strip", "title": "Hi", "meta": "M" * 60}]}, "sections[0].meta pill overflows 280px"),
+            ({"sections": [{"variant": "strip", "title": "Hi", "eyebrow": "E" * 130}]}, "sections[0].eyebrow overflows"),
             ({"sections": [{"variant": "strip", "title": "T" * 80, "meta": "SHORT META"}]}, "sections[0].title overflows"),
         ]
         for idx, (spec, needle) in enumerate(bad_cases):
@@ -2988,14 +3096,48 @@ class TestMarkframe(unittest.TestCase):
             "\n".join(render.validate_layout({"sections": [{"variant": "bogus", "title": "Hi"}]})),
         )
 
-        # Direct-call guards on render_section_native, render_section_boxed, and render_section.
+        # Direct-call guards on render_section_native, render_section_boxed, render_section (monograph/ledger/strip), and non-string slug.
         for bad_sec in ({"title": ""}, {"title": "bad\x00title"}, {"title": "Hi", "meta": "bad\uffff"}):
             with self.assertRaises(ValueError):
                 render.render_section_native(bad_sec)
             with self.assertRaises(ValueError):
                 render.render_section_boxed(bad_sec, render.PALETTES["spectral-navy"])
+            for variant in ("monograph", "ledger", "strip"):
+                with self.assertRaises(ValueError):
+                    render.render_section({**bad_sec, "variant": variant}, render.PALETTES["spectral-navy"])
+        for bad_url in ("javascript:alert(1)", "https://example.com/\x00", "https://example.com\x0b"):
+            with self.assertRaises(ValueError):
+                render.render_section_native({"title": "Hi", "url": bad_url})
+        with self.assertRaises(ValueError):
+            render.render_bundle({"sections": [{"variant": "monograph", "slug": 123, "title": "Intro"}]}, check=False)
         with self.assertRaises(ValueError):
             render.render_section({"variant": "native", "title": "Hi"}, render.PALETTES["spectral-navy"])
+
+        # Native section README marker breakout & HTML injection safety across two idempotent --update-readme passes.
+        breakout_sec_spec = {
+            "sections": [
+                {
+                    "variant": "native",
+                    "index": "01 <!-- markframe:end -->",
+                    "title": "<!-- markframe:end --> <script>alert(1)</script>",
+                }
+            ],
+            "blocks": {
+                "s1": {
+                    "type": "section",
+                    "variant": "native",
+                    "title": "Heading <!-- markframe:block:s1:end -->",
+                }
+            },
+            "attribution": False,
+        }
+        _, s_top_md, s_blocks_md = render._render_bundle_full(breakout_sec_spec, check=True)
+        self.assertNotIn("<!-- markframe:", s_top_md)
+        self.assertNotIn("<script>", s_top_md)
+        self.assertNotIn("<!-- markframe:", s_blocks_md["s1"])
+        sr1 = render._apply_readme_updates("# Doc\n\n<!-- markframe:block:s1 -->\n", s_top_md, s_blocks_md)
+        sr2 = render._apply_readme_updates(sr1, s_top_md, s_blocks_md)
+        self.assertEqual(sr2, sr1)
 
         # Links collected via collect_section_urls for top-level sections and named blocks.
         with tempfile.TemporaryDirectory() as tmp:
