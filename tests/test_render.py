@@ -1757,18 +1757,27 @@ class TestMarkframe(unittest.TestCase):
                 self.assertIn("table-light.svg", readme_text)
                 self.assertIn("<details>", readme_text)
                 self.assertIn("<summary>Copy as Markdown</summary>", readme_text)
-                self.assertIn("External <widget> & A\\|B", readme_text)
+                self.assertIn("External <widget> & A&#124;B", readme_text)
                 self.assertIn("[native GFM](https://example.com/gfm)", readme_text)
 
-        # Native table emits ZERO SVGs and produces aligned GFM pipe table.
+        # Native table emits ZERO SVGs, encodes pipes/URLs safely, and links caption when table.url is set.
         native_spec = {
             "palette": "spectral-navy",
             "light_palette": "warm-paper",
             "table": {
                 "variant": "native",
-                "caption": "Native GFM table",
+                "url": "https://example.com/bench",
+                "caption": "Native GFM <table\ncaption>",
                 "columns": base_cols,
-                "rows": base_table_rows,
+                "rows": [
+                    *base_table_rows,
+                    [
+                        {"text": "a\\|b `tick`", "url": "https://example.com/a|b) [evil](https://evil.test"},
+                        "Built-in",
+                        "1 ms",
+                        "ok",
+                    ],
+                ],
             },
             "attribution": False,
         }
@@ -1776,46 +1785,93 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(svgs, {})
         self.assertIn("| Engine | Host | Cold P95 | Status |", md)
         self.assertIn("| :--- | :--- | ---: | ---: |", md)
-        self.assertIn("A\\|B", md)
-        self.assertIn("[native GFM](https://example.com/gfm)", md)
-        self.assertIn("<sub>Native GFM table</sub>", md)
+        self.assertIn("A&#124;B", md)
+        self.assertIn("https://example.com/a%7Cb%29%20[evil]%28https://evil.test", md)
+        self.assertNotIn(") [evil](", md)
+        self.assertIn("<sub>[Native GFM &lt;table caption&gt;](https://example.com/bench)</sub>", md)
+
+        # Auto-allocated columns with IEEE-754 float boundary (40 * 0.62 * 12.5) must not self-reject (B3),
+        # and explicit variant=None must resolve to default 'booktabs' consistently (M4).
+        tight_spec = {
+            "palette": "spectral-navy",
+            "table": {
+                "variant": None,
+                "columns": [
+                    {"label": "A", "style": "mono", "align": "right"},
+                    {"label": "B", "style": "mono", "align": "left"},
+                ],
+                "rows": [["a" * 40, "b" * 63]],
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(tight_spec), [])
+        t_svgs, _ = render.render_bundle(tight_spec, check=True)
+        self.assertIn("table.svg", t_svgs)
 
     def test_table_layout_validation_and_links(self) -> None:
-        bad_specs = [
-            {"table": {"variant": "bogus", "columns": ["A", "B"], "rows": [["1", "2"]]}},
-            {"table": {"columns": ["ONLY_ONE"], "rows": [["1"]]}},
-            {"table": {"columns": ["A", "B", "C", "D", "E", "F", "G"], "rows": [["1"] * 7]}},
-            {"table": {"columns": ["A", "B"], "rows": []}},
-            {"table": {"columns": ["A", "B"], "rows": [["1", "2"]] * 21}},
-            {"table": {"columns": ["A", "B"], "rows": [["1"]]}},
-            {"table": {"columns": [{"label": "A", "align": "justify"}, "B"], "rows": [["1", "2"]]}},
-            {"table": {"columns": [{"label": "A", "style": "neon"}, "B"], "rows": [["1", "2"]]}},
-            {"table": {"columns": [{"label": "A", "width": 20}, "B"], "rows": [["1", "2"]]}},
-            {"table": {"columns": ["A", "B"], "rows": [["1", {"text": "2", "bar": 1.5}]]}},
-            {"table": {"columns": ["A", "B"], "rows": [["1", {"text": "2", "bar": True}]]}},
-            {"table": {"columns": ["A", "B"], "rows": [["1", "2"]], "groups": [{"label": "X", "start": 0, "end": 5}]}},
-            {
-                "table": {
-                    "columns": ["A", "B", "C"],
-                    "rows": [["1", "2", "3"]],
-                    "groups": [{"label": "G1", "start": 0, "end": 1}, {"label": "G2", "start": 1, "end": 2}],
-                }
-            },
-            {"table": {"columns": ["A", "B"], "rows": [["X" * 80, "Y" * 80]]}},
-            {"table": {"columns": ["A", "B"], "rows": [["1", "2"]], "caption": "C" * 160}},
-            {"table": {"url": "javascript:alert(1)", "columns": ["A", "B"], "rows": [["1", "2"]]}},
-            {
-                "table": {
-                    "columns": ["A", "B"],
-                    "rows": [[{"text": "bad", "url": "javascript:alert(2)"}, "ok"]],
-                }
-            },
+        bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"table": {"variant": "bogus", "columns": ["A", "B"], "rows": [["1", "2"]]}}, "table.variant"),
+            ({"table": {"columns": ["ONLY_ONE"], "rows": [["1"]]}}, "2 to 6 columns"),
+            ({"table": {"columns": ["A", "B", "C", "D", "E", "F", "G"], "rows": [["1"] * 7]}}, "2 to 6 columns"),
+            ({"table": {"columns": ["A", "B"], "rows": []}}, "1 to 20 rows"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", "2"]] * 21}}, "1 to 20 rows"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1"]]}}, "expected 2"),
+            ({"table": {"columns": [{"label": "A", "align": "justify"}, "B"], "rows": [["1", "2"]]}}, "columns[0].align"),
+            ({"table": {"columns": [{"label": "A", "style": "neon"}, "B"], "rows": [["1", "2"]]}}, "columns[0].style"),
+            ({"table": {"columns": [{"label": "A", "width": 20}, "B"], "rows": [["1", "2"]]}}, "between 40 and 780"),
+            ({"table": {"columns": [{"label": "A", "width": 40}, "B"], "rows": [["Wide Cell Text", "2"]]}}, "narrower than content"),
+            ({"table": {"columns": [{"label": "A", "width": 500}, {"label": "B", "width": 500}], "rows": [["1", "2"]]}}, "overflow 820px"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", {"text": "2", "bar": 1.5}]]}}, "finite number between 0.0 and 1.0"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", {"text": "2", "bar": float("nan")}]]}}, "finite number between 0.0 and 1.0"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", {"text": "2", "bar": True}]]}}, "finite number between 0.0 and 1.0"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", "2"]], "groups": [{"label": "X", "start": 0, "end": 5}]}}, "out of column range"),
+            (
+                {
+                    "table": {
+                        "columns": ["A", "B", "C"],
+                        "rows": [["1", "2", "3"]],
+                        "groups": [{"label": "G1", "start": 0, "end": 1}, {"label": "G2", "start": 1, "end": 2}],
+                    }
+                },
+                "overlaps an earlier column group",
+            ),
+            (
+                {
+                    "table": {
+                        "columns": [{"label": "A", "width": 60}, "B"],
+                        "rows": [["1", "2"]],
+                        "groups": [{"label": "OVERFLOWING SPANNER LABEL", "start": 0, "end": 0}],
+                    }
+                },
+                "overflows spanner",
+            ),
+            ({"table": {"columns": ["A", "B"], "rows": [["X" * 80, "Y" * 80]]}}, "overflow 820px"),
+            ({"table": {"columns": ["A", "B"], "rows": [["1", "2"]], "caption": "C" * 160}}, "table.caption overflows"),
+            ({"table": {"url": "javascript:alert(1)", "columns": ["A", "B"], "rows": [["1", "2"]]}}, "table.url uses disallowed"),
+            ({"table": {"alt": 123, "columns": ["A", "B"], "rows": [["1", "2"]]}}, "table.alt must be a string"),
+            (
+                {
+                    "table": {
+                        "columns": ["A", "B"],
+                        "rows": [[{"text": "bad", "url": "javascript:alert(2)"}, "ok"]],
+                    }
+                },
+                "table.rows[0][0].url uses disallowed",
+            ),
+            ({"nav_variant": "bogus"}, "nav_variant 'bogus' invalid"),
+            (
+                {"blocks": {"t1": {"type": "table", "columns": ["A"], "rows": [["1"]]}}},
+                "blocks.t1.columns must have 2 to 6 columns",
+            ),
         ]
-        for idx, spec in enumerate(bad_specs):
-            errs = render.validate_layout(spec)
-            self.assertTrue(errs, f"expected layout error for bad_specs[{idx}]: {spec}")
+        for idx, (spec, needle) in enumerate(bad_cases):
+            errs = "\n".join(render.validate_layout(spec))
+            self.assertIn(needle, errs, f"bad_cases[{idx}] expected {needle!r}, got {errs!r}")
 
-        # Relative links inside table cells are validated by validate_links.
+        # Non-string alt / non-list columns do not crash derive_table_alt.
+        self.assertEqual(render.derive_table_alt({"alt": 123, "columns": 456}), "Table")
+
+        # Relative links inside top-level and block table cells are validated by validate_links.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             spec_links = {
@@ -1823,10 +1879,18 @@ class TestMarkframe(unittest.TestCase):
                     "variant": "native",
                     "columns": ["Item", "Target"],
                     "rows": [[{"text": "Missing", "url": "./does-not-exist.md"}, {"text": "Bad", "url": "#missing"}]],
-                }
+                },
+                "blocks": {
+                    "bt": {
+                        "type": "table",
+                        "variant": "booktabs",
+                        "columns": ["Item", "Target"],
+                        "rows": [[{"text": "Missing2", "url": "./nope.md"}, "ok"]],
+                    }
+                },
             }
             lerrs = render.validate_links(spec_links, root, readme_text="# Real\n")
-            self.assertEqual(len(lerrs), 2, lerrs)
+            self.assertEqual(len(lerrs), 3, lerrs)
 
     def test_universal_native_variant_zero_svgs_clean_and_preview(self) -> None:
         all_native_spec = {
@@ -1839,7 +1903,7 @@ class TestMarkframe(unittest.TestCase):
                 "eyebrow": "NATIVE MODE",
                 "headline": ["Pure Markdown when you want it."],
                 "subtitle": ["Zero SVGs generated when every component uses native."],
-                "chips": [{"label": "Zero SVG"}, {"label": "GFM"}],
+                "chips": [{"label": "Zero SVG"}, {"label": "has `tick`"}],
             },
             "nav": [
                 {"label": "Overview", "url": "#overview"},
@@ -1863,7 +1927,7 @@ class TestMarkframe(unittest.TestCase):
                 "variant": "native",
                 "title": "FLOW",
                 "nodes": [
-                    {"title": "SPEC", "sub": "json", "arrow_label": "PARSE"},
+                    {"title": "SPEC\rclick N0 https://evil.test", "sub": "json", "arrow_label": "PARSE\rX"},
                     {"title": "GFM", "sub": "native"},
                 ],
                 "status": "mode: mermaid",
@@ -1897,13 +1961,30 @@ class TestMarkframe(unittest.TestCase):
         svgs, readme_block = render.render_bundle(all_native_spec, check=True)
         self.assertEqual(svgs, {})
         self.assertIn("# MARKFRAME", readme_block)
-        self.assertIn("[Overview](#overview) · [Table](#table-sec)", readme_block)
+        # B2: native nav uses <div align="center"> with blank lines so CommonMark parses links.
+        self.assertIn('<div align="center">\n\n[Overview](#overview) · [Table](#table-sec)\n\n</div>', readme_block)
+        self.assertNotIn('<p align="center">\n  [Overview]', readme_block)
+        self.assertIn("`` has `tick` ``", readme_block)
+        # M2: bare \r in diagram labels must be collapsed so it cannot inject Mermaid statements.
         self.assertIn("```mermaid", readme_block)
+        self.assertNotIn("\r", readme_block)
+        self.assertNotIn("\nclick N0", readme_block)
         self.assertIn("> [!TIP]", readme_block)
         self.assertIn("## 01 · Overview", readme_block)
         self.assertIn("| Component | Mode |", readme_block)
 
-        # Switching a block from SVG to native with --clean deletes the old managed SVG.
+        # Verify all 7 native block types render cleanly via render_block_snippets.
+        snippets = render.render_block_snippets(all_native_spec)
+        self.assertEqual(set(snippets.keys()), {"b-stats", "b-sec", "b-diag", "b-call", "b-tbl", "b-feat", "b-cards"})
+        self.assertIn("| A | B |", snippets["b-stats"])
+        self.assertIn("## Table Sec", snippets["b-sec"])
+        self.assertIn("```mermaid", snippets["b-diag"])
+        self.assertIn("> [!WARNING]", snippets["b-call"])
+        self.assertIn("| K | V |", snippets["b-tbl"])
+        self.assertIn("### Feat", snippets["b-feat"])
+        self.assertIn("- **Item** — Desc.", snippets["b-cards"])
+
+        # Switching blocks from SVG to native: verify_from_spec flags stale SVG, --clean prunes it.
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             out_dir = tmp_path / "assets"
@@ -1911,7 +1992,12 @@ class TestMarkframe(unittest.TestCase):
             stale = out_dir / "table-b-tbl.svg"
             stale.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
             md_path = tmp_path / "README.md"
-            md_path.write_text("<!-- markframe:block:b-tbl -->\n", encoding="utf-8")
+            md_path.write_text(
+                "\n\n".join(f"<!-- markframe:block:{bid} -->" for bid in snippets) + "\n",
+                encoding="utf-8",
+            )
+            pre = render.verify_from_spec(all_native_spec, out_dir, update_readme_path=md_path)
+            self.assertTrue(any("orphaned SVG" in d for d in pre))
             render.build_from_spec(
                 all_native_spec,
                 out_dir,
@@ -1920,9 +2006,12 @@ class TestMarkframe(unittest.TestCase):
                 clean=True,
             )
             self.assertFalse(stale.exists())
-            self.assertIn("| K | V |", md_path.read_text(encoding="utf-8"))
+            self.assertEqual(render.verify_from_spec(all_native_spec, out_dir, update_readme_path=md_path), [])
+            final_md = md_path.read_text(encoding="utf-8")
+            self.assertIn("| K | V |", final_md)
+            self.assertIn("> [!WARNING]", final_md)
 
-            # Preview safely escapes XSS in native Markdown components.
+            # Preview safely escapes XSS, handles ** in URLs, multi-backtick spans, and blocks token expansion DoS.
             xss_native = tmp_path / "xss_native.json"
             xss_native.write_text(
                 json.dumps(
@@ -1947,8 +2036,18 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual(p_svgs, {})
             self.assertNotIn("<script>alert(1)</script>", p_html)
             self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", p_html)
+            self.assertNotIn("<img src=x", p_html)
+            self.assertIn("&lt;img src=x onerror=alert(3)&gt;", p_html)
             self.assertNotIn('href="javascript:', p_html)
             self.assertIn("mf-alert-tip", p_html)
+
+            # M3 preview inline renderer hardening checks.
+            bold_url = render._render_preview_inline_md("[x](https://a.com/**foo**) **bold**")
+            self.assertEqual(bold_url, '<a href="https://a.com/**foo**">x</a> <strong>bold</strong>')
+            dos_guard = render._render_preview_inline_md("`\x00CODE1\x00\x00CODE1\x00` `x`")
+            self.assertEqual(dos_guard, "<code>\x00CODE1\x00\x00CODE1\x00</code> <code>x</code>")
+            multi_tick = render._render_preview_inline_md("``double ` backtick``")
+            self.assertEqual(multi_tick, "<code>double ` backtick</code>")
 
     def test_preview_renders_body_modules_and_named_blocks(self) -> None:
         full_spec = ROOT / "examples" / "full-page" / "spec.json"
@@ -1994,7 +2093,12 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(set(defs["heroVariant"]["enum"]), set(render.get_component("hero").variants))
         self.assertEqual(set(defs["navVariant"]["enum"]), set(render.get_component("nav").variants))
         self.assertEqual(set(defs["tableVariant"]["enum"]), set(render.get_component("table").variants))
-        self.assertEqual(set(defs["boxedOrNativeVariant"]["enum"]), set(render.get_component("callout").variants))
+        self.assertEqual(set(render.TABLE_VARIANTS), set(render.get_component("table").variants))
+        for cname in ("stats", "section", "diagram", "callout", "feature", "cards"):
+            self.assertEqual(set(defs["boxedOrNativeVariant"]["enum"]), set(render.get_component(cname).variants))
+        col_obj = next(v for v in defs["tableColumn"]["oneOf"] if v.get("type") == "object")
+        self.assertEqual(set(col_obj["properties"]["align"]["enum"]), set(render.TABLE_ALIGNS))
+        self.assertEqual(set(col_obj["properties"]["style"]["enum"]), set(render.TABLE_STYLES))
         block_consts = {
             v["properties"]["type"]["const"]
             for v in defs["blockEntry"]["oneOf"]
