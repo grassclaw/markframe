@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/grassclaw/markframe/main/spec.schema.json",
   "title": "markframe spec",
-  "description": "Declarative specification for rendering self-hosted, GitHub-safe SVG README modules.",
+  "description": "Declarative specification for rendering component-driven, GitHub-safe SVG and native Markdown README layouts.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -58,6 +58,22 @@
       ],
       "description": "Either a single string (auto-wrapped deterministically) or an explicit array of lines."
     },
+    "heroVariant": {
+      "type": "string",
+      "enum": ["framed", "native"]
+    },
+    "navVariant": {
+      "type": "string",
+      "enum": ["pills", "native"]
+    },
+    "boxedOrNativeVariant": {
+      "type": "string",
+      "enum": ["boxed", "native"]
+    },
+    "tableVariant": {
+      "type": "string",
+      "enum": ["booktabs", "spec", "matrix", "native"]
+    },
     "cardItem": {
       "type": "object",
       "additionalProperties": false,
@@ -88,6 +104,7 @@
       "additionalProperties": false,
       "required": ["pillars"],
       "properties": {
+        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
         "eyebrow": { "type": "string" },
         "cta": { "type": "string" },
         "url": { "type": "string" },
@@ -119,8 +136,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["items"],
-      "description": "Horizontal KPI metric strip (2 to 5 tiles across 860px).",
+      "description": "Horizontal KPI metric strip (2 to 5 tiles across 860px) or native GFM table.",
       "properties": {
+        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
         "eyebrow": { "type": "string" },
         "url": { "type": "string" },
         "alt": { "type": "string" },
@@ -136,8 +154,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["title"],
-      "description": "Editorial section ribbon with optional chapter index badge, eyebrow, serif title, and metadata pill.",
+      "description": "Editorial section ribbon or native Markdown heading.",
       "properties": {
+        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
         "slug": { "type": "string" },
         "index": { "type": "string" },
         "eyebrow": { "type": "string" },
@@ -166,8 +185,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["nodes"],
-      "description": "Full-width 2 to 5 stage flow or architecture diagram with optional edge labels and status strip.",
+      "description": "Full-width 2 to 5 stage flow diagram or native Mermaid flowchart.",
       "properties": {
+        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
         "title": { "type": "string" },
         "caption": { "type": "string" },
         "status": { "type": "string" },
@@ -191,8 +211,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["title"],
-      "description": "Editorial notice banner with semantic accent preset, badge, serif title, 0-2 wrappable body lines, and optional CTA pill.",
+      "description": "Editorial notice banner or native GitHub Markdown alert.",
       "properties": {
+        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
         "kind": { "$ref": "#/$defs/calloutKind" },
         "badge": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" },
@@ -204,15 +225,118 @@
         "auto_wrap": { "type": "boolean" }
       }
     },
-    "blockEntry": {
-      "description": "Named mid-README module spliced at <!-- markframe:block:<id> --> markers.",
+    "tableColumn": {
       "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": {
+            "label": { "type": "string", "minLength": 1 },
+            "align": { "type": "string", "enum": ["left", "center", "right"] },
+            "style": { "type": "string", "enum": ["sans", "mono", "bold", "muted", "dim", "status", "delta"] },
+            "width": { "type": "integer", "minimum": 40, "maximum": 780 }
+          }
+        }
+      ]
+    },
+    "tableCell": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "sub": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "dot": { "type": "boolean" },
+            "badge": { "type": "boolean" },
+            "bar": { "type": "number", "minimum": 0, "maximum": 1 },
+            "bar_accent": { "$ref": "#/$defs/colorToken" },
+            "url": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "tableRow": {
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/tableCell" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cells"],
+          "properties": {
+            "cells": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": { "$ref": "#/$defs/tableCell" }
+            },
+            "highlight": { "type": "boolean" },
+            "summary": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "tableGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "start", "end"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "start": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "end": { "type": "integer", "minimum": 0, "maximum": 5 }
+      }
+    },
+    "tableModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns", "rows"],
+      "description": "Markdown-outwards data table: transparent booktabs PDF, editorial spec sheet, benchmark matrix with micro-bars, or native GFM.",
+      "properties": {
+        "variant": { "$ref": "#/$defs/tableVariant" },
+        "columns": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/tableColumn" }
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/tableRow" }
+        },
+        "groups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tableGroup" }
+        },
+        "caption": { "type": "string" },
+        "copy_fallback": { "type": "boolean", "default": false },
+        "url": { "type": "string" },
+        "alt": { "type": "string" }
+      }
+    },
+    "blockEntry": {
+      "description": "Named mid-README module spliced at <!-- markframe:block:<id> --> markers (or null to drop an inherited block).",
+      "oneOf": [
+        { "type": "null" },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "items"],
           "properties": {
             "type": { "const": "stats" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "eyebrow": { "type": "string" },
             "url": { "type": "string" },
             "alt": { "type": "string" },
@@ -230,6 +354,7 @@
           "required": ["type", "title"],
           "properties": {
             "type": { "const": "section" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "index": { "type": "string" },
             "eyebrow": { "type": "string" },
             "title": { "type": "string" },
@@ -245,6 +370,7 @@
           "required": ["type", "nodes"],
           "properties": {
             "type": { "const": "diagram" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "title": { "type": "string" },
             "caption": { "type": "string" },
             "status": { "type": "string" },
@@ -266,6 +392,7 @@
           "required": ["type", "title"],
           "properties": {
             "type": { "const": "callout" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "kind": { "$ref": "#/$defs/calloutKind" },
             "badge": { "type": "string" },
             "accent": { "$ref": "#/$defs/colorToken" },
@@ -280,9 +407,39 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["type", "columns", "rows"],
+          "properties": {
+            "type": { "const": "table" },
+            "variant": { "$ref": "#/$defs/tableVariant" },
+            "columns": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": { "$ref": "#/$defs/tableColumn" }
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": { "$ref": "#/$defs/tableRow" }
+            },
+            "groups": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/tableGroup" }
+            },
+            "caption": { "type": "string" },
+            "copy_fallback": { "type": "boolean", "default": false },
+            "url": { "type": "string" },
+            "alt": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["type", "pillars"],
           "properties": {
             "type": { "const": "feature" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "eyebrow": { "type": "string" },
             "cta": { "type": "string" },
             "url": { "type": "string" },
@@ -305,6 +462,7 @@
           "required": ["type", "cards"],
           "properties": {
             "type": { "const": "cards" },
+            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
             "auto_wrap": { "type": "boolean" },
             "cards": {
               "type": "array",
@@ -347,10 +505,13 @@
       "default": false,
       "description": "Re-wrap array-based hero headlines, subtitles, card lines, feature pillar lines, and callout lines to fit pixel bounds."
     },
+    "nav_variant": { "$ref": "#/$defs/navVariant" },
+    "cards_variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
     "hero": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "variant": { "$ref": "#/$defs/heroVariant" },
         "wordmark": { "type": "string", "description": "Optional project wordmark beside the emblem tile." },
         "eyebrow": { "type": "string", "description": "Uppercase monospace kicker above the headline." },
         "headline": { "$ref": "#/$defs/wrappableLines" },
@@ -474,6 +635,7 @@
     "feature": { "$ref": "#/$defs/featureModule" },
     "diagram": { "$ref": "#/$defs/diagramModule" },
     "callout": { "$ref": "#/$defs/calloutModule" },
+    "table": { "$ref": "#/$defs/tableModule" },
     "sections": {
       "type": "array",
       "description": "Optional editorial section ribbons rendered in the main README block.",
