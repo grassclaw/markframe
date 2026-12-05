@@ -339,7 +339,8 @@ def render_stats_native(stats: dict[str, Any]) -> str:
         lines.insert(0, f"<sub>{top_md}</sub>\n")
     caption = _escape_sub_text(stats.get("caption"))
     if caption:
-        lines.append(f"\n<sub>{caption}</sub>")
+        cap_md = f"[{_escape_md_label(caption)}]({safe_url})" if (safe_url and not top_text) else caption
+        lines.append(f"\n<sub>{cap_md}</sub>")
     return "\n".join(lines)
 
 
