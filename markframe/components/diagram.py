@@ -57,7 +57,7 @@ def _check_no_xml_illegal(val: Any, name: str, errors: list[str]) -> None:
 
 
 def _mermaid_label(text: Any) -> str:
-    cleaned = re.sub(r"\s+", " ", str(text or "")).replace("`", "'").replace('"', "'").replace("|", "/").strip()
+    cleaned = _flatten_single_line(text).replace("`", "'").replace('"', "'").replace("|", "/")
     return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -84,10 +84,10 @@ def _diagram_requires_mermaid(diag: dict[str, Any]) -> bool:
     kind = str(diag.get("kind") or "").strip().lower()
     if kind in ("sequence", "state", "er", "graph"):
         return True
-    if diag.get("edges") is not None:
-        return True
     has_nodes = isinstance(diag.get("nodes"), list) and len(diag["nodes"]) > 0
     has_layers = isinstance(diag.get("layers"), list) and len(diag["layers"]) > 0
+    if not has_layers and diag.get("edges") is not None:
+        return True
     if isinstance(diag.get("mermaid"), str) and diag["mermaid"].strip() and not has_nodes and not has_layers:
         return True
     if has_nodes and len(diag["nodes"]) > 5:
@@ -102,10 +102,14 @@ def resolve_diagram_variant(diag: dict[str, Any], preference: Optional[str] = No
 
     Precedence: explicit diagram.variant > top-level diagram_preference > deterministic default.
     """
+    if not isinstance(diag, dict):
+        raise ValueError("diagram must be an object")
     pref = validate_diagram_preference(preference)
-    raw = diag.get("variant") if isinstance(diag, dict) else None
+    raw = diag.get("variant")
     if raw is not None:
         requested = resolve_variant("diagram", diag)
+    elif pref == "mermaid":
+        return "native"
     elif pref is not None:
         requested = "auto"
     else:
@@ -114,7 +118,8 @@ def resolve_diagram_variant(diag: dict[str, Any], preference: Optional[str] = No
         has_layers = isinstance(diag.get("layers"), list) and len(diag["layers"]) > 0
         if (
             kind in ("sequence", "state", "er", "graph")
-            or diag.get("edges") is not None
+            or (not has_layers and diag.get("edges") is not None)
+            or (has_layers and len(diag["layers"]) > 4)
             or (isinstance(diag.get("mermaid"), str) and diag["mermaid"].strip() and not has_nodes and not has_layers)
         ):
             return "native"
@@ -125,10 +130,8 @@ def resolve_diagram_variant(diag: dict[str, Any], preference: Optional[str] = No
     if requested != "auto":
         return requested
 
-    # Deterministic 'auto' routing
+    # Deterministic 'auto' routing (explicit variant='auto' or diagram_preference='auto'/'svg')
     if _diagram_requires_mermaid(diag):
-        return "native"
-    if pref == "mermaid":
         return "native"
     if isinstance(diag.get("layers"), list) and diag["layers"]:
         return "layers"
@@ -304,6 +307,8 @@ def validate_diagram_layout(
         if isinstance(raw_mermaid, str) and raw_mermaid.strip():
             return errors
         if diag.get("layers") is not None:
+            if diag.get("edges") is not None:
+                errors.append(f"{prefix}.edges is not supported on layers diagrams")
             layers = _normalize_layers(diag.get("layers"))
             if layers is None or len(layers) < 2 or len(layers) > 8:
                 errors.append(f"{prefix}.layers must have 2 to 8 valid layer objects")
@@ -350,6 +355,8 @@ def validate_diagram_layout(
         return errors
 
     if effective == "layers":
+        if diag.get("edges") is not None:
+            errors.append(f"{prefix}.edges is not supported on layers diagrams")
         layers = _normalize_layers(diag.get("layers"))
         if layers is None or len(layers) < 2 or len(layers) > 4:
             errors.append(f"{prefix}.layers must have 2 to 4 valid layer objects (1 to 6 items each)")
@@ -480,6 +487,9 @@ def render_diagram_native(
     """Render any diagram spec as interactive GitHub-Flavored Markdown Mermaid."""
     if not isinstance(diagram, dict):
         raise ValueError("diagram must be an object")
+    for field in ("title", "caption", "status"):
+        if _has_xml_illegal_char(diagram.get(field)):
+            raise ValueError(f"diagram.{field} contains XML-illegal control characters")
 
     raw_mermaid = diagram.get("mermaid")
     use_mermaid = isinstance(raw_mermaid, str) and bool(raw_mermaid.strip())
@@ -488,8 +498,10 @@ def render_diagram_native(
             raise ValueError("diagram.mermaid contains XML-illegal control characters")
         body = "\n".join(_LINE_SPLIT_RE.split(raw_mermaid.strip()))
     elif shape_hint == "layers" or (shape_hint is None and diagram.get("layers") is not None):
+        if shape_hint is None and diagram.get("edges") is not None:
+            raise ValueError("diagram.edges is not supported on layers diagrams")
         layers = _normalize_layers(diagram.get("layers"))
-        if layers is None or len(layers) < 2:
+        if layers is None or len(layers) < 2 or len(layers) > 8:
             raise ValueError("diagram.layers requires 2 to 8 valid layer objects")
         lines = ["flowchart TB"]
         for li, layer in enumerate(layers):
@@ -505,15 +517,20 @@ def render_diagram_native(
         body = "\n".join(lines)
     else:
         raw_nodes = diagram.get("nodes")
-        if not isinstance(raw_nodes, list) or len(raw_nodes) < 2:
-            raise ValueError("diagram requires at least 2 nodes, 'layers', or 'mermaid'")
+        if not isinstance(raw_nodes, list) or len(raw_nodes) < 2 or len(raw_nodes) > 20:
+            raise ValueError("diagram requires 2 to 20 nodes, 'layers', or 'mermaid'")
         if not all(isinstance(n, dict) for n in raw_nodes):
             raise ValueError("diagram.nodes must contain objects")
         nodes = raw_nodes
         lines = ["flowchart LR"]
         for idx, node in enumerate(nodes):
+            for nf in ("title", "sub", "sub1", "sub2", "arrow_label"):
+                if _has_xml_illegal_char(node.get(nf)):
+                    raise ValueError(f"diagram.nodes[{idx}].{nf} contains XML-illegal control characters")
             nid = f"N{idx}"
             title = _mermaid_label(node.get("title"))
+            if not title:
+                raise ValueError(f"diagram.nodes[{idx}].title is required")
             sub1 = _mermaid_label(node.get("sub1"))
             sub2 = _mermaid_label(node.get("sub2"))
             sub = _mermaid_label(node.get("sub"))
