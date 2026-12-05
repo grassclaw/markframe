@@ -122,14 +122,17 @@
         ["code", "Monograph listing, quiet terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
         ["stats", "2–5 column KPI strip without external badge walls", "boxed, native", { "text": "verified", "accent": "teal" }],
         ["section", "Editorial chapter divider with index & metadata", "boxed, native", { "text": "verified", "accent": "teal" }],
-        ["diagram", "2–5 stage pipeline flow with edge labels & status", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["diagram", "Schematic flow, layer stack, auto router & Mermaid", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
         ["callout", "Semantic editorial notice with optional CTA pill", "boxed, native", { "text": "verified", "accent": "teal" }]
       ]
     },
     "pipeline": {
       "type": "diagram",
+      "variant": "schematic",
       "title": "DETERMINISTIC BUILD FLOW",
-      "caption": "PYTHON 3.9+  ·  ZERO DEPS",
+      "meta": "4 STAGES · 0 DEPS",
+      "caption": "FIG 1 — PYTHON 3.9+ · ZERO DEPS · EXPAND BELOW FOR INTERACTIVE MERMAID",
+      "interactive": true,
       "nodes": [
         {
           "title": "SPEC",
@@ -158,8 +161,7 @@
         }
       ],
       "status": "gate: pixel bounds + XML safety + local links verified",
-      "status_accent": "teal",
-      "status_pulse": true
+      "status_accent": "teal"
     },
     "ci-gate": {
       "type": "callout",

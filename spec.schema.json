@@ -78,6 +78,20 @@
       "type": "string",
       "enum": ["listing", "terminal", "diff", "split", "native"]
     },
+    "diagramVariant": {
+      "type": "string",
+      "enum": ["schematic", "layers", "boxed", "auto", "native"]
+    },
+    "diagramPreference": {
+      "type": "string",
+      "enum": ["auto", "svg", "mermaid"],
+      "description": "Repo-level default routing preference when a diagram omits variant ('auto' and 'svg' render compact flows/layers as SVG and route complex/branching graphs to Mermaid; 'mermaid' routes all diagrams without an explicit variant to native Mermaid)."
+    },
+    "diagramKind": {
+      "type": "string",
+      "enum": ["flowchart", "sequence", "state", "er", "graph"],
+      "description": "Diagram type hint. Non-flowchart kinds route to native Mermaid; supply a 'mermaid' body for sequence, state, ER, or custom graph syntax."
+    },
     "cardItem": {
       "type": "object",
       "additionalProperties": false,
@@ -176,7 +190,8 @@
       "additionalProperties": false,
       "required": ["title"],
       "properties": {
-        "title": { "type": "string" },
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
         "sub": { "type": "string" },
         "sub1": { "type": "string" },
         "sub2": { "type": "string" },
@@ -185,25 +200,72 @@
         "arrow_label": { "type": "string" }
       }
     },
+    "diagramEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "minLength": 1 }] },
+        "to": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "minLength": 1 }] },
+        "label": { "type": "string" }
+      }
+    },
+    "diagramLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "items"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "sub": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "tag": { "type": "string" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "diagramModule": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nodes"],
-      "description": "Full-width 2 to 5 stage flow diagram or native Mermaid flowchart.",
+      "description": "Architecture diagram: transparent schematic, recessed layer stack, framed band, deterministic auto router, or interactive Mermaid.",
+      "anyOf": [
+        { "required": ["nodes"] },
+        { "required": ["layers"] },
+        { "required": ["mermaid"] }
+      ],
       "properties": {
-        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+        "variant": { "$ref": "#/$defs/diagramVariant" },
+        "kind": { "$ref": "#/$defs/diagramKind" },
         "title": { "type": "string" },
+        "meta": { "type": "string" },
         "caption": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
         "status": { "type": "string" },
         "status_accent": { "$ref": "#/$defs/colorToken" },
         "status_pulse": { "type": "boolean" },
+        "interactive": { "type": "boolean", "default": false },
+        "mermaid": { "type": "string", "minLength": 1 },
         "url": { "type": "string" },
         "alt": { "type": "string" },
         "nodes": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 5,
+          "maxItems": 20,
           "items": { "$ref": "#/$defs/diagramNode" }
+        },
+        "edges": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/diagramEdge" }
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/diagramLayer" }
         }
       }
     },
@@ -463,22 +525,43 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["type", "nodes"],
+          "required": ["type"],
+          "anyOf": [
+            { "required": ["nodes"] },
+            { "required": ["layers"] },
+            { "required": ["mermaid"] }
+          ],
           "properties": {
             "type": { "const": "diagram" },
-            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+            "variant": { "$ref": "#/$defs/diagramVariant" },
+            "kind": { "$ref": "#/$defs/diagramKind" },
             "title": { "type": "string" },
+            "meta": { "type": "string" },
             "caption": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
             "status": { "type": "string" },
             "status_accent": { "$ref": "#/$defs/colorToken" },
             "status_pulse": { "type": "boolean" },
+            "interactive": { "type": "boolean", "default": false },
+            "mermaid": { "type": "string", "minLength": 1 },
             "url": { "type": "string" },
             "alt": { "type": "string" },
             "nodes": {
               "type": "array",
               "minItems": 2,
-              "maxItems": 5,
+              "maxItems": 20,
               "items": { "$ref": "#/$defs/diagramNode" }
+            },
+            "edges": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/diagramEdge" }
+            },
+            "layers": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/diagramLayer" }
             }
           }
         },
@@ -642,6 +725,13 @@
     },
     "nav_variant": { "$ref": "#/$defs/navVariant" },
     "cards_variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+    "diagram_preference": {
+      "oneOf": [
+        { "$ref": "#/$defs/diagramPreference" },
+        { "type": "null" }
+      ],
+      "description": "Optional repo-level default diagram routing preference (or null to clear an inherited preference)."
+    },
     "hero": {
       "type": "object",
       "additionalProperties": false,

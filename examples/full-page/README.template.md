@@ -6,6 +6,12 @@ Every README asset is compiled deterministically from one `spec.json` file with 
 
 <!-- markframe:block:pipeline-flow -->
 
+<!-- markframe:block:diagram-schematic -->
+
+<!-- markframe:block:diagram-layers -->
+
+<!-- markframe:block:diagram-auto-mermaid -->
+
 ## Modules
 
 <!-- markframe:block:sec-modules -->

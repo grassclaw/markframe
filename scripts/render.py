@@ -37,6 +37,20 @@ from markframe.components.code import (  # noqa: E402
     render_code_svg,
     validate_code_layout,
 )
+from markframe.components.diagram import (  # noqa: E402
+    DIAGRAM_KINDS,
+    DIAGRAM_PREFERENCES,
+    DIAGRAM_VARIANTS,
+    DIAGRAM_WIDTH,
+    collect_diagram_urls,
+    derive_diagram_alt,
+    render_diagram_layers_svg,
+    render_diagram_native,
+    render_diagram_schematic_svg,
+    resolve_diagram_variant,
+    validate_diagram_layout,
+    validate_diagram_preference,
+)
 from markframe.components.table import (  # noqa: E402
     TABLE_ALIGNS,
     TABLE_STYLES,
@@ -51,7 +65,6 @@ from markframe.components.table import (  # noqa: E402
 from markframe.native import (  # noqa: E402
     render_callout_native,
     render_cards_native,
-    render_diagram_native,
     render_feature_native,
     render_hero_native,
     render_nav_native,
@@ -596,9 +609,13 @@ def section_meta_width(meta: str) -> int:
     return max(64, round(measure_text_px(meta, 10.5, family="mono") + 24))
 
 
+def _opt_str(val: Any) -> str:
+    return "" if val is None else str(val).strip()
+
+
 def diagram_arrow_gap(nodes: list[Any]) -> int:
     has_edge_label = any(
-        isinstance(node, dict) and bool(str(node.get("arrow_label", "")).strip())
+        isinstance(node, dict) and bool(_opt_str(node.get("arrow_label")))
         for node in nodes[:-1]
     )
     return 46 if has_edge_label else 34
@@ -648,20 +665,6 @@ def derive_section_alt(section: dict[str, Any]) -> str:
     if idx and title:
         return f"{idx} -- {title}"
     return title or "Section"
-
-
-def derive_diagram_alt(diagram: dict[str, Any]) -> str:
-    explicit = (diagram.get("alt") or "").strip()
-    if explicit:
-        return explicit
-    title = str(diagram.get("title", "ARCHITECTURE")).strip()
-    nodes = diagram.get("nodes") or []
-    chain = " → ".join(
-        str(n.get("title", "")).strip() for n in nodes if isinstance(n, dict) and str(n.get("title", "")).strip()
-    )
-    if title and chain:
-        return f"{title} -- {chain}"
-    return chain or title or "Diagram"
 
 
 def derive_callout_alt(callout: dict[str, Any]) -> str:
@@ -961,28 +964,15 @@ def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
             errors.append(f"{prefix}.title overflows ({tw:.0f}px > {avail_w}px): {title!r}")
 
 
-def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
-    if not isinstance(diag, dict):
-        errors.append(f"{prefix} must be an object")
-        return
-    variant = _check_variant("diagram", diag, prefix, errors)
-    if diag.get("url") and not is_safe_url(str(diag["url"])):
-        errors.append(f"{prefix}.url uses disallowed URL scheme: {diag['url']!r}")
+def _validate_diagram_boxed_layout(diag: dict[str, Any], prefix: str, errors: list[str]) -> None:
     nodes = diag.get("nodes", [])
     if not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 5:
         count = len(nodes) if isinstance(nodes, list) else type(nodes).__name__
         errors.append(f"{prefix}.nodes must have 2 to 5 items, got {count}")
         return
-    if variant == "native":
-        for idx, node in enumerate(nodes):
-            if not isinstance(node, dict):
-                errors.append(f"{prefix}.nodes[{idx}] must be an object")
-                continue
-            if not str(node.get("title", "")).strip():
-                errors.append(f"{prefix}.nodes[{idx}].title is required")
-        return
-    title = str(diag.get("title", "ARCHITECTURE")).strip()
-    caption = str(diag.get("caption", "")).strip()
+    title_val = diag.get("title")
+    title = "ARCHITECTURE" if title_val is None else str(title_val).strip()
+    caption = _opt_str(diag.get("caption"))
     title_w = measure_text_px(title, 10.5, family="mono", bold=True, letter_spacing=1.4) if title else 0.0
     caption_w = measure_text_px(caption, 10.5, family="mono") if caption else 0.0
     if title_w > 804:
@@ -1002,23 +992,23 @@ def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
         if not isinstance(node, dict):
             errors.append(f"{prefix}.nodes[{idx}] must be an object")
             continue
-        ntitle = str(node.get("title", "")).strip()
+        ntitle = _opt_str(node.get("title"))
         if not ntitle:
             errors.append(f"{prefix}.nodes[{idx}].title is required")
         else:
             tw = measure_text_px(ntitle, 11.5, family="mono", bold=True)
             if tw > inner_w:
                 errors.append(f"{prefix}.nodes[{idx}].title overflows ({tw:.0f}px > {inner_w}px): {ntitle!r}")
-        sub1_raw = str(node.get("sub1", "")).strip()
-        sub2_raw = str(node.get("sub2", "")).strip()
-        sub_raw = str(node.get("sub", "")).strip()
+        sub1_raw = _opt_str(node.get("sub1"))
+        sub2_raw = _opt_str(node.get("sub2"))
+        sub_raw = _opt_str(node.get("sub"))
         sub_fields = (("sub1", sub1_raw), ("sub2", sub2_raw)) if (sub1_raw or sub2_raw) else (("sub", sub_raw),)
         for field, val in sub_fields:
             if val:
                 sw = measure_text_px(val, 11.0, family="sans")
                 if sw > inner_w:
                     errors.append(f"{prefix}.nodes[{idx}].{field} overflows ({sw:.0f}px > {inner_w}px): {val!r}")
-        edge = str(node.get("arrow_label", "")).strip()
+        edge = _opt_str(node.get("arrow_label"))
         if edge and idx < n - 1:
             ew = measure_text_px(edge, 9.0, family="mono")
             if ew > arrow_gap - 4:
@@ -1026,11 +1016,30 @@ def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
                     f"{prefix}.nodes[{idx}].arrow_label overflows gap ({ew:.0f}px > {arrow_gap - 4}px): {edge!r}"
                 )
 
-    status = str(diag.get("status", "")).strip()
+    status = _opt_str(diag.get("status"))
     if status:
         sw = measure_text_px(status, 10.5, family="mono")
         if sw > 764:
             errors.append(f"{prefix}.status overflows status bar ({sw:.0f}px > 764px): {status!r}")
+
+
+def _validate_diagram_layout(
+    diag: Any,
+    prefix: str,
+    errors: list[str],
+    *,
+    preference: str | None = None,
+) -> None:
+    errors.extend(
+        validate_diagram_layout(
+            diag,
+            measure_fn=measure_text_px,
+            safe_url_fn=is_safe_url,
+            boxed_validate_fn=_validate_diagram_boxed_layout,
+            prefix=prefix,
+            preference=preference,
+        )
+    )
 
 
 def _validate_callout_layout(
@@ -1251,8 +1260,14 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
     if "feature" in spec:
         _validate_feature_layout(spec["feature"], "feature", auto_wrap, errors)
 
+    diagram_pref: str | None = None
+    try:
+        diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
+    except ValueError as exc:
+        errors.append(str(exc))
+
     if "diagram" in spec:
-        _validate_diagram_layout(spec["diagram"], "diagram", errors)
+        _validate_diagram_layout(spec["diagram"], "diagram", errors, preference=diagram_pref)
 
     if "callout" in spec:
         _validate_callout_layout(spec["callout"], "callout", auto_wrap, errors)
@@ -1311,7 +1326,7 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 elif btype == "section":
                     _validate_section_layout(block, f"blocks.{bid}", errors)
                 elif btype == "diagram":
-                    _validate_diagram_layout(block, f"blocks.{bid}", errors)
+                    _validate_diagram_layout(block, f"blocks.{bid}", errors, preference=diagram_pref)
                 elif btype == "callout":
                     _validate_callout_layout(block, f"blocks.{bid}", bwrap, errors)
                 elif btype == "table":
@@ -1363,8 +1378,8 @@ def validate_links(
         urls.append(("stats.url", str(spec["stats"]["url"])))
     if "feature" in spec and isinstance(spec["feature"], dict) and spec["feature"].get("url"):
         urls.append(("feature.url", str(spec["feature"]["url"])))
-    if "diagram" in spec and isinstance(spec["diagram"], dict) and spec["diagram"].get("url"):
-        urls.append(("diagram.url", str(spec["diagram"]["url"])))
+    if "diagram" in spec and isinstance(spec["diagram"], dict):
+        urls.extend(collect_diagram_urls(spec["diagram"], "diagram"))
     if "callout" in spec and isinstance(spec["callout"], dict) and spec["callout"].get("url"):
         urls.append(("callout.url", str(spec["callout"]["url"])))
     if "table" in spec:
@@ -1386,6 +1401,8 @@ def validate_links(
                 urls.extend(collect_table_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "code":
                 urls.extend(collect_code_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "diagram":
+                urls.extend(collect_diagram_urls(block, f"blocks.{bid}"))
             elif block.get("url"):
                 urls.append((f"blocks.{bid}.url", str(block["url"])))
             if block.get("type") == "cards" and isinstance(block.get("cards"), list):
@@ -2172,14 +2189,17 @@ def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_diagram(diagram: dict[str, Any], p: dict[str, str]) -> str:
-    nodes: list[dict[str, Any]] = list(diagram.get("nodes") or [])
-    if len(nodes) < 2 or len(nodes) > 5:
-        raise ValueError(f"diagram module requires 2 to 5 nodes, got {len(nodes)}")
+def render_diagram_boxed(diagram: dict[str, Any], p: dict[str, str]) -> str:
+    raw_nodes = diagram.get("nodes")
+    if not isinstance(raw_nodes, list) or len(raw_nodes) < 2 or len(raw_nodes) > 5 or not all(isinstance(n, dict) for n in raw_nodes):
+        count = len(raw_nodes) if isinstance(raw_nodes, list) else type(raw_nodes).__name__
+        raise ValueError(f"diagram module requires 2 to 5 node objects, got {count}")
+    nodes: list[dict[str, Any]] = list(raw_nodes)
 
-    title_raw = str(diagram.get("title", "ARCHITECTURE")).strip()
-    caption_raw = str(diagram.get("caption", "")).strip()
-    status_raw = str(diagram.get("status", "")).strip()
+    title_val = diagram.get("title")
+    title_raw = "ARCHITECTURE" if title_val is None else str(title_val).strip()
+    caption_raw = _opt_str(diagram.get("caption"))
+    status_raw = _opt_str(diagram.get("status"))
     has_status = bool(status_raw)
     height = 206 if has_status else 166
 
@@ -2196,11 +2216,14 @@ def render_diagram(diagram: dict[str, Any], p: dict[str, str]) -> str:
         cx = x + node_w / 2
         accent = color_of(p, node.get("accent"), default_accents[idx % len(default_accents)])
         highlight = bool(node.get("highlight", False))
-        ntitle = esc(str(node.get("title", "")).strip())
+        ntitle_raw = _opt_str(node.get("title"))
+        if not ntitle_raw:
+            raise ValueError(f"diagram.nodes[{idx}].title is required")
+        ntitle = esc(ntitle_raw)
 
-        sub1_raw = str(node.get("sub1", "")).strip()
-        sub2_raw = str(node.get("sub2", "")).strip()
-        sub_raw = str(node.get("sub", "")).strip()
+        sub1_raw = _opt_str(node.get("sub1"))
+        sub2_raw = _opt_str(node.get("sub2"))
+        sub_raw = _opt_str(node.get("sub"))
         if sub1_raw or sub2_raw:
             subs = [s for s in (sub1_raw, sub2_raw) if s]
         elif sub_raw:
@@ -2263,7 +2286,7 @@ def render_diagram(diagram: dict[str, Any], p: dict[str, str]) -> str:
                 f'    <line x1="{ax1}" y1="100" x2="{ax2}" y2="100" stroke="{accent}" stroke-width="1.5"/>',
                 f'    <polygon points="{ax2},96 {tip},100 {ax2},104" fill="{accent}"/>',
             ]
-            edge_raw = str(node.get("arrow_label", "")).strip()
+            edge_raw = _opt_str(node.get("arrow_label"))
             if edge_raw:
                 arrow_parts.append(
                     f'    <text x="{amid:.1f}" y="91" text-anchor="middle" fill="{p["dim"]}" '
@@ -2415,6 +2438,39 @@ def render_table(table: dict[str, Any], p: dict[str, str]) -> str:
     )
 
 
+def render_diagram(
+    diagram: dict[str, Any],
+    p: dict[str, str],
+    *,
+    preference: str | None = None,
+) -> str:
+    """Render an SVG diagram (schematic, layers, or boxed) via resolved variant."""
+    effective = resolve_diagram_variant(diagram, preference=preference)
+    if effective == "schematic":
+        return render_diagram_schematic_svg(
+            diagram,
+            p,
+            sans=SANS,
+            mono=MONO,
+            measure_fn=measure_text_px,
+            color_fn=color_of,
+            esc_fn=esc,
+        )
+    if effective == "layers":
+        return render_diagram_layers_svg(
+            diagram,
+            p,
+            sans=SANS,
+            mono=MONO,
+            measure_fn=measure_text_px,
+            color_fn=color_of,
+            esc_fn=esc,
+        )
+    if effective == "boxed":
+        return render_diagram_boxed(diagram, p)
+    raise ValueError(f"render_diagram supports SVG variants only, resolved {effective!r}")
+
+
 def render_code(code: dict[str, Any], p: dict[str, str]) -> str:
     """Render a Markdown-outwards SVG code block (listing, terminal, diff, or split)."""
     return render_code_svg(
@@ -2524,11 +2580,30 @@ def _render_code_html(
     return html
 
 
+def _render_diagram_html(
+    prefix: str,
+    fname: str,
+    diagram: dict[str, Any],
+    has_light: bool = False,
+    preference: str | None = None,
+) -> str:
+    effective = resolve_diagram_variant(diagram, preference=preference)
+    if effective == "native":
+        return render_diagram_native(diagram)
+    html = _render_fullwidth_html(prefix, fname, derive_diagram_alt(diagram), diagram.get("url"), has_light=has_light)
+    if diagram.get("interactive"):
+        shape_hint = "layers" if effective == "layers" else "nodes"
+        native_md = render_diagram_native(diagram, include_caption=False, shape_hint=shape_hint)
+        html += f"\n\n<details>\n<summary>Interactive diagram (Mermaid)</summary>\n\n{native_md}\n\n</details>"
+    return html
+
+
 def _render_single_block_html(
     block_id: str,
     block: dict[str, Any],
     prefix: str,
     has_light: bool = False,
+    diagram_preference: str | None = None,
 ) -> str:
     btype = block.get("type")
     if btype == "stats":
@@ -2544,10 +2619,12 @@ def _render_single_block_html(
             prefix, f"section-{block_id}.svg", derive_section_alt(block), block.get("url"), has_light=has_light
         )
     if btype == "diagram":
-        if resolve_variant("diagram", block) == "native":
-            return render_diagram_native(block)
-        return _render_fullwidth_html(
-            prefix, f"diagram-{block_id}.svg", derive_diagram_alt(block), block.get("url"), has_light=has_light
+        return _render_diagram_html(
+            prefix,
+            f"diagram-{block_id}.svg",
+            block,
+            has_light=has_light,
+            preference=diagram_preference,
         )
     if btype == "callout":
         if resolve_variant("callout", block) == "native":
@@ -2595,13 +2672,16 @@ def render_block_snippets(
         raise ValueError("blocks must be a JSON object mapping block IDs to module definitions")
     prefix = asset_prefix.rstrip("/")
     has_light = _has_light_mode(spec)
+    diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
     out: dict[str, str] = {}
     for bid, block in blocks.items():
         if not isinstance(bid, str) or not BLOCK_ID_RE.fullmatch(bid):
             raise ValueError(f"invalid block ID {bid!r}; must match ^[a-z0-9]+(?:-[a-z0-9]+)*$")
         if not isinstance(block, dict):
             raise ValueError(f"blocks.{bid} must be a JSON object")
-        out[bid] = _render_single_block_html(bid, block, prefix, has_light=has_light)
+        out[bid] = _render_single_block_html(
+            bid, block, prefix, has_light=has_light, diagram_preference=diagram_pref
+        )
     return out
 
 
@@ -2665,15 +2745,10 @@ def render_readme(
             )
 
     if "diagram" in spec:
-        diag = spec["diagram"]
-        if resolve_variant("diagram", diag) == "native":
-            sections.append(render_diagram_native(diag))
-        else:
-            sections.append(
-                _render_fullwidth_html(
-                    prefix, "diagram.svg", derive_diagram_alt(diag), diag.get("url"), has_light=has_light
-                )
-            )
+        diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
+        sections.append(
+            _render_diagram_html(prefix, "diagram.svg", spec["diagram"], has_light=has_light, preference=diagram_pref)
+        )
 
     if "callout" in spec:
         callout = spec["callout"]
@@ -3022,12 +3097,18 @@ def _render_bundle_full(
                 lambda lp: render_feature(feat, lp, auto_wrap=auto_wrap),
             )
 
+    diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
+
     if "diagram" in spec:
         diag = spec["diagram"]
         if not isinstance(diag, dict):
             raise ValueError("diagram must be a JSON object")
-        if resolve_variant("diagram", diag) != "native":
-            emit_pair("diagram.svg", render_diagram(diag, palette), lambda lp: render_diagram(diag, lp))
+        if resolve_diagram_variant(diag, preference=diagram_pref) != "native":
+            emit_pair(
+                "diagram.svg",
+                render_diagram(diag, palette, preference=diagram_pref),
+                lambda lp: render_diagram(diag, lp, preference=diagram_pref),
+            )
 
     if "callout" in spec:
         callout = spec["callout"]
@@ -3107,9 +3188,13 @@ def _render_bundle_full(
                     fname = f"section-{bid}.svg"
                     emit_pair(fname, render_section(block, palette), lambda lp, b=block: render_section(b, lp))
             elif btype == "diagram":
-                if resolve_variant("diagram", block) != "native":
+                if resolve_diagram_variant(block, preference=diagram_pref) != "native":
                     fname = f"diagram-{bid}.svg"
-                    emit_pair(fname, render_diagram(block, palette), lambda lp, b=block: render_diagram(b, lp))
+                    emit_pair(
+                        fname,
+                        render_diagram(block, palette, preference=diagram_pref),
+                        lambda lp, b=block: render_diagram(b, lp, preference=diagram_pref),
+                    )
             elif btype == "callout":
                 if resolve_variant("callout", block) != "native":
                     fname = f"callout-{bid}.svg"
@@ -3152,7 +3237,9 @@ def _render_bundle_full(
             else:
                 valid = ", ".join(sorted(BLOCK_TYPES))
                 raise ValueError(f"blocks.{bid}.type {btype!r} invalid; expected one of: {valid}")
-            block_snippets[bid] = _render_single_block_html(bid, block, prefix, has_light=has_light)
+            block_snippets[bid] = _render_single_block_html(
+                bid, block, prefix, has_light=has_light, diagram_preference=diagram_pref
+            )
 
     readme_block = render_readme(
         spec,
@@ -4293,6 +4380,25 @@ def _render_preview_body(
             html += f"\n<details><summary>Copy as Markdown</summary>{fallback_html}</details>"
         return html
 
+    try:
+        diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
+    except ValueError:
+        diagram_pref = None
+
+    def preview_diagram(diag: dict[str, Any], fname: str) -> str:
+        effective = resolve_diagram_variant(diag, preference=diagram_pref)
+        if effective == "native":
+            return _render_preview_native_md(render_diagram_native(diag))
+        img = preview_img(fname, derive_diagram_alt(diag), width="100%")
+        html = f'<p align="center">\n  {wrap_link(img, diag.get("url"))}\n</p>'
+        if diag.get("interactive"):
+            shape_hint = "layers" if effective == "layers" else "nodes"
+            fallback_html = _render_preview_native_md(
+                render_diagram_native(diag, include_caption=False, shape_hint=shape_hint)
+            )
+            html += f"\n<details><summary>Interactive diagram (Mermaid)</summary>{fallback_html}</details>"
+        return html
+
     def preview_code(code: dict[str, Any], fname: str) -> str:
         variant = resolve_variant("code", code)
         if variant == "native":
@@ -4367,12 +4473,7 @@ def _render_preview_body(
             sections.append(f'<p align="center">\n  {wrap_link(img, feat.get("url"))}\n</p>')
 
     if "diagram" in spec and isinstance(spec["diagram"], dict):
-        diag = spec["diagram"]
-        if resolve_variant("diagram", diag) == "native":
-            sections.append(_render_preview_native_md(render_diagram_native(diag)))
-        else:
-            img = preview_img("diagram.svg", derive_diagram_alt(diag), width="100%")
-            sections.append(f'<p align="center">\n  {wrap_link(img, diag.get("url"))}\n</p>')
+        sections.append(preview_diagram(spec["diagram"], "diagram.svg"))
 
     if "callout" in spec and isinstance(spec["callout"], dict):
         callout = spec["callout"]
@@ -4426,11 +4527,7 @@ def _render_preview_body(
                     img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
                     sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "diagram":
-                if resolve_variant("diagram", block) == "native":
-                    sections.append(_render_preview_native_md(render_diagram_native(block)))
-                else:
-                    img = preview_img(f"diagram-{bid}.svg", derive_diagram_alt(block), width="100%")
-                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                sections.append(preview_diagram(block, f"diagram-{bid}.svg"))
             elif btype == "callout":
                 if resolve_variant("callout", block) == "native":
                     sections.append(_render_preview_native_md(render_callout_native(block)))

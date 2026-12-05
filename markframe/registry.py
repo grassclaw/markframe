@@ -96,8 +96,8 @@ register_component(
     ComponentSpec(
         name="diagram",
         default_variant="boxed",
-        variants=("boxed", "native"),
-        summary="2 to 5 stage flow or architecture diagram with edge labels and status bar.",
+        variants=("schematic", "layers", "boxed", "auto", "native"),
+        summary="Architecture diagrams: transparent schematic, layer stack, framed band, auto router, or interactive Mermaid.",
     )
 )
 register_component(
