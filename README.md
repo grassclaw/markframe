@@ -45,7 +45,7 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 </p>
 <!-- markframe:block:modules-table:end -->
 
-The `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), and `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`) components build from Markdown outwards on a transparent `820px` canvas — with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
+All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on a transparent `820px` canvas, with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">

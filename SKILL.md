@@ -89,8 +89,11 @@ stock Markdown or `shields.io` badge soup.
 - Nav pill row: total width `<= 860px`.
 - Bento cards (`422px` wide): eyebrow `<= 342px`; title, body (2 lines max), and footer `<= 378px`.
 - Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 28px`.
-- Stats strip (`860px` wide, 2–5 tiles across `804px`): optional eyebrow `<= 804px`; each tile's
-  `label`, `value`, and optional `detail` `<= card_w - 28px`.
+- Stats strip (`monograph`, `ticker`, `tiles`, `boxed`, `native`, default `boxed`; 2–5 items):
+  - `monograph` (`820px` transparent booktabs KPI strip): optional `eyebrow` and `meta` do not collide (`<= 820px`); per column, `label` + right-aligned `delta`, `25px` serif `value`, and optional `11.5px` `detail` fit cleanly without overlapping vertical hairlines; optional `caption` `<= 820px`.
+  - `ticker` (`820px` compact `44–58px` tabular mono telemetry bar): optional `eyebrow`/`meta` do not collide; per column, `label` + `delta`, `18px` mono `value`, and optional `detail` fit inside the column span after the `2px` accent tick.
+  - `tiles` (`820px` transparent recessed tiles, `12px` gaps): optional `32px` header `eyebrow`/`meta` fit within `792px`; per tile (`tile_w - 28px`), `label` + `delta`, `22px` serif `value`, and `detail` fit cleanly; optional `caption` `<= 820px`.
+  - `boxed` (`860px` legacy framed card, 2–5 tiles across `804px`): optional `eyebrow` `<= 804px`; each tile's `label`, `value`, and `detail` `<= card_w - 28px`.
 - Section divider (`monograph`, `ledger`, `strip`, `boxed`, `native`, default `boxed`):
   - `monograph` (`820px` transparent booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; `21px` serif `title` `<= 820px`.
   - `ledger` (`820px` ultra-compact `34–40px` inline rule): optional `eyebrow` `<= 820px`, optional `index` `<= 80px`, `17px` sans `title` + `index` do not collide with right `meta` (`<= 300px`, `24px` minimum gutter).

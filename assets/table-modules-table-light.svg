@@ -19,8 +19,8 @@
   <text x="820.0" y="104" text-anchor="end" fill="#0d9488" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
   <line x1="0" y1="120.5" x2="820" y2="120.5" stroke="#ddd6c8" stroke-opacity="0.55" stroke-width="1"/>
   <text x="0.0" y="146" text-anchor="start" fill="#18181b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">stats</text>
-  <text x="87.0" y="146" text-anchor="start" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">2–5 column KPI strip without external badge walls</text>
-  <text x="449.0" y="146" text-anchor="start" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">boxed, native</text>
+  <text x="87.0" y="146" text-anchor="start" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Editorial monograph KPIs, ticker &amp; recessed tiles</text>
+  <text x="449.0" y="146" text-anchor="start" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">monograph, ticker, tiles, boxed, native</text>
   <circle cx="753.0" cy="142.5" r="3" fill="#0d9488"/>
   <text x="820.0" y="146" text-anchor="end" fill="#0d9488" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
   <line x1="0" y1="162.5" x2="820" y2="162.5" stroke="#ddd6c8" stroke-opacity="0.55" stroke-width="1"/>

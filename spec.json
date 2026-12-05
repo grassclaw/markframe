@@ -120,7 +120,7 @@
       "rows": [
         ["table", "Transparent booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
         ["code", "Monograph listing, quiet terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
-        ["stats", "2–5 column KPI strip without external badge walls", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["stats", "Editorial monograph KPIs, ticker & recessed tiles", "monograph, ticker, tiles, boxed, native", { "text": "verified", "accent": "teal" }],
         ["section", "Monograph rule, inline ledger & recessed strip", "monograph, ledger, strip, boxed, native", { "text": "verified", "accent": "teal" }],
         ["diagram", "Schematic flow, layer stack, auto router & Mermaid", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
         ["callout", "Quiet rule, monograph rail, notice & GFM alert", "rule, monograph, notice, boxed, native", { "text": "verified", "accent": "teal" }]
