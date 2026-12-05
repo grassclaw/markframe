@@ -14,6 +14,14 @@ Place shorthand markers like `<!-- markframe:block:module-cards -->` anywhere in
 
 <!-- markframe:block:module-cards -->
 
+<!-- markframe:block:table-booktabs -->
+
+<!-- markframe:block:table-spec -->
+
+<!-- markframe:block:table-matrix -->
+
+<!-- markframe:block:table-native -->
+
 ## Verification
 
 <!-- markframe:block:sec-verification -->

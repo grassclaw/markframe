@@ -10,7 +10,7 @@
     ],
     "subtitle": "Combine hero headers, KPI strips, editorial section ribbons, architecture flows, and callout banners with named mid-README slots.",
     "chips": [
-      { "label": "4 Body Modules", "accent": "cyan" },
+      { "label": "5 Body Modules", "accent": "cyan" },
       { "label": "Named Slots", "accent": "blue" },
       { "label": "Dark + Light", "accent": "violet" }
     ],
@@ -41,8 +41,8 @@
       },
       {
         "label": "BODY MODULES",
-        "value": "4",
-        "detail": "stats, section, flow, callout",
+        "value": "5",
+        "detail": "table, stats, section & more",
         "accent": "teal"
       },
       {
@@ -108,7 +108,7 @@
       "index": "02",
       "eyebrow": "COMPOSITION",
       "title": "Editorial Mid-README Modules",
-      "meta": "6 BLOCK TYPES",
+      "meta": "7 BLOCK TYPES",
       "accent": "violet"
     },
     "module-cards": {
@@ -149,6 +149,116 @@
       "lines": "Update spec.json and re-run render.py --update-readme --check --clean instead so CI --verify stays byte-for-byte green.",
       "cta": "QUICK START ↗",
       "url": "#quick-start"
+    },
+    "table-booktabs": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — COMPONENT INVENTORY · TRANSPARENT BOOKTABS LAYOUT",
+      "copy_fallback": true,
+      "columns": [
+        { "label": "Component", "style": "mono" },
+        { "label": "Role in README", "style": "sans" },
+        { "label": "Variants", "style": "dim" },
+        { "label": "Status", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        ["hero", "Top visual anchor & lockup", "framed, native", { "text": "verified", "accent": "teal" }],
+        ["table", "Markdown-outwards data tables", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
+        ["diagram", "Multi-stage pipeline figure", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["callout", "Semantic editorial notice", "boxed, native", { "text": "verified", "accent": "teal" }]
+      ]
+    },
+    "table-spec": {
+      "type": "table",
+      "variant": "spec",
+      "columns": [
+        { "label": "Variant", "style": "mono" },
+        { "label": "Visual Structure", "style": "sans" },
+        { "label": "Output", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        [
+          { "text": "booktabs", "sub": "LaTeX / Tufte monograph" },
+          "1.5px top & bottom rules, zero vertical borders",
+          { "text": "TRANSPARENT", "accent": "teal", "badge": true }
+        ],
+        [
+          { "text": "spec", "sub": "API & flag reference" },
+          "Soft recessed header strip with 2-line lead cells",
+          { "text": "TRANSPARENT", "accent": "cyan", "badge": true }
+        ],
+        [
+          { "text": "matrix", "sub": "Benchmark & comparison" },
+          "Column spanners, highlight rows & inline micro-bars",
+          { "text": "TRANSPARENT", "accent": "violet", "badge": true }
+        ],
+        [
+          { "text": "native", "sub": "Pure GitHub Markdown" },
+          "Standard GFM pipe table with zero SVG assets",
+          { "text": "ZERO SVG", "accent": "amber", "badge": true }
+        ]
+      ]
+    },
+    "table-matrix": {
+      "type": "table",
+      "variant": "matrix",
+      "caption": "TABLE 2 — BENCHMARK & CONTROL COMPARISON · INLINE TUFTE MICRO-BARS",
+      "groups": [
+        { "label": "RELATIVE METRICS", "start": 2, "end": 3 }
+      ],
+      "columns": [
+        { "label": "Approach", "style": "sans" },
+        { "label": "Hosting", "style": "dim" },
+        { "label": "Cold P95", "align": "right", "style": "mono" },
+        { "label": "Control", "align": "right", "style": "mono" }
+      ],
+      "rows": [
+        {
+          "highlight": true,
+          "cells": [
+            "markframe (local SVG)",
+            "Self-hosted",
+            { "text": "0 ms", "accent": "teal", "bar": 0.04, "bar_accent": "teal" },
+            { "text": "100%", "bar": 1.0, "bar_accent": "cyan" }
+          ]
+        },
+        [
+          "Native GFM table",
+          "Built-in",
+          { "text": "0 ms", "accent": "teal", "bar": 0.04, "bar_accent": "teal" },
+          { "text": "40%", "bar": 0.4, "bar_accent": "dim" }
+        ],
+        [
+          "External badge proxy",
+          "3rd-party CDN",
+          { "text": "420 ms", "accent": "amber", "bar": 0.68, "bar_accent": "amber" },
+          { "text": "65%", "bar": 0.65, "bar_accent": "dim" }
+        ],
+        {
+          "summary": true,
+          "cells": [
+            "Serverless stat card",
+            "3rd-party API",
+            { "text": "680 ms", "accent": "coral", "bar": 1.0, "bar_accent": "coral" },
+            { "text": "55%", "bar": 0.55, "bar_accent": "dim" }
+          ]
+        }
+      ]
+    },
+    "table-native": {
+      "type": "table",
+      "variant": "native",
+      "caption": "Native GFM variant -- zero SVGs emitted, clickable links preserved.",
+      "columns": [
+        { "label": "Slot", "style": "mono" },
+        { "label": "Variant", "style": "sans" },
+        { "label": "Section Link", "align": "right", "style": "sans" }
+      ],
+      "rows": [
+        ["table-booktabs", "booktabs", { "text": "Architecture", "url": "#architecture" }],
+        ["table-spec", "spec", { "text": "Modules", "url": "#modules" }],
+        ["table-matrix", "matrix", { "text": "Verification", "url": "#verification" }]
+      ]
     }
   },
   "attribution": false,

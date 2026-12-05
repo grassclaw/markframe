@@ -22,6 +22,38 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 from xml.sax.saxutils import escape
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from markframe.components.table import (  # noqa: E402
+    TABLE_ALIGNS,
+    TABLE_STYLES,
+    TABLE_VARIANTS,
+    TABLE_WIDTH,
+    collect_table_urls,
+    derive_table_alt,
+    render_table_native,
+    render_table_svg,
+    validate_table_layout,
+)
+from markframe.native import (  # noqa: E402
+    render_callout_native,
+    render_cards_native,
+    render_diagram_native,
+    render_feature_native,
+    render_hero_native,
+    render_nav_native,
+    render_section_native,
+    render_stats_native,
+)
+from markframe.registry import (  # noqa: E402
+    COMPONENT_REGISTRY,
+    get_component,
+    list_components,
+    resolve_variant,
+)
+
 SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 SERIF = "Georgia, 'Times New Roman', serif"
 MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
@@ -39,7 +71,7 @@ CALLOUT_PRESETS: dict[str, tuple[str, str]] = {
     "warning": ("amber", "WARNING"),
     "caution": ("coral", "CAUTION"),
 }
-BLOCK_TYPES = frozenset({"stats", "section", "diagram", "callout", "feature", "cards"})
+BLOCK_TYPES = frozenset(name for name, comp in COMPONENT_REGISTRY.items() if comp.supports_blocks)
 
 # Cross-platform proportional glyph advance widths (in em units, calibrated
 # against Helvetica/Arial for sans and Georgia for serif, with a 4% safety
@@ -86,8 +118,8 @@ SERIF_WIDTHS: dict[str, float] = {
 }
 
 MANAGED_SVG_RE = re.compile(
-    r"^(?:hero|feature|stats|diagram|callout|"
-    r"(?:nav|card|feature|stats|section|diagram|callout)-[a-z0-9-]+)(?:-light)?\.svg$"
+    r"^(?:hero|feature|stats|diagram|callout|table|"
+    r"(?:nav|card|feature|stats|section|diagram|callout|table)-[a-z0-9-]+)(?:-light)?\.svg$"
 )
 
 SAFE_VIEWBOX_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$")
@@ -680,6 +712,28 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
     return anchors
 
 
+def _check_variant(
+    component_name: str,
+    data: dict[str, Any] | None,
+    prefix: str,
+    errors: list[str],
+    explicit: str | None = None,
+) -> str | None:
+    try:
+        return resolve_variant(component_name, data, explicit=explicit)
+    except ValueError as exc:
+        msg = str(exc)
+        if msg.startswith(f"{component_name}.variant "):
+            rest = msg[len(f"{component_name}.variant ") :]
+            msg = f"{prefix} {rest}" if prefix.endswith("_variant") else f"{prefix}.variant {rest}"
+        elif msg.startswith(f"{component_name}."):
+            msg = f"{prefix}.{msg[len(component_name) + 1:]}"
+        else:
+            msg = f"{prefix}: {msg}"
+        errors.append(msg)
+        return None
+
+
 def _validate_feature_layout(
     feat: Any,
     prefix: str,
@@ -689,8 +743,25 @@ def _validate_feature_layout(
     if not isinstance(feat, dict):
         errors.append(f"{prefix} must be an object")
         return
+    variant = _check_variant("feature", feat, prefix, errors)
     if feat.get("url") and not is_safe_url(str(feat["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {feat['url']!r}")
+
+    pillars = feat.get("pillars", [])
+    if not isinstance(pillars, list) or not pillars or len(pillars) > 4:
+        count = len(pillars) if isinstance(pillars, list) else type(pillars).__name__
+        errors.append(f"{prefix}.pillars must have 1 to 4 items, got {count}")
+        return
+    if variant == "native":
+        for pi, pillar in enumerate(pillars):
+            if not isinstance(pillar, dict):
+                errors.append(f"{prefix}.pillars[{pi}] must be an object")
+                continue
+            raw_pl = pillar.get("lines", [])
+            if raw_pl is not None and not isinstance(raw_pl, (str, list)):
+                errors.append(f"{prefix}.pillars[{pi}].lines must be a string or list of strings")
+        return
+
     feat_wrap = bool(feat.get("auto_wrap", auto_wrap))
     cta_raw = str(feat.get("cta", "OPEN ↗"))
     cta_x = 832 - feature_cta_width(cta_raw)
@@ -709,35 +780,30 @@ def _validate_feature_layout(
         if w > 804:
             errors.append(f"{prefix}.{field} overflows 804px ({w:.0f}px > 804px)")
 
-    pillars = feat.get("pillars", [])
-    if not isinstance(pillars, list) or not pillars or len(pillars) > 4:
-        count = len(pillars) if isinstance(pillars, list) else type(pillars).__name__
-        errors.append(f"{prefix}.pillars must have 1 to 4 items, got {count}")
-    else:
-        n = len(pillars)
-        card_w = (804 - 12 * (n - 1)) // n
-        inner_w = card_w - 28
-        for pi, pillar in enumerate(pillars):
-            if not isinstance(pillar, dict):
-                errors.append(f"{prefix}.pillars[{pi}] must be an object")
-                continue
-            p_label = str(pillar.get("label", f"0{pi + 1}"))
-            lw = measure_text_px(p_label, 10, family="mono", bold=True)
-            if lw > inner_w:
-                errors.append(f"{prefix}.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
-            raw_pl = pillar.get("lines", [])
-            if raw_pl is not None and not isinstance(raw_pl, (str, list)):
-                errors.append(f"{prefix}.pillars[{pi}].lines must be a string or list of strings")
-                continue
-            if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
-                errors.append(f"{prefix}.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
-            p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
-            for li, line in enumerate(p_lines):
-                w = measure_text_px(line, 12.0, family="sans")
-                if w > inner_w:
-                    errors.append(
-                        f"{prefix}.pillars[{pi}].lines[{li}] overflows ({w:.0f}px > {inner_w}px): {line!r}"
-                    )
+    n = len(pillars)
+    card_w = (804 - 12 * (n - 1)) // n
+    inner_w = card_w - 28
+    for pi, pillar in enumerate(pillars):
+        if not isinstance(pillar, dict):
+            errors.append(f"{prefix}.pillars[{pi}] must be an object")
+            continue
+        p_label = str(pillar.get("label", f"0{pi + 1}"))
+        lw = measure_text_px(p_label, 10, family="mono", bold=True)
+        if lw > inner_w:
+            errors.append(f"{prefix}.pillars[{pi}].label overflows ({lw:.0f}px > {inner_w}px)")
+        raw_pl = pillar.get("lines", [])
+        if raw_pl is not None and not isinstance(raw_pl, (str, list)):
+            errors.append(f"{prefix}.pillars[{pi}].lines must be a string or list of strings")
+            continue
+        if isinstance(raw_pl, list) and not feat_wrap and len(raw_pl) > 3:
+            errors.append(f"{prefix}.pillars[{pi}].lines has {len(raw_pl)} lines (max 3)")
+        p_lines = resolve_lines(raw_pl, inner_w, 3, 12.0, family="sans", auto_wrap=feat_wrap)
+        for li, line in enumerate(p_lines):
+            w = measure_text_px(line, 12.0, family="sans")
+            if w > inner_w:
+                errors.append(
+                    f"{prefix}.pillars[{pi}].lines[{li}] overflows ({w:.0f}px > {inner_w}px): {line!r}"
+                )
 
 
 def _validate_cards_layout(
@@ -745,6 +811,7 @@ def _validate_cards_layout(
     prefix: str,
     auto_wrap: bool,
     errors: list[str],
+    variant: str = "boxed",
 ) -> None:
     if not isinstance(cards, list):
         errors.append(f"{prefix} must be a list of cards")
@@ -755,22 +822,24 @@ def _validate_cards_layout(
             continue
         if card.get("url") and not is_safe_url(str(card["url"])):
             errors.append(f"{prefix}[{ci}].url uses disallowed URL scheme: {card['url']!r}")
+        title = str(card.get("title", "")).strip()
+        if not title:
+            errors.append(f"{prefix}[{ci}].title is required")
+        raw_cl = card.get("lines", [])
+        if raw_cl is not None and not isinstance(raw_cl, (str, list)):
+            errors.append(f"{prefix}[{ci}].lines must be a string or list of strings")
+            continue
+        if variant == "native":
+            continue
         card_wrap = bool(card.get("auto_wrap", auto_wrap))
         eb = str(card.get("eyebrow", ""))
         eb_w = measure_text_px(eb, 10, family="mono", bold=True, letter_spacing=1.2)
         if eb_w > 342:
             errors.append(f"{prefix}[{ci}].eyebrow overflows ({eb_w:.0f}px > 342px)")
-        title = str(card.get("title", "")).strip()
-        if not title:
-            errors.append(f"{prefix}[{ci}].title is required")
-        else:
+        if title:
             tw = measure_text_px(title, 19, family="serif", bold=True)
             if tw > 378:
                 errors.append(f"{prefix}[{ci}].title overflows ({tw:.0f}px > 378px): {title!r}")
-        raw_cl = card.get("lines", [])
-        if raw_cl is not None and not isinstance(raw_cl, (str, list)):
-            errors.append(f"{prefix}[{ci}].lines must be a string or list of strings")
-            continue
         if isinstance(raw_cl, list) and not card_wrap and len(raw_cl) > 2:
             errors.append(f"{prefix}[{ci}].lines has {len(raw_cl)} lines (max 2)")
         c_lines = resolve_lines(raw_cl, 378, 2, 12.5, family="sans", auto_wrap=card_wrap)
@@ -788,18 +857,29 @@ def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
     if not isinstance(stats, dict):
         errors.append(f"{prefix} must be an object")
         return
+    variant = _check_variant("stats", stats, prefix, errors)
     if stats.get("url") and not is_safe_url(str(stats["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {stats['url']!r}")
-    eb = str(stats.get("eyebrow", "")).strip()
-    if eb:
-        eb_w = measure_text_px(eb, 10.0, family="mono", bold=True, letter_spacing=1.4)
-        if eb_w > 804:
-            errors.append(f"{prefix}.eyebrow overflows 804px ({eb_w:.0f}px > 804px)")
     items = stats.get("items", [])
     if not isinstance(items, list) or len(items) < 2 or len(items) > 5:
         count = len(items) if isinstance(items, list) else type(items).__name__
         errors.append(f"{prefix}.items must have 2 to 5 items, got {count}")
         return
+    if variant == "native":
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                errors.append(f"{prefix}.items[{idx}] must be an object")
+                continue
+            if not str(item.get("label", "")).strip():
+                errors.append(f"{prefix}.items[{idx}].label is required")
+            if not str(item.get("value", "")).strip():
+                errors.append(f"{prefix}.items[{idx}].value is required")
+        return
+    eb = str(stats.get("eyebrow", "")).strip()
+    if eb:
+        eb_w = measure_text_px(eb, 10.0, family="mono", bold=True, letter_spacing=1.4)
+        if eb_w > 804:
+            errors.append(f"{prefix}.eyebrow overflows 804px ({eb_w:.0f}px > 804px)")
     n = len(items)
     card_w = (804 - 12 * (n - 1)) // n
     inner_w = card_w - 28
@@ -833,14 +913,17 @@ def _validate_section_layout(sec: Any, prefix: str, errors: list[str]) -> None:
     if not isinstance(sec, dict):
         errors.append(f"{prefix} must be an object")
         return
+    variant = _check_variant("section", sec, prefix, errors)
     if sec.get("url") and not is_safe_url(str(sec["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {sec['url']!r}")
-    index = str(sec.get("index", "")).strip()
-    eyebrow = str(sec.get("eyebrow", "")).strip()
     title = str(sec.get("title", "")).strip()
-    meta = str(sec.get("meta", "")).strip()
     if not title:
         errors.append(f"{prefix}.title is required")
+    if variant == "native":
+        return
+    index = str(sec.get("index", "")).strip()
+    eyebrow = str(sec.get("eyebrow", "")).strip()
+    meta = str(sec.get("meta", "")).strip()
     if index:
         iw = measure_text_px(index, 11.0, family="mono", bold=True)
         if iw > 28:
@@ -871,8 +954,22 @@ def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
     if not isinstance(diag, dict):
         errors.append(f"{prefix} must be an object")
         return
+    variant = _check_variant("diagram", diag, prefix, errors)
     if diag.get("url") and not is_safe_url(str(diag["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {diag['url']!r}")
+    nodes = diag.get("nodes", [])
+    if not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 5:
+        count = len(nodes) if isinstance(nodes, list) else type(nodes).__name__
+        errors.append(f"{prefix}.nodes must have 2 to 5 items, got {count}")
+        return
+    if variant == "native":
+        for idx, node in enumerate(nodes):
+            if not isinstance(node, dict):
+                errors.append(f"{prefix}.nodes[{idx}] must be an object")
+                continue
+            if not str(node.get("title", "")).strip():
+                errors.append(f"{prefix}.nodes[{idx}].title is required")
+        return
     title = str(diag.get("title", "ARCHITECTURE")).strip()
     caption = str(diag.get("caption", "")).strip()
     title_w = measure_text_px(title, 10.5, family="mono", bold=True, letter_spacing=1.4) if title else 0.0
@@ -886,11 +983,6 @@ def _validate_diagram_layout(diag: Any, prefix: str, errors: list[str]) -> None:
             f"{prefix}.title collides with caption ({28 + title_w + 16:.0f}px > {832 - caption_w:.0f}px)"
         )
 
-    nodes = diag.get("nodes", [])
-    if not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 5:
-        count = len(nodes) if isinstance(nodes, list) else type(nodes).__name__
-        errors.append(f"{prefix}.nodes must have 2 to 5 items, got {count}")
-        return
     n = len(nodes)
     arrow_gap = diagram_arrow_gap(nodes)
     node_w = (804 - arrow_gap * (n - 1)) // n
@@ -939,12 +1031,23 @@ def _validate_callout_layout(
     if not isinstance(callout, dict):
         errors.append(f"{prefix} must be an object")
         return
+    variant = _check_variant("callout", callout, prefix, errors)
     if callout.get("url") and not is_safe_url(str(callout["url"])):
         errors.append(f"{prefix}.url uses disallowed URL scheme: {callout['url']!r}")
     kind = str(callout.get("kind", "note")).lower()
     if kind not in CALLOUT_PRESETS:
         valid = ", ".join(sorted(CALLOUT_PRESETS))
         errors.append(f"{prefix}.kind {kind!r} invalid; expected one of: {valid}")
+    title = str(callout.get("title", "")).strip()
+    if not title:
+        errors.append(f"{prefix}.title is required")
+    raw_lines = callout.get("lines", [])
+    if raw_lines is not None and not isinstance(raw_lines, (str, list)):
+        errors.append(f"{prefix}.lines must be a string or list of strings")
+        return
+    if variant == "native":
+        return
+
     _, preset_badge = CALLOUT_PRESETS.get(kind, ("blue", "NOTE"))
     badge = str(callout.get("badge") or "").strip() or preset_badge
     cta_raw = str(callout.get("cta", "")).strip()
@@ -956,19 +1059,12 @@ def _validate_callout_layout(
     elif badge_right > 832:
         errors.append(f"{prefix}.badge overflows 832px ({badge_right:.0f}px > 832px)")
 
-    title = str(callout.get("title", "")).strip()
-    if not title:
-        errors.append(f"{prefix}.title is required")
-    else:
+    if title:
         tw = measure_text_px(title, 17.5, family="serif", bold=True)
         if tw > 808:
             errors.append(f"{prefix}.title overflows 808px ({tw:.0f}px > 808px): {title!r}")
 
     callout_wrap = bool(callout.get("auto_wrap", auto_wrap))
-    raw_lines = callout.get("lines", [])
-    if raw_lines is not None and not isinstance(raw_lines, (str, list)):
-        errors.append(f"{prefix}.lines must be a string or list of strings")
-        return
     if isinstance(raw_lines, list) and not callout_wrap and len(raw_lines) > 2:
         errors.append(f"{prefix}.lines has {len(raw_lines)} lines (max 2)")
     c_lines = resolve_lines(raw_lines, 808, 2, 13.0, family="sans", auto_wrap=callout_wrap)
@@ -988,124 +1084,127 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         if not isinstance(hero, dict):
             errors.append("hero must be an object")
         else:
-            hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
-            has_lockup = bool(hero.get("mark"))
-            has_schematic = bool(hero.get("schematic"))
-            max_x = 516 if has_schematic else 824
-            left_max_w = max_x - 36
-            header_x = 86 if has_lockup else 36
-            header_max_w = max_x - header_x
-
-            wordmark = str(hero.get("wordmark", ""))
-            if has_lockup and wordmark:
-                w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
-                if w > header_max_w:
-                    errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
-
-            eyebrow = str(hero.get("eyebrow", ""))
-            if eyebrow:
-                eb_size = 10.5 if (has_lockup and wordmark) else 11.0
-                eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
-                w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
-                if w > header_max_w:
-                    errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
-
-            hl_size = 29 if has_lockup else 30
-            raw_hl = hero.get("headline", [])
-            if isinstance(raw_hl, list) and not hero_wrap and len(raw_hl) > 2:
-                errors.append(f"hero.headline has {len(raw_hl)} lines (max 2)")
-            headlines = resolve_lines(raw_hl, left_max_w, 2, hl_size, family="serif", bold=True, auto_wrap=hero_wrap)
-            for idx, line in enumerate(headlines):
-                w = measure_text_px(line, hl_size, family="serif", bold=True)
-                if w > left_max_w:
-                    errors.append(f"hero.headline[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
-
-            raw_sub = hero.get("subtitle", [])
-            if isinstance(raw_sub, list) and not hero_wrap and len(raw_sub) > 2:
-                errors.append(f"hero.subtitle has {len(raw_sub)} lines (max 2)")
-            subtitles = resolve_lines(raw_sub, left_max_w, 2, 13.5, family="sans", auto_wrap=hero_wrap)
-            for idx, line in enumerate(subtitles):
-                w = measure_text_px(line, 13.5, family="sans")
-                if w > left_max_w:
-                    errors.append(f"hero.subtitle[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
-
-            chips = hero.get("chips", [])
-            if not isinstance(chips, list):
-                errors.append("hero.chips must be a list of chip objects")
-            else:
-                if len(chips) > 4:
-                    errors.append(f"hero.chips has {len(chips)} items (max 4)")
-                valid_chips: list[dict[str, Any]] = []
-                for ci, chip in enumerate(chips[:4]):
-                    if not isinstance(chip, dict) or not str(chip.get("label", "")).strip():
-                        errors.append(f"hero.chips[{ci}] must be an object with a non-empty 'label'")
-                        continue
-                    valid_chips.append(chip)
-                    cw = chip_width(chip)
-                    if cw < 40:
-                        errors.append(f"hero.chips[{ci}].width ({cw}px) must be at least 40px")
-                    needed = measure_text_px(str(chip["label"]), 11.5, family="sans") + 32
-                    if cw < needed:
-                        errors.append(
-                            f"hero.chips[{ci}] explicit width ({cw}px) is narrower than label ({needed:.0f}px)"
-                        )
-                if valid_chips:
-                    total_chips_w = sum(chip_width(c) for c in valid_chips) + 10 * max(0, len(valid_chips) - 1)
-                    if 36 + total_chips_w > max_x:
-                        errors.append(
-                            f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
-                        )
+            hero_variant = _check_variant("hero", hero, "hero", errors)
             if hero.get("url") and not is_safe_url(str(hero["url"])):
                 errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
+            if hero_variant != "native":
+                hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
+                has_lockup = bool(hero.get("mark"))
+                has_schematic = bool(hero.get("schematic"))
+                max_x = 516 if has_schematic else 824
+                left_max_w = max_x - 36
+                header_x = 86 if has_lockup else 36
+                header_max_w = max_x - header_x
 
-            schematic = hero.get("schematic")
-            if schematic is not None and not isinstance(schematic, dict):
-                errors.append("hero.schematic must be an object")
-            elif isinstance(schematic, dict):
-                s_title = str(schematic.get("title", "ARCHITECTURE"))
-                w = measure_text_px(s_title, 10, family="mono", letter_spacing=1.2)
-                if w > 264:
-                    errors.append(f"hero.schematic.title overflows ({w:.0f}px > 264px)")
+                wordmark = str(hero.get("wordmark", ""))
+                if has_lockup and wordmark:
+                    w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
+                    if w > header_max_w:
+                        errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
 
-                left = schematic.get("left", {"title": "INPUT", "sub": "parsed"})
-                if isinstance(left, dict):
-                    for field, size, fam, bold in (
-                        ("title", 10.5, "mono", True),
-                        ("sub", 10.0, "sans", False),
-                    ):
-                        val = str(left.get(field, ""))
-                        w = measure_text_px(val, size, family=fam, bold=bold)
-                        if w > 72:
-                            errors.append(f"hero.schematic.left.{field} overflows node ({w:.0f}px > 72px): {val!r}")
+                eyebrow = str(hero.get("eyebrow", ""))
+                if eyebrow:
+                    eb_size = 10.5 if (has_lockup and wordmark) else 11.0
+                    eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
+                    w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
+                    if w > header_max_w:
+                        errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
 
-                center = schematic.get("center", {"title": "CORE", "sub1": "policy", "sub2": "gate"})
-                if isinstance(center, dict):
-                    for field, size, fam, bold in (
-                        ("title", 10.5, "mono", True),
-                        ("sub1", 10.0, "sans", False),
-                        ("sub2", 10.0, "sans", False),
-                    ):
-                        val = str(center.get(field, ""))
-                        w = measure_text_px(val, size, family=fam, bold=bold)
-                        if w > 76:
-                            errors.append(f"hero.schematic.center.{field} overflows node ({w:.0f}px > 76px): {val!r}")
+                hl_size = 29 if has_lockup else 30
+                raw_hl = hero.get("headline", [])
+                if isinstance(raw_hl, list) and not hero_wrap and len(raw_hl) > 2:
+                    errors.append(f"hero.headline has {len(raw_hl)} lines (max 2)")
+                headlines = resolve_lines(raw_hl, left_max_w, 2, hl_size, family="serif", bold=True, auto_wrap=hero_wrap)
+                for idx, line in enumerate(headlines):
+                    w = measure_text_px(line, hl_size, family="serif", bold=True)
+                    if w > left_max_w:
+                        errors.append(f"hero.headline[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
 
-                right = schematic.get("right", {"title": "OUT", "sub": "verified"})
-                if isinstance(right, dict):
-                    for field, size, fam, bold in (
-                        ("title", 10.0, "mono", True),
-                        ("sub", 10.0, "sans", False),
-                    ):
-                        val = str(right.get(field, ""))
-                        w = measure_text_px(val, size, family=fam, bold=bold)
-                        if w > 50:
-                            errors.append(f"hero.schematic.right.{field} overflows node ({w:.0f}px > 50px): {val!r}")
+                raw_sub = hero.get("subtitle", [])
+                if isinstance(raw_sub, list) and not hero_wrap and len(raw_sub) > 2:
+                    errors.append(f"hero.subtitle has {len(raw_sub)} lines (max 2)")
+                subtitles = resolve_lines(raw_sub, left_max_w, 2, 13.5, family="sans", auto_wrap=hero_wrap)
+                for idx, line in enumerate(subtitles):
+                    w = measure_text_px(line, 13.5, family="sans")
+                    if w > left_max_w:
+                        errors.append(f"hero.subtitle[{idx}] overflows left column ({w:.0f}px > {left_max_w}px): {line!r}")
 
-                status = str(schematic.get("status", "status: nominal"))
-                w = measure_text_px(status, 10, family="mono")
-                if w > 231:
-                    errors.append(f"hero.schematic.status overflows status bar ({w:.0f}px > 231px): {status!r}")
+                chips = hero.get("chips", [])
+                if not isinstance(chips, list):
+                    errors.append("hero.chips must be a list of chip objects")
+                else:
+                    if len(chips) > 4:
+                        errors.append(f"hero.chips has {len(chips)} items (max 4)")
+                    valid_chips: list[dict[str, Any]] = []
+                    for ci, chip in enumerate(chips[:4]):
+                        if not isinstance(chip, dict) or not str(chip.get("label", "")).strip():
+                            errors.append(f"hero.chips[{ci}] must be an object with a non-empty 'label'")
+                            continue
+                        valid_chips.append(chip)
+                        cw = chip_width(chip)
+                        if cw < 40:
+                            errors.append(f"hero.chips[{ci}].width ({cw}px) must be at least 40px")
+                        needed = measure_text_px(str(chip["label"]), 11.5, family="sans") + 32
+                        if cw < needed:
+                            errors.append(
+                                f"hero.chips[{ci}] explicit width ({cw}px) is narrower than label ({needed:.0f}px)"
+                            )
+                    if valid_chips:
+                        total_chips_w = sum(chip_width(c) for c in valid_chips) + 10 * max(0, len(valid_chips) - 1)
+                        if 36 + total_chips_w > max_x:
+                            errors.append(
+                                f"hero.chips right edge ({36 + total_chips_w}px) exceeds safe bound ({max_x}px)"
+                            )
 
+                schematic = hero.get("schematic")
+                if schematic is not None and not isinstance(schematic, dict):
+                    errors.append("hero.schematic must be an object")
+                elif isinstance(schematic, dict):
+                    s_title = str(schematic.get("title", "ARCHITECTURE"))
+                    w = measure_text_px(s_title, 10, family="mono", letter_spacing=1.2)
+                    if w > 264:
+                        errors.append(f"hero.schematic.title overflows ({w:.0f}px > 264px)")
+
+                    left = schematic.get("left", {"title": "INPUT", "sub": "parsed"})
+                    if isinstance(left, dict):
+                        for field, size, fam, bold in (
+                            ("title", 10.5, "mono", True),
+                            ("sub", 10.0, "sans", False),
+                        ):
+                            val = str(left.get(field, ""))
+                            w = measure_text_px(val, size, family=fam, bold=bold)
+                            if w > 72:
+                                errors.append(f"hero.schematic.left.{field} overflows node ({w:.0f}px > 72px): {val!r}")
+
+                    center = schematic.get("center", {"title": "CORE", "sub1": "policy", "sub2": "gate"})
+                    if isinstance(center, dict):
+                        for field, size, fam, bold in (
+                            ("title", 10.5, "mono", True),
+                            ("sub1", 10.0, "sans", False),
+                            ("sub2", 10.0, "sans", False),
+                        ):
+                            val = str(center.get(field, ""))
+                            w = measure_text_px(val, size, family=fam, bold=bold)
+                            if w > 76:
+                                errors.append(f"hero.schematic.center.{field} overflows node ({w:.0f}px > 76px): {val!r}")
+
+                    right = schematic.get("right", {"title": "OUT", "sub": "verified"})
+                    if isinstance(right, dict):
+                        for field, size, fam, bold in (
+                            ("title", 10.0, "mono", True),
+                            ("sub", 10.0, "sans", False),
+                        ):
+                            val = str(right.get(field, ""))
+                            w = measure_text_px(val, size, family=fam, bold=bold)
+                            if w > 50:
+                                errors.append(f"hero.schematic.right.{field} overflows node ({w:.0f}px > 50px): {val!r}")
+
+                    status = str(schematic.get("status", "status: nominal"))
+                    w = measure_text_px(status, 10, family="mono")
+                    if w > 231:
+                        errors.append(f"hero.schematic.status overflows status bar ({w:.0f}px > 231px): {status!r}")
+
+    nav_variant = _check_variant("nav", None, "nav_variant", errors, explicit=spec.get("nav_variant"))
     if "nav" in spec:
         nav_items = spec["nav"]
         if not isinstance(nav_items, list):
@@ -1118,18 +1217,19 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                     continue
                 if not str(item.get("url", "")).strip():
                     errors.append(f"nav[{ni}].url is required")
-                valid_nav.append(item)
-                nw = nav_pill_width(item)
-                if nw < 40:
-                    errors.append(f"nav[{ni}].width ({nw}px) must be at least 40px")
-                needed = measure_text_px(str(item["label"]), 12.0, family="sans") + 32
-                if nw < needed:
-                    errors.append(
-                        f"nav[{ni}] explicit width ({nw}px) is narrower than label ({needed:.0f}px)"
-                    )
                 if item.get("url") and not is_safe_url(str(item["url"])):
                     errors.append(f"nav[{ni}].url uses disallowed URL scheme: {item['url']!r}")
-            if valid_nav:
+                valid_nav.append(item)
+                if nav_variant != "native":
+                    nw = nav_pill_width(item)
+                    if nw < 40:
+                        errors.append(f"nav[{ni}].width ({nw}px) must be at least 40px")
+                    needed = measure_text_px(str(item["label"]), 12.0, family="sans") + 32
+                    if nw < needed:
+                        errors.append(
+                            f"nav[{ni}] explicit width ({nw}px) is narrower than label ({needed:.0f}px)"
+                        )
+            if valid_nav and nav_variant != "native":
                 total_nav_w = sum(nav_pill_width(item) for item in valid_nav) + 6 * max(0, len(valid_nav) - 1)
                 if total_nav_w > 860:
                     errors.append(f"nav pills row overflows 860px ({total_nav_w}px > 860px)")
@@ -1146,6 +1246,15 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
     if "callout" in spec:
         _validate_callout_layout(spec["callout"], "callout", auto_wrap, errors)
 
+    if "table" in spec:
+        validate_table_layout(
+            spec["table"],
+            "table",
+            errors,
+            measure_fn=measure_text_px,
+            is_safe_url_fn=is_safe_url,
+        )
+
     if "sections" in spec:
         secs = spec["sections"]
         if not isinstance(secs, list):
@@ -1154,10 +1263,11 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             for si, sec in enumerate(secs):
                 _validate_section_layout(sec, f"sections[{si}]", errors)
 
+    cards_variant = _check_variant("cards", None, "cards_variant", errors, explicit=spec.get("cards_variant"))
     if "cards" in spec:
-        _validate_cards_layout(spec["cards"], "cards", auto_wrap, errors)
+        _validate_cards_layout(spec["cards"], "cards", auto_wrap, errors, variant=cards_variant or "boxed")
 
-    if "blocks" in spec:
+    if "blocks" in spec and spec["blocks"] is not None:
         blocks = spec["blocks"]
         if not isinstance(blocks, dict):
             errors.append("blocks must be a JSON object mapping block IDs to module definitions")
@@ -1183,14 +1293,25 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                     _validate_diagram_layout(block, f"blocks.{bid}", errors)
                 elif btype == "callout":
                     _validate_callout_layout(block, f"blocks.{bid}", bwrap, errors)
+                elif btype == "table":
+                    validate_table_layout(
+                        block,
+                        f"blocks.{bid}",
+                        errors,
+                        measure_fn=measure_text_px,
+                        is_safe_url_fn=is_safe_url,
+                    )
                 elif btype == "feature":
                     _validate_feature_layout(block, f"blocks.{bid}", bwrap, errors)
                 elif btype == "cards":
+                    bvar = _check_variant("cards", block, f"blocks.{bid}", errors)
                     cards_list = block.get("cards")
                     if not isinstance(cards_list, list) or not cards_list:
                         errors.append(f"blocks.{bid}.cards must be a non-empty list")
                     else:
-                        _validate_cards_layout(cards_list, f"blocks.{bid}.cards", bwrap, errors)
+                        _validate_cards_layout(
+                            cards_list, f"blocks.{bid}.cards", bwrap, errors, variant=bvar or "boxed"
+                        )
 
     return errors
 
@@ -1216,6 +1337,8 @@ def validate_links(
         urls.append(("diagram.url", str(spec["diagram"]["url"])))
     if "callout" in spec and isinstance(spec["callout"], dict) and spec["callout"].get("url"):
         urls.append(("callout.url", str(spec["callout"]["url"])))
+    if "table" in spec:
+        urls.extend(collect_table_urls(spec["table"], "table"))
     for idx, sec in enumerate(spec.get("sections", [])):
         if isinstance(sec, dict) and sec.get("url"):
             urls.append((f"sections[{idx}].url", str(sec["url"])))
@@ -1227,7 +1350,9 @@ def validate_links(
         for bid, block in blocks.items():
             if not isinstance(block, dict):
                 continue
-            if block.get("url"):
+            if block.get("type") == "table":
+                urls.extend(collect_table_urls(block, f"blocks.{bid}"))
+            elif block.get("url"):
                 urls.append((f"blocks.{bid}.url", str(block["url"])))
             if block.get("type") == "cards" and isinstance(block.get("cards"), list):
                 for ci, card in enumerate(block["cards"]):
@@ -2243,6 +2368,19 @@ def render_callout(
 """
 
 
+def render_table(table: dict[str, Any], p: dict[str, str]) -> str:
+    """Render a Markdown-outwards SVG table (booktabs, spec, or matrix)."""
+    return render_table_svg(
+        table,
+        p,
+        sans=SANS,
+        mono=MONO,
+        measure_fn=measure_text_px,
+        color_fn=color_of,
+        esc_fn=esc,
+    )
+
+
 def _light_svg_name(fname: str) -> str:
     stem, ext = fname.rsplit(".", 1)
     return f"{stem}-light.{ext}"
@@ -2303,6 +2441,21 @@ def _render_cards_html(
     return '<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>"
 
 
+def _render_table_html(
+    prefix: str,
+    fname: str,
+    table: dict[str, Any],
+    has_light: bool = False,
+) -> str:
+    if resolve_variant("table", table) == "native":
+        return render_table_native(table)
+    html = _render_fullwidth_html(prefix, fname, derive_table_alt(table), table.get("url"), has_light=has_light)
+    if table.get("copy_fallback"):
+        native_md = render_table_native(table)
+        html += f"\n\n<details>\n<summary>Copy as Markdown</summary>\n\n{native_md}\n\n</details>"
+    return html
+
+
 def _render_single_block_html(
     block_id: str,
     block: dict[str, Any],
@@ -2311,22 +2464,34 @@ def _render_single_block_html(
 ) -> str:
     btype = block.get("type")
     if btype == "stats":
+        if resolve_variant("stats", block) == "native":
+            return render_stats_native(block)
         return _render_fullwidth_html(
             prefix, f"stats-{block_id}.svg", derive_stats_alt(block), block.get("url"), has_light=has_light
         )
     if btype == "section":
+        if resolve_variant("section", block) == "native":
+            return render_section_native(block)
         return _render_fullwidth_html(
             prefix, f"section-{block_id}.svg", derive_section_alt(block), block.get("url"), has_light=has_light
         )
     if btype == "diagram":
+        if resolve_variant("diagram", block) == "native":
+            return render_diagram_native(block)
         return _render_fullwidth_html(
             prefix, f"diagram-{block_id}.svg", derive_diagram_alt(block), block.get("url"), has_light=has_light
         )
     if btype == "callout":
+        if resolve_variant("callout", block) == "native":
+            return render_callout_native(block)
         return _render_fullwidth_html(
             prefix, f"callout-{block_id}.svg", derive_callout_alt(block), block.get("url"), has_light=has_light
         )
+    if btype == "table":
+        return _render_table_html(prefix, f"table-{block_id}.svg", block, has_light=has_light)
     if btype == "feature":
+        if resolve_variant("feature", block) == "native":
+            return render_feature_native(block)
         alt = str(block.get("alt") or block.get("title", "Featured work"))
         return _render_fullwidth_html(
             prefix, f"feature-{block_id}.svg", alt, block.get("url"), has_light=has_light
@@ -2335,13 +2500,15 @@ def _render_single_block_html(
         b_cards = block.get("cards")
         if not isinstance(b_cards, list) or not b_cards:
             raise ValueError(f"blocks.{block_id}.cards must be a non-empty list")
-        card_files: list[tuple[dict[str, Any], str]] = []
         for ci, card in enumerate(b_cards):
             if not isinstance(card, dict) or not str(card.get("title", "")).strip():
                 raise ValueError(f"blocks.{block_id}.cards[{ci}] requires a non-empty 'title'")
-            card_files.append(
-                (card, f"card-{block_id}-{slugify(card.get('slug') or str(card['title']))}.svg")
-            )
+        if resolve_variant("cards", block) == "native":
+            return render_cards_native(b_cards)
+        card_files: list[tuple[dict[str, Any], str]] = [
+            (card, f"card-{block_id}-{slugify(card.get('slug') or str(card['title']))}.svg")
+            for card in b_cards
+        ]
         return _render_cards_html(prefix, card_files, has_light=has_light)
     raise ValueError(f"unsupported block type {btype!r} for block {block_id!r}")
 
@@ -2380,14 +2547,23 @@ def render_readme(
     prefix = asset_prefix.rstrip("/")
 
     if "hero" in spec:
-        alt = esc(derive_hero_alt(spec["hero"]))
-        hero_url = spec["hero"].get("url")
-        img = _img_tag(prefix, "hero.svg", alt, width="100%", has_light=has_light)
-        if hero_url:
-            img = f'<a href="{esc(hero_url)}">{img}</a>'
-        sections.append(f'<p align="center">\n  {img}\n</p>')
+        hero = spec["hero"]
+        if resolve_variant("hero", hero) == "native":
+            sections.append(render_hero_native(hero))
+        else:
+            alt = esc(derive_hero_alt(hero))
+            hero_url = hero.get("url")
+            img = _img_tag(prefix, "hero.svg", alt, width="100%", has_light=has_light)
+            if hero_url:
+                img = f'<a href="{esc(hero_url)}">{img}</a>'
+            sections.append(f'<p align="center">\n  {img}\n</p>')
 
-    if nav_files:
+    nav_variant = resolve_variant("nav", None, explicit=spec.get("nav_variant"))
+    if nav_variant == "native" and spec.get("nav"):
+        native_nav = render_nav_native(spec["nav"])
+        if native_nav:
+            sections.append(f'<div align="center">\n\n{native_nav}\n\n</div>')
+    elif nav_files:
         pills = [
             f'  <a href="{esc(item["url"])}">'
             f'{_img_tag(prefix, fname, esc(item["label"]), has_light=has_light)}</a>'
@@ -2397,46 +2573,67 @@ def render_readme(
 
     if "stats" in spec:
         stats = spec["stats"]
-        sections.append(
-            _render_fullwidth_html(
-                prefix, "stats.svg", derive_stats_alt(stats), stats.get("url"), has_light=has_light
-            )
-        )
-
-    if "feature" in spec:
-        feat = spec["feature"]
-        alt = str(feat.get("alt") or feat.get("title", "Featured work"))
-        sections.append(
-            _render_fullwidth_html(
-                prefix, "feature.svg", alt, feat.get("url"), has_light=has_light
-            )
-        )
-
-    if "diagram" in spec:
-        diag = spec["diagram"]
-        sections.append(
-            _render_fullwidth_html(
-                prefix, "diagram.svg", derive_diagram_alt(diag), diag.get("url"), has_light=has_light
-            )
-        )
-
-    if "callout" in spec:
-        callout = spec["callout"]
-        sections.append(
-            _render_fullwidth_html(
-                prefix, "callout.svg", derive_callout_alt(callout), callout.get("url"), has_light=has_light
-            )
-        )
-
-    if section_files:
-        for sec, fname in section_files:
+        if resolve_variant("stats", stats) == "native":
+            sections.append(render_stats_native(stats))
+        else:
             sections.append(
                 _render_fullwidth_html(
-                    prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light
+                    prefix, "stats.svg", derive_stats_alt(stats), stats.get("url"), has_light=has_light
                 )
             )
 
-    if card_files:
+    if "feature" in spec:
+        feat = spec["feature"]
+        if resolve_variant("feature", feat) == "native":
+            sections.append(render_feature_native(feat))
+        else:
+            alt = str(feat.get("alt") or feat.get("title", "Featured work"))
+            sections.append(
+                _render_fullwidth_html(
+                    prefix, "feature.svg", alt, feat.get("url"), has_light=has_light
+                )
+            )
+
+    if "diagram" in spec:
+        diag = spec["diagram"]
+        if resolve_variant("diagram", diag) == "native":
+            sections.append(render_diagram_native(diag))
+        else:
+            sections.append(
+                _render_fullwidth_html(
+                    prefix, "diagram.svg", derive_diagram_alt(diag), diag.get("url"), has_light=has_light
+                )
+            )
+
+    if "callout" in spec:
+        callout = spec["callout"]
+        if resolve_variant("callout", callout) == "native":
+            sections.append(render_callout_native(callout))
+        else:
+            sections.append(
+                _render_fullwidth_html(
+                    prefix, "callout.svg", derive_callout_alt(callout), callout.get("url"), has_light=has_light
+                )
+            )
+
+    if "table" in spec:
+        sections.append(_render_table_html(prefix, "table.svg", spec["table"], has_light=has_light))
+
+    if section_files:
+        for sec, fname in section_files:
+            if fname == "":
+                sections.append(render_section_native(sec))
+            else:
+                sections.append(
+                    _render_fullwidth_html(
+                        prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light
+                    )
+                )
+
+    cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
+    if cards_variant == "native" and spec.get("cards"):
+        sections.append(render_cards_native(spec["cards"]))
+    elif card_files:
         sections.append(_render_cards_html(prefix, card_files, has_light=has_light))
 
     footer_lines: list[str] = list(spec.get("footer_lines") or [])
@@ -2712,13 +2909,15 @@ def _render_bundle_full(
         hero = spec["hero"]
         if not isinstance(hero, dict):
             raise ValueError("hero must be a JSON object")
-        emit_pair(
-            "hero.svg",
-            render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap),
-            lambda lp: render_hero(hero, lp, base_dir=base_dir, auto_wrap=auto_wrap),
-        )
+        if resolve_variant("hero", hero) != "native":
+            emit_pair(
+                "hero.svg",
+                render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap),
+                lambda lp: render_hero(hero, lp, base_dir=base_dir, auto_wrap=auto_wrap),
+            )
 
     nav_files: list[tuple[dict[str, Any], str]] = []
+    nav_variant = resolve_variant("nav", None, explicit=spec.get("nav_variant"))
     raw_nav = spec.get("nav", [])
     if not isinstance(raw_nav, list):
         raise ValueError("nav must be a list of link objects")
@@ -2727,41 +2926,53 @@ def _render_bundle_full(
             raise ValueError(f"nav[{ni}] requires a non-empty 'label'")
         if not str(item.get("url", "")).strip():
             raise ValueError(f"nav[{ni}] requires a non-empty 'url'")
-        fname = f"nav-{slugify(item.get('slug') or str(item['label']))}.svg"
-        emit_pair(fname, render_nav_pill(item, palette), lambda lp, it=item: render_nav_pill(it, lp))
-        nav_files.append((item, fname))
+        if nav_variant != "native":
+            fname = f"nav-{slugify(item.get('slug') or str(item['label']))}.svg"
+            emit_pair(fname, render_nav_pill(item, palette), lambda lp, it=item: render_nav_pill(it, lp))
+            nav_files.append((item, fname))
 
     if "stats" in spec:
         stats = spec["stats"]
         if not isinstance(stats, dict):
             raise ValueError("stats must be a JSON object")
-        emit_pair("stats.svg", render_stats(stats, palette), lambda lp: render_stats(stats, lp))
+        if resolve_variant("stats", stats) != "native":
+            emit_pair("stats.svg", render_stats(stats, palette), lambda lp: render_stats(stats, lp))
 
     if "feature" in spec:
         feat = spec["feature"]
         if not isinstance(feat, dict):
             raise ValueError("feature must be a JSON object")
-        emit_pair(
-            "feature.svg",
-            render_feature(feat, palette, auto_wrap=auto_wrap),
-            lambda lp: render_feature(feat, lp, auto_wrap=auto_wrap),
-        )
+        if resolve_variant("feature", feat) != "native":
+            emit_pair(
+                "feature.svg",
+                render_feature(feat, palette, auto_wrap=auto_wrap),
+                lambda lp: render_feature(feat, lp, auto_wrap=auto_wrap),
+            )
 
     if "diagram" in spec:
         diag = spec["diagram"]
         if not isinstance(diag, dict):
             raise ValueError("diagram must be a JSON object")
-        emit_pair("diagram.svg", render_diagram(diag, palette), lambda lp: render_diagram(diag, lp))
+        if resolve_variant("diagram", diag) != "native":
+            emit_pair("diagram.svg", render_diagram(diag, palette), lambda lp: render_diagram(diag, lp))
 
     if "callout" in spec:
         callout = spec["callout"]
         if not isinstance(callout, dict):
             raise ValueError("callout must be a JSON object")
-        emit_pair(
-            "callout.svg",
-            render_callout(callout, palette, auto_wrap=auto_wrap),
-            lambda lp: render_callout(callout, lp, auto_wrap=auto_wrap),
-        )
+        if resolve_variant("callout", callout) != "native":
+            emit_pair(
+                "callout.svg",
+                render_callout(callout, palette, auto_wrap=auto_wrap),
+                lambda lp: render_callout(callout, lp, auto_wrap=auto_wrap),
+            )
+
+    if "table" in spec:
+        table = spec["table"]
+        if not isinstance(table, dict):
+            raise ValueError("table must be a JSON object")
+        if resolve_variant("table", table) != "native":
+            emit_pair("table.svg", render_table(table, palette), lambda lp: render_table(table, lp))
 
     section_files: list[tuple[dict[str, Any], str]] = []
     raw_sections = spec.get("sections", [])
@@ -2770,21 +2981,29 @@ def _render_bundle_full(
     for si, sec in enumerate(raw_sections):
         if not isinstance(sec, dict) or not str(sec.get("title", "")).strip():
             raise ValueError(f"sections[{si}] requires a non-empty 'title'")
-        fname = f"section-{slugify(sec.get('slug') or str(sec['title']))}.svg"
-        emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
-        section_files.append((sec, fname))
+        if resolve_variant("section", sec) == "native":
+            section_files.append((sec, ""))
+        else:
+            fname = f"section-{slugify(sec.get('slug') or str(sec['title']))}.svg"
+            emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
+            section_files.append((sec, fname))
 
     card_files: list[tuple[dict[str, Any], str]] = []
-    for ci, card in enumerate(spec.get("cards", [])):
+    cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
+    raw_cards = spec.get("cards", [])
+    if not isinstance(raw_cards, list):
+        raise ValueError("cards must be a list of card objects")
+    for ci, card in enumerate(raw_cards):
         if not isinstance(card, dict) or not str(card.get("title", "")).strip():
             raise ValueError(f"cards[{ci}] requires a non-empty 'title'")
-        fname = f"card-{slugify(card.get('slug') or str(card['title']))}.svg"
-        emit_pair(
-            fname,
-            render_card(card, palette, auto_wrap=auto_wrap),
-            lambda lp, c=card: render_card(c, lp, auto_wrap=auto_wrap),
-        )
-        card_files.append((card, fname))
+        if cards_variant != "native":
+            fname = f"card-{slugify(card.get('slug') or str(card['title']))}.svg"
+            emit_pair(
+                fname,
+                render_card(card, palette, auto_wrap=auto_wrap),
+                lambda lp, c=card: render_card(c, lp, auto_wrap=auto_wrap),
+            )
+            card_files.append((card, fname))
 
     block_snippets: dict[str, str] = {}
     prefix = asset_prefix.rstrip("/")
@@ -2800,41 +3019,52 @@ def _render_bundle_full(
             btype = block.get("type")
             bwrap = bool(block.get("auto_wrap", auto_wrap))
             if btype == "stats":
-                fname = f"stats-{bid}.svg"
-                emit_pair(fname, render_stats(block, palette), lambda lp, b=block: render_stats(b, lp))
+                if resolve_variant("stats", block) != "native":
+                    fname = f"stats-{bid}.svg"
+                    emit_pair(fname, render_stats(block, palette), lambda lp, b=block: render_stats(b, lp))
             elif btype == "section":
-                fname = f"section-{bid}.svg"
-                emit_pair(fname, render_section(block, palette), lambda lp, b=block: render_section(b, lp))
+                if resolve_variant("section", block) != "native":
+                    fname = f"section-{bid}.svg"
+                    emit_pair(fname, render_section(block, palette), lambda lp, b=block: render_section(b, lp))
             elif btype == "diagram":
-                fname = f"diagram-{bid}.svg"
-                emit_pair(fname, render_diagram(block, palette), lambda lp, b=block: render_diagram(b, lp))
+                if resolve_variant("diagram", block) != "native":
+                    fname = f"diagram-{bid}.svg"
+                    emit_pair(fname, render_diagram(block, palette), lambda lp, b=block: render_diagram(b, lp))
             elif btype == "callout":
-                fname = f"callout-{bid}.svg"
-                emit_pair(
-                    fname,
-                    render_callout(block, palette, auto_wrap=bwrap),
-                    lambda lp, b=block, bw=bwrap: render_callout(b, lp, auto_wrap=bw),
-                )
+                if resolve_variant("callout", block) != "native":
+                    fname = f"callout-{bid}.svg"
+                    emit_pair(
+                        fname,
+                        render_callout(block, palette, auto_wrap=bwrap),
+                        lambda lp, b=block, bw=bwrap: render_callout(b, lp, auto_wrap=bw),
+                    )
+            elif btype == "table":
+                if resolve_variant("table", block) != "native":
+                    fname = f"table-{bid}.svg"
+                    emit_pair(fname, render_table(block, palette), lambda lp, b=block: render_table(b, lp))
             elif btype == "feature":
-                fname = f"feature-{bid}.svg"
-                emit_pair(
-                    fname,
-                    render_feature(block, palette, auto_wrap=bwrap),
-                    lambda lp, b=block, bw=bwrap: render_feature(b, lp, auto_wrap=bw),
-                )
+                if resolve_variant("feature", block) != "native":
+                    fname = f"feature-{bid}.svg"
+                    emit_pair(
+                        fname,
+                        render_feature(block, palette, auto_wrap=bwrap),
+                        lambda lp, b=block, bw=bwrap: render_feature(b, lp, auto_wrap=bw),
+                    )
             elif btype == "cards":
                 b_cards = block.get("cards") or []
                 if not isinstance(b_cards, list) or not b_cards:
                     raise ValueError(f"blocks.{bid}.cards must be a non-empty list")
+                bvar = resolve_variant("cards", block)
                 for ci, card in enumerate(b_cards):
                     if not isinstance(card, dict) or not str(card.get("title", "")).strip():
                         raise ValueError(f"blocks.{bid}.cards[{ci}] requires a non-empty 'title'")
-                    cfname = f"card-{bid}-{slugify(card.get('slug') or str(card['title']))}.svg"
-                    emit_pair(
-                        cfname,
-                        render_card(card, palette, auto_wrap=bwrap),
-                        lambda lp, c=card, bw=bwrap: render_card(c, lp, auto_wrap=bw),
-                    )
+                    if bvar != "native":
+                        cfname = f"card-{bid}-{slugify(card.get('slug') or str(card['title']))}.svg"
+                        emit_pair(
+                            cfname,
+                            render_card(card, palette, auto_wrap=bwrap),
+                            lambda lp, c=card, bw=bwrap: render_card(c, lp, auto_wrap=bw),
+                        )
             else:
                 valid = ", ".join(sorted(BLOCK_TYPES))
                 raise ValueError(f"blocks.{bid}.type {btype!r} invalid; expected one of: {valid}")
@@ -3199,6 +3429,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--list-palettes",
         action="store_true",
         help="Print built-in palette names and exit.",
+    )
+    parser.add_argument(
+        "--list-components",
+        action="store_true",
+        help="Print registered components with their default and supported variants and exit.",
     )
     return parser.parse_args(argv)
 
@@ -3731,6 +3966,191 @@ def _render_preview_footer_line(line: str) -> str:
     return escaped
 
 
+def _render_preview_bold_and_links(text: str) -> str:
+    """Safely render Markdown links and **bold** without corrupting href attributes."""
+    link_re = re.compile(r"\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)")
+    sentinel = "\x00MFLINK"
+    while sentinel in text:
+        sentinel += "_"
+    links: list[str] = []
+
+    def _decode_cell_entities(seg: str) -> str:
+        return seg.replace("&#92;", "\\").replace("&#124;", "|")
+
+    def _stash_link(match: re.Match[str]) -> str:
+        raw_label = _decode_cell_entities(match.group(1).replace("\\[", "[").replace("\\]", "]"))
+        label_html = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(raw_label))
+        raw_url = match.group(2)
+        idx = len(links)
+        if is_safe_url(raw_url):
+            links.append(f'<a href="{esc(raw_url)}">{label_html}</a>')
+        else:
+            links.append(label_html)
+        return f"{sentinel}{idx}\x00"
+
+    work = link_re.sub(_stash_link, text)
+    escaped = esc(_decode_cell_entities(work))
+    bolded = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    if not links:
+        return bolded
+    token_re = re.compile(re.escape(sentinel) + r"(\d+)\x00")
+    return token_re.sub(lambda m: links[int(m.group(1))], bolded)
+
+
+def _render_preview_inline_md(text: str) -> str:
+    """Safely render inline Markdown (CommonMark code spans, **bold**, [label](url)) to HTML."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", text)]
+    spans: list[tuple[int, int, int]] = []
+    idx = 0
+    while idx < len(runs):
+        start_pos, run_len = runs[idx]
+        close_idx = idx + 1
+        while close_idx < len(runs) and runs[close_idx][1] != run_len:
+            close_idx += 1
+        if close_idx < len(runs):
+            end_pos = runs[close_idx][0] + runs[close_idx][1]
+            spans.append((start_pos, end_pos, run_len))
+            idx = close_idx + 1
+        else:
+            idx += 1
+
+    out: list[str] = []
+    cursor = 0
+    for start_pos, end_pos, run_len in spans:
+        if start_pos > cursor:
+            out.append(_render_preview_bold_and_links(text[cursor:start_pos]))
+        inner = text[start_pos + run_len : end_pos - run_len]
+        if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
+            inner = inner[1:-1]
+        out.append(f"<code>{esc(inner)}</code>")
+        cursor = end_pos
+    if cursor < len(text):
+        out.append(_render_preview_bold_and_links(text[cursor:]))
+    return "".join(out)
+
+
+def _split_gfm_row(line: str) -> list[str]:
+    inner = line.strip()
+    if inner.startswith("|"):
+        inner = inner[1:]
+    if inner.endswith("|") and not inner.endswith("\\|"):
+        inner = inner[:-1]
+    cells: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(inner)
+    while i < n:
+        if inner[i] == "\\" and i + 1 < n and inner[i + 1] == "|":
+            buf.append("|")
+            i += 2
+        elif inner[i] == "|":
+            cells.append("".join(buf).strip())
+            buf = []
+            i += 1
+        else:
+            buf.append(inner[i])
+            i += 1
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def _render_preview_native_md(md_text: str) -> str:
+    """Safely render native GFM component output into GitHub-styled preview HTML."""
+    lines = md_text.splitlines()
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        stripped = raw.strip()
+        if not stripped:
+            i += 1
+            continue
+        if stripped.startswith("```"):
+            lang = stripped[3:].strip()
+            code_lines: list[str] = []
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                code_lines.append(lines[i])
+                i += 1
+            if i < len(lines):
+                i += 1
+            lang_badge = f'<div class="mf-code-lang">{esc(lang)}</div>' if lang else ""
+            out.append(f'<div class="mf-code-wrap">{lang_badge}<pre><code>{esc(chr(10).join(code_lines))}</code></pre></div>')
+            continue
+        m_sub = re.fullmatch(r"<sub>(.*)</sub>", stripped, flags=re.IGNORECASE)
+        if m_sub:
+            sub_inner = m_sub.group(1).replace("&lt;", "<").replace("&gt;", ">")
+            out.append(f"<p><sub>{_render_preview_inline_md(sub_inner)}</sub></p>")
+            i += 1
+            continue
+        m_hdr = re.match(r"^(#{1,3})\s+(.+)$", stripped)
+        if m_hdr:
+            lvl = len(m_hdr.group(1))
+            out.append(f"<h{lvl}>{_render_preview_inline_md(m_hdr.group(2))}</h{lvl}>")
+            i += 1
+            continue
+        if stripped.startswith(">"):
+            q_lines: list[str] = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                q_lines.append(lines[i].strip()[1:].lstrip())
+                i += 1
+            alert_kind = ""
+            if q_lines:
+                m_alert = re.fullmatch(r"\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]", q_lines[0], flags=re.IGNORECASE)
+                if m_alert:
+                    alert_kind = m_alert.group(1).lower()
+                    q_lines = q_lines[1:]
+            body_html = "".join(f"<p>{_render_preview_inline_md(ql)}</p>" for ql in q_lines if ql)
+            if alert_kind:
+                out.append(
+                    f'<div class="mf-alert mf-alert-{alert_kind}">'
+                    f'<div class="mf-alert-title">{esc(alert_kind.upper())}</div>{body_html}</div>'
+                )
+            else:
+                out.append(f"<blockquote>{body_html}</blockquote>")
+            continue
+        if stripped.startswith("|") and i + 1 < len(lines) and re.fullmatch(r"\|?[\s:\-|]+\|?", lines[i + 1].strip()):
+            hdr_cells = _split_gfm_row(lines[i])
+            sep_cells = _split_gfm_row(lines[i + 1])
+            aligns: list[str] = []
+            for sc in sep_cells:
+                s = sc.strip()
+                if s.startswith(":") and s.endswith(":"):
+                    aligns.append("center")
+                elif s.endswith(":"):
+                    aligns.append("right")
+                else:
+                    aligns.append("left")
+            i += 2
+            body_rows: list[list[str]] = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                body_rows.append(_split_gfm_row(lines[i]))
+                i += 1
+            th_html = "".join(
+                f'<th style="text-align:{aligns[ci] if ci < len(aligns) else "left"}">{_render_preview_inline_md(hc)}</th>'
+                for ci, hc in enumerate(hdr_cells)
+            )
+            tr_html_list: list[str] = []
+            for rcells in body_rows:
+                tds = "".join(
+                    f'<td style="text-align:{aligns[ci] if ci < len(aligns) else "left"}">{_render_preview_inline_md(c)}</td>'
+                    for ci, c in enumerate(rcells)
+                )
+                tr_html_list.append(f"<tr>{tds}</tr>")
+            out.append(f'<table><thead><tr>{th_html}</tr></thead><tbody>{"".join(tr_html_list)}</tbody></table>')
+            continue
+        if stripped.startswith("- "):
+            items: list[str] = []
+            while i < len(lines) and lines[i].strip().startswith("- "):
+                items.append(f"<li>{_render_preview_inline_md(lines[i].strip()[2:])}</li>")
+                i += 1
+            out.append(f"<ul>{''.join(items)}</ul>")
+            continue
+        out.append(f"<p>{_render_preview_inline_md(stripped)}</p>")
+        i += 1
+    return "\n".join(out)
+
+
 def _render_preview_body(
     spec: dict[str, Any],
     svgs: dict[str, str],
@@ -3771,8 +4191,20 @@ def _render_preview_body(
             return f'<a href="{esc(str(url))}">{html_inner}</a>'
         return html_inner
 
-    def preview_cards(cards_list: list[Any], block_prefix: str = "") -> str:
+    def preview_table(table: dict[str, Any], fname: str) -> str:
+        if resolve_variant("table", table) == "native":
+            return _render_preview_native_md(render_table_native(table))
+        img = preview_img(fname, derive_table_alt(table), width="100%")
+        html = f'<p align="center">\n  {wrap_link(img, table.get("url"))}\n</p>'
+        if table.get("copy_fallback"):
+            fallback_html = _render_preview_native_md(render_table_native(table))
+            html += f"\n<details><summary>Copy as Markdown</summary>{fallback_html}</details>"
+        return html
+
+    def preview_cards(cards_list: list[Any], block_prefix: str = "", variant: str = "boxed") -> str:
         valid_cards = [c for c in cards_list if isinstance(c, dict)]
+        if variant == "native":
+            return _render_preview_native_md(render_cards_native(valid_cards))
         rows: list[str] = []
         for idx in range(0, len(valid_cards), 2):
             pair = valid_cards[idx : idx + 2]
@@ -3786,52 +4218,81 @@ def _render_preview_body(
         return '<p align="center">\n' + "\n  <br/>\n".join(rows) + "\n</p>"
 
     sections: list[str] = []
-    if "hero" in spec:
+    if "hero" in spec and isinstance(spec["hero"], dict):
         hero = spec["hero"]
-        img = preview_img("hero.svg", derive_hero_alt(hero), width="100%")
-        sections.append(f'<p align="center">\n  {wrap_link(img, hero.get("url"))}\n</p>')
+        if resolve_variant("hero", hero) == "native":
+            sections.append(_render_preview_native_md(render_hero_native(hero)))
+        else:
+            img = preview_img("hero.svg", derive_hero_alt(hero), width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, hero.get("url"))}\n</p>')
 
     nav_items = spec.get("nav", [])
-    if nav_items:
-        pills = []
-        for item in nav_items:
-            fname = f"nav-{slugify(item.get('slug') or item['label'])}.svg"
-            pills.append("  " + wrap_link(preview_img(fname, str(item["label"])), item.get("url")))
-        sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
+    nav_variant = resolve_variant("nav", None, explicit=spec.get("nav_variant"))
+    if isinstance(nav_items, list) and nav_items:
+        if nav_variant == "native":
+            sections.append(f'<p align="center">{_render_preview_inline_md(render_nav_native(nav_items))}</p>')
+        else:
+            pills = []
+            for item in nav_items:
+                if not isinstance(item, dict) or not str(item.get("label", "")).strip():
+                    continue
+                fname = f"nav-{slugify(item.get('slug') or str(item['label']))}.svg"
+                pills.append("  " + wrap_link(preview_img(fname, str(item["label"])), item.get("url")))
+            if pills:
+                sections.append('<p align="center">\n' + "&nbsp;\n".join(pills) + "\n</p>")
 
     if "stats" in spec and isinstance(spec["stats"], dict):
         stats = spec["stats"]
-        img = preview_img("stats.svg", derive_stats_alt(stats), width="100%")
-        sections.append(f'<p align="center">\n  {wrap_link(img, stats.get("url"))}\n</p>')
+        if resolve_variant("stats", stats) == "native":
+            sections.append(_render_preview_native_md(render_stats_native(stats)))
+        else:
+            img = preview_img("stats.svg", derive_stats_alt(stats), width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, stats.get("url"))}\n</p>')
 
     if "feature" in spec and isinstance(spec["feature"], dict):
         feat = spec["feature"]
-        alt = str(feat.get("alt") or feat.get("title", "Featured work"))
-        img = preview_img("feature.svg", alt, width="100%")
-        sections.append(f'<p align="center">\n  {wrap_link(img, feat.get("url"))}\n</p>')
+        if resolve_variant("feature", feat) == "native":
+            sections.append(_render_preview_native_md(render_feature_native(feat)))
+        else:
+            alt = str(feat.get("alt") or feat.get("title", "Featured work"))
+            img = preview_img("feature.svg", alt, width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, feat.get("url"))}\n</p>')
 
     if "diagram" in spec and isinstance(spec["diagram"], dict):
         diag = spec["diagram"]
-        img = preview_img("diagram.svg", derive_diagram_alt(diag), width="100%")
-        sections.append(f'<p align="center">\n  {wrap_link(img, diag.get("url"))}\n</p>')
+        if resolve_variant("diagram", diag) == "native":
+            sections.append(_render_preview_native_md(render_diagram_native(diag)))
+        else:
+            img = preview_img("diagram.svg", derive_diagram_alt(diag), width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, diag.get("url"))}\n</p>')
 
     if "callout" in spec and isinstance(spec["callout"], dict):
         callout = spec["callout"]
-        img = preview_img("callout.svg", derive_callout_alt(callout), width="100%")
-        sections.append(f'<p align="center">\n  {wrap_link(img, callout.get("url"))}\n</p>')
+        if resolve_variant("callout", callout) == "native":
+            sections.append(_render_preview_native_md(render_callout_native(callout)))
+        else:
+            img = preview_img("callout.svg", derive_callout_alt(callout), width="100%")
+            sections.append(f'<p align="center">\n  {wrap_link(img, callout.get("url"))}\n</p>')
+
+    if "table" in spec and isinstance(spec["table"], dict):
+        sections.append(preview_table(spec["table"], "table.svg"))
 
     sec_items = spec.get("sections", [])
     if isinstance(sec_items, list):
         for sec in sec_items:
             if not isinstance(sec, dict):
                 continue
-            fname = f"section-{slugify(sec.get('slug') or sec.get('title', 'section'))}.svg"
-            img = preview_img(fname, derive_section_alt(sec), width="100%")
-            sections.append(f'<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
+            if resolve_variant("section", sec) == "native":
+                sections.append(_render_preview_native_md(render_section_native(sec)))
+            else:
+                fname = f"section-{slugify(sec.get('slug') or sec.get('title', 'section'))}.svg"
+                img = preview_img(fname, derive_section_alt(sec), width="100%")
+                sections.append(f'<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
 
     cards = spec.get("cards", [])
-    if cards:
-        sections.append(preview_cards(cards))
+    cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
+    if isinstance(cards, list) and cards:
+        sections.append(preview_cards(cards, variant=cards_variant))
 
     blocks = spec.get("blocks")
     if isinstance(blocks, dict) and blocks:
@@ -3842,23 +4303,41 @@ def _render_preview_body(
             btype = block.get("type")
             sections.append(f'<div class="mf-slot-tag">&lt;!-- markframe:block:{esc(str(bid))} --&gt;</div>')
             if btype == "stats":
-                img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                if resolve_variant("stats", block) == "native":
+                    sections.append(_render_preview_native_md(render_stats_native(block)))
+                else:
+                    img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
+                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "section":
-                img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                if resolve_variant("section", block) == "native":
+                    sections.append(_render_preview_native_md(render_section_native(block)))
+                else:
+                    img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
+                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "diagram":
-                img = preview_img(f"diagram-{bid}.svg", derive_diagram_alt(block), width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                if resolve_variant("diagram", block) == "native":
+                    sections.append(_render_preview_native_md(render_diagram_native(block)))
+                else:
+                    img = preview_img(f"diagram-{bid}.svg", derive_diagram_alt(block), width="100%")
+                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "callout":
-                img = preview_img(f"callout-{bid}.svg", derive_callout_alt(block), width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                if resolve_variant("callout", block) == "native":
+                    sections.append(_render_preview_native_md(render_callout_native(block)))
+                else:
+                    img = preview_img(f"callout-{bid}.svg", derive_callout_alt(block), width="100%")
+                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+            elif btype == "table":
+                sections.append(preview_table(block, f"table-{bid}.svg"))
             elif btype == "feature":
-                alt = str(block.get("alt") or block.get("title", "Featured work"))
-                img = preview_img(f"feature-{bid}.svg", alt, width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                if resolve_variant("feature", block) == "native":
+                    sections.append(_render_preview_native_md(render_feature_native(block)))
+                else:
+                    alt = str(block.get("alt") or block.get("title", "Featured work"))
+                    img = preview_img(f"feature-{bid}.svg", alt, width="100%")
+                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "cards" and isinstance(block.get("cards"), list):
-                sections.append(preview_cards(block["cards"], block_prefix=f"{bid}-"))
+                bvar = resolve_variant("cards", block)
+                sections.append(preview_cards(block["cards"], block_prefix=f"{bid}-", variant=bvar))
 
     footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
     if spec.get("attribution", True):
@@ -3953,6 +4432,24 @@ setInterval(async () => {{
   .markdown-body img {{ max-width: 100%; height: auto; vertical-align: middle; }}
   .markdown-body hr {{ border: 0; border-top: 1px solid var(--line); margin: 20px 0; }}
   .markdown-body a {{ color: #58a6ff; text-decoration: none; }}
+  .markdown-body h1, .markdown-body h2, .markdown-body h3 {{ margin: 18px 0 10px; line-height: 1.3; }}
+  .markdown-body h1 {{ font-size: 1.75em; padding-bottom: 6px; border-bottom: 1px solid var(--line); }}
+  .markdown-body h2 {{ font-size: 1.35em; padding-bottom: 5px; border-bottom: 1px solid var(--line); }}
+  .markdown-body table {{ width: 100%; border-collapse: collapse; margin: 12px 0 16px; font-size: 13.5px; }}
+  .markdown-body th, .markdown-body td {{ border: 1px solid var(--line); padding: 6px 12px; }}
+  .markdown-body tbody tr:nth-child(2n) {{ background: var(--chrome); }}
+  .markdown-body code {{ background: var(--chrome); padding: 2px 5px; border-radius: 4px; font-size: 86%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+  .markdown-body pre {{ background: var(--chrome); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; overflow-x: auto; margin: 0 0 14px; }}
+  .markdown-body pre code {{ background: transparent; padding: 0; font-size: 12.5px; }}
+  .mf-code-lang {{ font-size: 10.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom: 4px; text-transform: uppercase; }}
+  .mf-alert {{ border-left: 3.5px solid #58a6ff; padding: 8px 14px; margin: 12px 0 16px; background: var(--chrome); border-radius: 0 6px 6px 0; }}
+  .mf-alert-tip {{ border-left-color: #3fb950; }}
+  .mf-alert-important {{ border-left-color: #a371f7; }}
+  .mf-alert-warning {{ border-left-color: #d29922; }}
+  .mf-alert-caution {{ border-left-color: #f85149; }}
+  .mf-alert-title {{ font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; margin-bottom: 4px; }}
+  .markdown-body details {{ margin: 8px 0 16px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }}
+  .markdown-body summary {{ cursor: pointer; font-size: 12.5px; color: var(--muted); }}
   .mf-missing {{ display: inline-block; padding: 8px 12px; border: 1px dashed #f85149; border-radius: 6px; color: #f85149; font-size: 12px; }}
   .mf-blocks-hdr {{ margin: 24px 0 10px; padding-top: 16px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }}
   .mf-slot-tag {{ margin: 12px 0 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); }}
@@ -4249,8 +4746,13 @@ def cmd_render(argv: list[str]) -> int:
         for name in sorted(PALETTES):
             print(name)
         return 0
+    if args.list_components:
+        for comp in list_components():
+            variants = ", ".join(comp.variants)
+            print(f"{comp.name} (default: {comp.default_variant}) -- variants: {variants}")
+        return 0
     if not args.spec:
-        print("error: spec path is required (or pass --list-palettes)", file=sys.stderr)
+        print("error: spec path is required (or pass --list-palettes / --list-components)", file=sys.stderr)
         return 2
 
     spec_path = Path(args.spec)
