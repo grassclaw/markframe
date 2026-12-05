@@ -22,6 +22,16 @@ Place shorthand markers like `<!-- markframe:block:module-cards -->` anywhere in
 
 <!-- markframe:block:table-native -->
 
+<!-- markframe:block:code-listing -->
+
+<!-- markframe:block:code-terminal -->
+
+<!-- markframe:block:code-diff -->
+
+<!-- markframe:block:code-split -->
+
+<!-- markframe:block:code-native -->
+
 ## Verification
 
 <!-- markframe:block:sec-verification -->

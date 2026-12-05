@@ -10,7 +10,7 @@
     ],
     "subtitle": "Combine hero headers, KPI strips, editorial section ribbons, architecture flows, and callout banners with named mid-README slots.",
     "chips": [
-      { "label": "5 Body Modules", "accent": "cyan" },
+      { "label": "6 Body Modules", "accent": "cyan" },
       { "label": "Named Slots", "accent": "blue" },
       { "label": "Dark + Light", "accent": "violet" }
     ],
@@ -41,8 +41,8 @@
       },
       {
         "label": "BODY MODULES",
-        "value": "5",
-        "detail": "table, stats, section & more",
+        "value": "6",
+        "detail": "table, code, stats, flow+",
         "accent": "teal"
       },
       {
@@ -108,7 +108,7 @@
       "index": "02",
       "eyebrow": "COMPOSITION",
       "title": "Editorial Mid-README Modules",
-      "meta": "7 BLOCK TYPES",
+      "meta": "8 BLOCK TYPES",
       "accent": "violet"
     },
     "module-cards": {
@@ -258,6 +258,110 @@
         ["table-booktabs", "booktabs", { "text": "Architecture", "url": "#architecture" }],
         ["table-spec", "spec", { "text": "Modules", "url": "#modules" }],
         ["table-matrix", "matrix", { "text": "Verification", "url": "#verification" }]
+      ]
+    },
+    "code-listing": {
+      "type": "code",
+      "variant": "listing",
+      "title": "markframe/pipeline.py",
+      "lang": "python",
+      "caption": "LISTING 1 — COMPONENT DISPATCH · TRANSPARENT BOOKTABS RULES & MARGIN NOTES",
+      "copy_fallback": true,
+      "lines": [
+        "from markframe.registry import resolve_variant",
+        "from markframe.components.table import render_table_svg",
+        "",
+        "def emit_table(spec: dict, palette: dict):",
+        { "text": "    variant = resolve_variant(\"table\", spec)", "highlight": true, "accent": "cyan", "note": "← defaults to 'booktabs'" },
+        { "text": "    if variant == \"native\":", "highlight": true, "accent": "teal", "note": "← 0 SVGs emitted, pure GFM" },
+        { "text": "        return None, render_table_native(spec)", "highlight": true, "accent": "teal" },
+        "    svg = render_table_svg(spec, palette)",
+        { "text": "    validate_svg(svg)  # XML & bounds gate", "note": "← fail-closed security gate" },
+        "    return svg, picture_tag(spec, copy_fallback=True)"
+      ]
+    },
+    "code-terminal": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "bash · markframe release gate",
+      "status": "EXIT 0 · VERIFIED",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — QUIET RECESSED HEADER (SPEC SIBLING) · COPYABLE COMMANDS BELOW",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "python3 scripts/render.py spec.json -o ./assets --check --clean", "note": "build & splice" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "rendered SVG module(s) into ./assets", "right": "14 ms" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "updated README.md (0 orphaned SVGs pruned)", "right": "idempotent" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "make check", "note": "fail-closed CI gate" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "verified assets matches spec.json (dark + warm-paper)" }
+      ]
+    },
+    "code-diff": {
+      "type": "code",
+      "variant": "diff",
+      "title": "spec.json",
+      "lang": "json",
+      "hunk": "@@ -12,6 +12,8 @@",
+      "old_start": 12,
+      "new_start": 12,
+      "caption": "DIFF 1 — MIGRATING A BOXED BLOCK TO TRANSPARENT BOOKTABS",
+      "lines": [
+        { "op": " ", "text": "  \"blocks\": {" },
+        { "op": " ", "text": "    \"modules-table\": {" },
+        { "op": "-", "text": "      \"type\": \"stats\",", "note": "replaced boxed KPI grid" },
+        { "op": "-", "text": "      \"items\": [ ... ]" },
+        { "op": "+", "text": "      \"type\": \"table\"," },
+        { "op": "+", "text": "      \"variant\": \"booktabs\",", "note": "← or 'native' for zero SVGs" },
+        { "op": "+", "text": "      \"copy_fallback\": true," },
+        { "op": "+", "text": "      \"columns\": [\"Module\", \"Variants\", \"Status\"]" },
+        { "op": " ", "text": "    }" },
+        { "op": " ", "text": "  }" }
+      ]
+    },
+    "code-split": {
+      "type": "code",
+      "variant": "split",
+      "caption": "COMPARE 1 — 2-COLUMN \\CMIDRULE SPLIT · SPEC VS GENERATED OUTPUT",
+      "left": {
+        "label": "Input · spec.json",
+        "lang": "json",
+        "lines": [
+          "\"modules-table\": {",
+          "  \"type\": \"table\",",
+          { "text": "  \"variant\": \"native\",", "highlight": true, "accent": "cyan" },
+          "  \"columns\": [\"Module\", \"Mode\"],",
+          "  \"rows\": [",
+          "    [\"table\", \"booktabs | native\"],",
+          "    [\"code\",  \"listing | native\"]",
+          "  ]",
+          "}"
+        ]
+      },
+      "right": {
+        "label": "Output · README.md (native)",
+        "lang": "md",
+        "accent": "cyan",
+        "lines": [
+          { "text": "<!-- markframe:block:modules-table -->", "dim": true },
+          { "text": "| Module | Mode |", "highlight": true, "accent": "teal" },
+          { "text": "| :--- | :--- |", "highlight": true, "accent": "teal" },
+          "| `table` | booktabs \\| native |",
+          "| `code` | listing \\| native |",
+          "",
+          { "text": "# 0 SVGs emitted · pure GFM", "dim": true }
+        ]
+      }
+    },
+    "code-native": {
+      "type": "code",
+      "variant": "native",
+      "lang": "bash",
+      "url": "#quick-start",
+      "caption": "Native fenced GFM variant -- zero SVGs emitted.",
+      "lines": [
+        "python3 scripts/render.py --list-components",
+        "make check"
       ]
     }
   },

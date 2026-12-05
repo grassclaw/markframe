@@ -119,6 +119,7 @@
       ],
       "rows": [
         ["table", "Transparent booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
+        ["code", "Monograph listing, quiet terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
         ["stats", "2–5 column KPI strip without external badge walls", "boxed, native", { "text": "verified", "accent": "teal" }],
         ["section", "Editorial chapter divider with index & metadata", "boxed, native", { "text": "verified", "accent": "teal" }],
         ["diagram", "2–5 stage pipeline flow with edge labels & status", "boxed, native", { "text": "verified", "accent": "teal" }],
@@ -164,9 +165,27 @@
       "type": "callout",
       "kind": "tip",
       "title": "Frame entire READMEs without breaking hand-written Markdown",
-      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice data tables, stats strips, section ribbons, flow diagrams, or callouts while keeping surrounding prose untouched.",
+      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice tables, code blocks, stats strips, section ribbons, diagrams, or callouts while keeping prose untouched.",
       "cta": "SEE EXAMPLE ↗",
       "url": "./examples/full-page/spec.json"
+    },
+    "quickstart-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "bash · markframe workflow",
+      "status": "EXIT 0 · 0 DEPS",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — SCAFFOLD, BUILD & VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "python3 scripts/render.py init /path/to/repo --render", "note": "zero-AI scaffold" },
+        { "kind": "cmd", "text": "python3 scripts/render.py preview spec.json", "note": "live dark/light" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "python3 scripts/render.py spec.json -o ./assets --update-readme README.md --check --clean" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "rendered SVG module(s) into ./assets & synced README.md" },
+        { "kind": "cmd", "text": "python3 scripts/render.py spec.json -o ./assets --update-readme README.md --verify --check-links" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "verified assets matches spec.json (0 drift, 0 broken links)" }
+      ]
     }
   },
   "attribution": false,

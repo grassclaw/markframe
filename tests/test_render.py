@@ -1675,7 +1675,7 @@ class TestMarkframe(unittest.TestCase):
     def test_component_registry_and_cli_list_components(self) -> None:
         comps = render.list_components()
         names = {c.name for c in comps}
-        for expected in ("hero", "nav", "stats", "section", "diagram", "callout", "table", "feature", "cards"):
+        for expected in ("hero", "nav", "stats", "section", "diagram", "callout", "table", "code", "feature", "cards"):
             self.assertIn(expected, names)
         for comp in comps:
             self.assertIn("native", comp.variants, f"{comp.name} must support 'native' variant")
@@ -1688,6 +1688,7 @@ class TestMarkframe(unittest.TestCase):
             check=True,
         )
         self.assertIn("table (default: booktabs) -- variants: booktabs, spec, matrix, native", res.stdout)
+        self.assertIn("code (default: listing) -- variants: listing, terminal, diff, split, native", res.stdout)
         self.assertIn("callout (default: boxed) -- variants: boxed, native", res.stdout)
 
     def test_table_all_variants_dark_and_light(self) -> None:
@@ -2088,6 +2089,361 @@ class TestMarkframe(unittest.TestCase):
             multi_tick = render._render_preview_inline_md("``double ` backtick``")
             self.assertEqual(multi_tick, "<code>double ` backtick</code>")
 
+    def test_code_all_variants_dark_and_light(self) -> None:
+        # 1. Listing variant (dark + light, transparent canvas, 3-digit line numbers, margin notes, copy_fallback + 4-backtick fence)
+        listing_spec = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "code": {
+                "variant": None,  # resolves to default 'listing'
+                "title": "markframe/demo.py",
+                "lang": "python",
+                "start_line": 99,
+                "caption": "LISTING 1 -- XML <safe> & DYNAMIC FENCE",
+                "copy_fallback": True,
+                "lines": [
+                    "def emit(x: int) -> str:",
+                    {"text": '    return "```" + str(x)  # <tag>', "highlight": True, "accent": "cyan", "note": "← embedded fence"},
+                    "    # trailing comment",
+                ],
+            },
+            "attribution": False,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "assets"
+            readme = Path(tmp) / "README.md"
+            written = render.build_from_spec(listing_spec, out_dir, readme_path=readme, check=True)
+            self.assertEqual({p.name for p in written}, {"code.svg", "code-light.svg"})
+            dark_svg = (out_dir / "code.svg").read_text(encoding="utf-8")
+            light_svg = (out_dir / "code-light.svg").read_text(encoding="utf-8")
+            self.assertIn('width="820"', dark_svg)
+            self.assertIn("&lt;tag&gt;", dark_svg)
+            self.assertIn(">99<", dark_svg)
+            self.assertIn(">100<", dark_svg)
+            self.assertIn("← embedded fence", dark_svg)
+            # Transparent canvas: no opaque outer dark card fill.
+            self.assertNotIn('fill="#070d1d"', dark_svg)
+            self.assertNotIn('fill="#0d162d"', dark_svg)
+            self.assertIn("#18181b", light_svg)
+            md_text = readme.read_text(encoding="utf-8")
+            self.assertIn("code-light.svg", md_text)
+            self.assertIn("<summary>Copy code</summary>", md_text)
+            # Embedded triple backtick must bump fence to 4 backticks per CommonMark §4.5.
+            self.assertIn("````python\n", md_text)
+            self.assertIn("\n````\n", md_text)
+
+        # 2. Terminal variant: copy_fallback emits ONLY runnable commands (no $ prompt or stdout).
+        term_spec = {
+            "palette": "github-slate",
+            "light_palette": "warm-paper",
+            "code": {
+                "variant": "terminal",
+                "title": "bash · gate",
+                "status": "EXIT 0",
+                "status_accent": "teal",
+                "copy_fallback": True,
+                "entries": [
+                    {"kind": "cmd", "text": "make check", "note": "run gate"},
+                    {"kind": "out", "marker": "✓", "accent": "teal", "text": "31 tests ok", "right": "0.8s"},
+                    {"kind": "sep"},
+                    {"kind": "cmd", "text": "python3 scripts/render.py --list-components"},
+                    "plain stdout line",
+                ],
+            },
+            "attribution": False,
+        }
+        t_svgs, t_md = render.render_bundle(term_spec, check=True)
+        self.assertEqual(set(t_svgs.keys()), {"code.svg", "code-light.svg"})
+        self.assertIn("EXIT 0", t_svgs["code.svg"])
+        self.assertIn("<summary>Copy runnable commands</summary>", t_md)
+        self.assertIn("```bash\nmake check\npython3 scripts/render.py --list-components\n```", t_md)
+        self.assertNotIn("31 tests ok", t_md)
+
+        # 3. Diff variant (+N/-M header ledger, dual line numbers, copy_fallback emits ```diff).
+        diff_spec = {
+            "palette": "spectral-navy",
+            "code": {
+                "variant": "diff",
+                "title": "spec.json",
+                "lang": "json",
+                "hunk": "@@ -10,3 +10,4 @@",
+                "old_start": 10,
+                "new_start": 10,
+                "copy_fallback": True,
+                "lines": [
+                    ' "a": 1,',
+                    {"op": "-", "text": ' "old": true,', "note": "removed"},
+                    {"op": "+", "text": ' "new": false,', "note": "added"},
+                    '+ "extra": "ok"',
+                ],
+            },
+            "attribution": False,
+        }
+        d_svgs, d_md = render.render_bundle(diff_spec, check=True)
+        self.assertIn("code.svg", d_svgs)
+        self.assertIn(">+2<", d_svgs["code.svg"])
+        self.assertIn(">-1<", d_svgs["code.svg"])
+        self.assertIn("```diff\n", d_md)
+        self.assertIn('- "old": true,', d_md)
+        self.assertIn('+ "new": false,', d_md)
+
+        # 4. Split variant (2-column \cmidrule spanners + native fallback with two titled fences).
+        split_spec = {
+            "palette": "spectral-navy",
+            "code": {
+                "variant": "split",
+                "copy_fallback": True,
+                "caption": "COMPARE -- GO VS YAML",
+                "left": {"label": "Go", "lang": "go", "code": "func main() {\n    // hi\n}"},
+                "right": {"label": "YAML", "lang": "yaml", "accent": "teal", "lines": ["mode: native", {"text": "deps: 0", "highlight": True}]},
+            },
+            "attribution": False,
+        }
+        s_svgs, s_md = render.render_bundle(split_spec, check=True)
+        self.assertIn("code.svg", s_svgs)
+        self.assertIn(">GO<", s_svgs["code.svg"])
+        self.assertIn(">YAML<", s_svgs["code.svg"])
+        self.assertIn("**Go**\n\n```go\n", s_md)
+        self.assertIn("**YAML**\n\n```yaml\n", s_md)
+
+        # 5. Native variant across all 4 data shapes emits ZERO SVGs and links caption safely.
+        for shape_name, code_obj, needle in (
+            (
+                "listing",
+                {"variant": "native", "lang": "sql", "code": "SELECT 1 -- ok", "caption": "SQL <q>", "url": "https://example.com/q"},
+                "```sql\nSELECT 1 -- ok\n```\n\n<sub>[SQL &lt;q&gt;](https://example.com/q)</sub>",
+            ),
+            (
+                "terminal",
+                {"variant": "native", "entries": [{"kind": "cmd", "text": "make check"}, {"kind": "out", "marker": "✓", "text": "ok"}]},
+                "```bash\n$ make check\n✓ ok\n```",
+            ),
+            (
+                "diff",
+                {"variant": "native", "lines": [{"op": "-", "text": "a"}, {"op": "+", "text": "b"}]},
+                "```diff\n-a\n+b\n```",
+            ),
+            (
+                "split",
+                {"variant": "native", "left": {"label": "L", "lang": "toml", "code": "k = 1"}, "right": {"label": "R", "lang": "text", "code": "ok"}},
+                "**L**\n\n```toml\nk = 1\n```\n\n**R**\n\n```text\nok\n```",
+            ),
+        ):
+            n_svgs, n_md = render.render_bundle({"code": code_obj, "attribution": False}, check=True)
+            self.assertEqual(n_svgs, {}, f"native {shape_name} emitted SVGs")
+            self.assertIn(needle, n_md)
+
+        # Multi-language tokenizer & strict O(N) ReDoS guard (B5: repeated escaped quotes on Python & JSON).
+        evil_line = '"' + '\\"' * 5000
+        for lg in ("python", "json"):
+            t0 = time.monotonic()
+            adv_svg = render.render_code(
+                {"variant": "listing", "lang": lg, "lines": [evil_line]},
+                render.PALETTES["spectral-navy"],
+            )
+            self.assertLess(time.monotonic() - t0, 0.25, f"{lg} tokenizer exceeded linear budget")
+            self.assertIn("<svg", adv_svg)
+        for lg, sample in (
+            ("toml", "[pkg]\nname = \"x\" # c"),
+            ("sql", "SELECT id FROM users -- c"),
+            ("rust", "pub fn run<'a, 'b>(c: char) -> bool { c == 'x' } // c"),
+            ("bash", "echo \"ok\" && make --check ./spec.json"),
+        ):
+            svg = render.render_code({"variant": "listing", "lang": lg, "code": sample}, render.PALETTES["spectral-navy"])
+            render.validate_svg(svg, f"code-{lg}.svg")
+            self.assertIn("<tspan", svg)
+
+        # Singular '1 line' default meta & split left.accent honored (Minors 2 & 4).
+        one_line_svg = render.render_code({"variant": "listing", "lang": "py", "lines": ["x = 1"]}, render.PALETTES["spectral-navy"])
+        self.assertIn(">PY · 1 LINE<", one_line_svg)
+        split_acc_svg = render.render_code(
+            {
+                "variant": "split",
+                "left": {"label": "L", "accent": "amber", "lines": ["a"]},
+                "right": {"label": "R", "accent": "teal", "lines": ["b"]},
+            },
+            render.PALETTES["spectral-navy"],
+        )
+        self.assertIn(f'fill="{render.PALETTES["spectral-navy"]["amber"]}"', split_acc_svg)
+
+        # B1: copy_fallback dispatches strictly on explicit variant even with stale sibling keys or extends override.
+        for b1_spec, expected_md, forbidden_md in (
+            (
+                {"code": {"variant": "listing", "copy_fallback": True, "lines": [{"op": "BOGUS", "text": "x = 1"}]}, "attribution": False},
+                "```\nx = 1\n```",
+                "BOGUS",
+            ),
+            (
+                {
+                    "code": {
+                        "variant": "listing",
+                        "copy_fallback": True,
+                        "entries": [{"kind": "cmd", "text": "wrong"}],
+                        "lines": ["right = 1"],
+                    },
+                    "attribution": False,
+                },
+                "```\nright = 1\n```",
+                "wrong",
+            ),
+            (
+                {"code": {"variant": "diff", "copy_fallback": True, "left": {}, "lines": ["+x"]}, "attribution": False},
+                "```diff\n+x\n```",
+                "**",
+            ),
+        ):
+            self.assertEqual(render.validate_layout(b1_spec), [])
+            _, b1_md = render.render_bundle(b1_spec, check=True)
+            self.assertIn(expected_md, b1_md)
+            self.assertNotIn(forbidden_md, b1_md)
+
+        # B4: split labels with </details> and <!-- markframe:end --> stay escaped inside <details> and survive splicing.
+        b4_spec = {
+            "palette": "spectral-navy",
+            "code": {
+                "variant": "split",
+                "copy_fallback": True,
+                "left": {"label": "A </details> <img src=x>", "lang": "text", "lines": ["a"]},
+                "right": {"label": "B <!-- markframe:end -->", "lang": "text", "lines": ["b"]},
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(b4_spec), [])
+        _, b4_md = render.render_bundle(b4_spec, check=True)
+        self.assertIn("**A &lt;/details&gt; &lt;img src=x&gt;**", b4_md)
+        self.assertIn("**B &lt;!-- markframe:end --&gt;**", b4_md)
+        self.assertNotIn("A </details>", b4_md)
+        self.assertNotIn("B <!-- markframe:end -->", b4_md)
+        spliced_once = render.splice_readme_markers("# Doc\n", b4_md)
+        spliced_twice = render.splice_readme_markers(spliced_once, b4_md)
+        self.assertEqual(spliced_once, spliced_twice)
+        # Preview renders escaped split labels cleanly without raw HTML or &amp;lt; double-escaping.
+        prev_split = render._render_preview_native_md(render.render_code_native(b4_spec["code"]))
+        self.assertIn("<strong>A &lt;/details&gt; &lt;img src=x&gt;</strong>", prev_split)
+        self.assertNotIn("&amp;lt;/details", prev_split)
+        self.assertNotIn("<img src=x", prev_split)
+
+        # M2: wide 2-char terminal marker dynamically shifts output text x (zero overlap).
+        wide_marker_spec = {
+            "code": {
+                "variant": "terminal",
+                "entries": [{"kind": "out", "marker": "警告", "text": "status line"}],
+            }
+        }
+        self.assertEqual(render.validate_layout(wide_marker_spec), [])
+        wm_svg = render.render_code(wide_marker_spec["code"], render.PALETTES["spectral-navy"])
+        self.assertNotIn('<text x="30" y="61"', wm_svg)
+        self.assertIn('<text x="46" y="61"', wm_svg)
+
+    def test_code_layout_validation_blocks_clean_and_links(self) -> None:
+        bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"code": {"variant": "bogus", "lines": ["x"]}}, "code.variant 'bogus' invalid"),
+            ({"blocks": {"c1": {"type": "code", "variant": "bogus", "lines": ["x"]}}}, "blocks.c1.variant 'bogus' invalid"),
+            ({"code": {"url": "javascript:alert(1)", "lines": ["x"]}}, "code.url uses disallowed"),
+            ({"code": {"alt": 99, "lines": ["x"]}}, "code.alt must be a string"),
+            ({"code": {"copy_fallback": "yes", "lines": ["x"]}}, "code.copy_fallback must be a boolean"),
+            ({"code": {"line_numbers": "false", "lines": ["x"]}}, "code.line_numbers must be a boolean"),
+            ({"code": {"accent": "neon-pink", "lines": ["x"]}}, "code.accent uses unknown color"),
+            ({"code": {"accent": "   ", "lines": ["x"]}}, "code.accent uses unknown color"),
+            ({"code": {"accent": " cyan ", "lines": ["x"]}}, "code.accent uses unknown color"),
+            ({"code": {"lines": [{"text": "x", "accent": " teal "}]}}, "code.lines[0].accent uses unknown color"),
+            ({"code": {"lines": []}}, "1 to 30 valid lines"),
+            ({"code": {"lines": ["x"] * 31}}, "1 to 30 valid lines"),
+            ({"code": {"lines": ["bad\nline"]}}, "1 to 30 valid lines"),
+            ({"code": {"lines": ["bad\x00char"]}}, "1 to 30 valid lines"),
+            ({"code": {"lines": ["bad\uffffchar"]}}, "1 to 30 valid lines"),
+            ({"code": {"code": "a\x0cb"}}, "1 to 30 valid lines"),
+            ({"code": {"title": "bad\x07title", "lines": ["x"]}}, "code.title contains XML-illegal"),
+            ({"code": {"caption": "bad\x00cap", "lines": ["x"]}}, "code.caption contains XML-illegal"),
+            ({"code": {"lines": [{"text": "ok", "note": "bad\x07note"}]}}, "1 to 30 valid lines"),
+            ({"code": {"start_line": 0, "lines": ["x"]}}, "code.start_line must be an integer >= 1"),
+            ({"code": {"start_line": True, "lines": ["x"]}}, "code.start_line must be an integer >= 1"),
+            ({"code": {"lines": ["x" * 115]}}, "code.lines[0] overflows"),
+            (
+                {"code": {"lines": [{"text": "x" * 80, "note": "← way too wide margin note for 820px"}]}},
+                "code + margin notes overflow 820px",
+            ),
+            ({"code": {"title": "T" * 120, "meta": "PYTHON", "lines": ["x"]}}, "collides with meta"),
+            ({"code": {"meta": "M" * 160, "lines": ["x"]}}, "code.meta overflows"),
+            ({"code": {"caption": "C" * 160, "lines": ["x"]}}, "code.caption overflows"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "sep"}]}}, "at least one 'cmd' or 'out'"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "bogus", "text": "x"}]}}, "valid terminal entries"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "cmd", "prompt": ">>>>>", "text": "x"}]}}, "prompt too wide"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "out", "marker": ">>>", "text": "x"}]}}, "marker too wide"),
+            ({"code": {"variant": "terminal", "title": "T" * 110, "status": "EXIT 0", "entries": [{"kind": "cmd", "text": "x"}]}}, "collides with status pill"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "cmd", "text": "x" * 115}]}}, "entries[0].text overflows"),
+            ({"code": {"variant": "terminal", "entries": [{"kind": "out", "marker": "警告", "text": "x" * 105}]}}, "entries[0].text overflows"),
+            ({"code": {"variant": "diff", "lines": [{"op": "!", "text": "x"}]}}, "valid diff lines"),
+            ({"code": {"variant": "diff", "old_start": -1, "lines": ["+x"]}}, "old_start must be an integer >= 1"),
+            ({"code": {"variant": "diff", "title": "f" * 110, "hunk": "@@ -1 +1 @@", "lines": ["+x"]}}, "collides with +1/-0"),
+            ({"code": {"variant": "diff", "lines": ["+" + "x" * 110]}}, "code.lines[0] overflows"),
+            ({"code": {"variant": "split", "left": {"label": "L", "lines": ["x"]}}}, "code.right must be an object"),
+            ({"code": {"variant": "split", "left": {"label": "L", "lines": ["x"] * 26}, "right": {"label": "R", "lines": ["y"]}}}, "1 to 25 lines"),
+            ({"code": {"variant": "split", "left": {"label": "L", "lines": ["x" * 65]}, "right": {"label": "R", "lines": ["y"]}}}, "overflows left pane"),
+            ({"blocks": {"c1": {"type": "code", "lines": []}}}, "blocks.c1.lines"),
+        ]
+        for idx, (spec, needle) in enumerate(bad_cases):
+            errs = "\n".join(render.validate_layout(spec))
+            self.assertIn(needle, errs, f"code bad_cases[{idx}] expected {needle!r}, got {errs!r}")
+        # M3: exact prefix (never duplicated 'code.code.variant').
+        self.assertNotIn("code.code.variant", "\n".join(render.validate_layout({"code": {"variant": "bogus", "lines": ["x"]}})))
+
+        # Non-string alt & newline-containing alt handled cleanly by derive_code_alt.
+        self.assertEqual(render.derive_code_alt({"alt": 123, "title": "a.py", "lang": "py"}), "a.py (py)")
+        self.assertEqual(render.derive_code_alt({"alt": "Line 1\nLine 2"}), "Line 1 Line 2")
+
+        # Named code blocks: splice, verify, --clean orphan pruning, SVG->native transition, and link checks.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out_dir = root / "assets"
+            out_dir.mkdir()
+            (out_dir / "code-stale.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            md = root / "README.md"
+            md.write_text("# Top\n\n<!-- markframe:block:snippet -->\n", encoding="utf-8")
+
+            svg_spec = {
+                "palette": "spectral-navy",
+                "light_palette": "warm-paper",
+                "blocks": {
+                    "snippet": {
+                        "type": "code",
+                        "variant": "listing",
+                        "lang": "python",
+                        "url": "#top",
+                        "lines": ["x = 1"],
+                    }
+                },
+                "attribution": False,
+            }
+            render.build_from_spec(svg_spec, out_dir, update_readme_path=md, check=True, clean=True, check_links=True)
+            self.assertFalse((out_dir / "code-stale.svg").exists())
+            self.assertTrue((out_dir / "code-snippet.svg").is_file())
+            self.assertTrue((out_dir / "code-snippet-light.svg").is_file())
+            self.assertEqual(render.verify_from_spec(svg_spec, out_dir, update_readme_path=md, check_links=True), [])
+
+            # Flip snippet to native: verify flags orphaned SVGs, --clean prunes them.
+            native_spec = json.loads(json.dumps(svg_spec))
+            native_spec["blocks"]["snippet"]["variant"] = "native"
+            pre = render.verify_from_spec(native_spec, out_dir, update_readme_path=md)
+            self.assertTrue(any("orphaned SVG" in d for d in pre))
+            render.build_from_spec(native_spec, out_dir, update_readme_path=md, check=True, clean=True, check_links=True)
+            self.assertFalse((out_dir / "code-snippet.svg").exists())
+            self.assertFalse((out_dir / "code-snippet-light.svg").exists())
+            self.assertIn("```python\nx = 1\n```", md.read_text(encoding="utf-8"))
+
+            # Broken links in top-level and block code.url fail validate_links.
+            bad_links = {
+                "code": {"variant": "native", "url": "./nope.py", "lines": ["x = 1"]},
+                "blocks": {"c1": {"type": "code", "variant": "native", "url": "#missing", "lines": ["y = 2"]}},
+            }
+            lerrs = render.validate_links(bad_links, root, readme_text="# Top\n")
+            self.assertEqual(len(lerrs), 2, lerrs)
+
+        # Preview dynamic 4-backtick fence must not close early on inner ``` or 4-space indented ```` lines.
+        prev_4tick = render._render_preview_native_md("````markdown\n```python\nx = 1\n```\n    ````\nstill inside\n````")
+        self.assertEqual(prev_4tick.count("<pre><code>"), 1)
+        self.assertIn("still inside", prev_4tick)
+
     def test_preview_renders_body_modules_and_named_blocks(self) -> None:
         full_spec = ROOT / "examples" / "full-page" / "spec.json"
         html_doc, svgs = render.build_preview_html(full_spec, standalone=True)
@@ -2095,7 +2451,10 @@ class TestMarkframe(unittest.TestCase):
         self.assertIn("Named mid-README blocks", html_doc)
         self.assertIn("&lt;!-- markframe:block:pipeline-flow --&gt;", html_doc)
         self.assertIn("&lt;!-- markframe:block:table-booktabs --&gt;", html_doc)
+        self.assertIn("&lt;!-- markframe:block:code-listing --&gt;", html_doc)
         self.assertIn("<details><summary>Copy as Markdown</summary>", html_doc)
+        self.assertIn("<details><summary>Copy code</summary>", html_doc)
+        self.assertIn("<details><summary>Copy runnable commands</summary>", html_doc)
         self.assertIn("<table><thead>", html_doc)
         for fname in (
             "stats.svg",
@@ -2108,10 +2467,16 @@ class TestMarkframe(unittest.TestCase):
             "table-table-booktabs-light.svg",
             "table-table-spec.svg",
             "table-table-matrix.svg",
+            "code-code-listing.svg",
+            "code-code-listing-light.svg",
+            "code-code-terminal.svg",
+            "code-code-diff.svg",
+            "code-code-split.svg",
         ):
             self.assertIn(fname, svgs)
-        # table-native uses variant='native', so no SVG must be emitted for it.
+        # table-native and code-native use variant='native', so no SVGs must be emitted for them.
         self.assertNotIn("table-table-native.svg", svgs)
+        self.assertNotIn("code-code-native.svg", svgs)
 
     def test_json_schema_matches_palettes_and_nested_specs(self) -> None:
         schema = json.loads((ROOT / "spec.schema.json").read_text(encoding="utf-8"))
@@ -2133,6 +2498,12 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(set(defs["navVariant"]["enum"]), set(render.get_component("nav").variants))
         self.assertEqual(set(defs["tableVariant"]["enum"]), set(render.get_component("table").variants))
         self.assertEqual(set(render.TABLE_VARIANTS), set(render.get_component("table").variants))
+        self.assertEqual(set(defs["codeVariant"]["enum"]), set(render.get_component("code").variants))
+        self.assertEqual(set(render.CODE_VARIANTS), set(render.get_component("code").variants))
+        term_obj = next(v for v in defs["terminalEntry"]["oneOf"] if v.get("type") == "object")
+        self.assertEqual(set(term_obj["properties"]["kind"]["enum"]), set(render.TERMINAL_KINDS))
+        code_line_obj = next(v for v in defs["codeLine"]["oneOf"] if v.get("type") == "object")
+        self.assertEqual(set(code_line_obj["properties"]["op"]["enum"]), set(render.DIFF_OPS))
         for cname in ("stats", "section", "diagram", "callout", "feature", "cards"):
             self.assertEqual(set(defs["boxedOrNativeVariant"]["enum"]), set(render.get_component(cname).variants))
         col_obj = next(v for v in defs["tableColumn"]["oneOf"] if v.get("type") == "object")
