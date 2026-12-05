@@ -45,7 +45,7 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 </p>
 <!-- markframe:block:modules-table:end -->
 
-The `table` component builds from Markdown outwards on a transparent `820px` canvas (`booktabs` PDF rules, `spec` 2-line reference sheets, `matrix` column spanners + Tufte micro-bars, or `native` GFM) with optional `"copy_fallback": true` for collapsible Markdown copy-paste.
+The `table` (`booktabs`, `spec`, `matrix`, `native`) and `code` (`listing`, `terminal`, `diff`, `split`, `native`) components build from Markdown outwards on a transparent `820px` canvas with optional `"copy_fallback": true` for collapsible Markdown/command copy-paste.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
@@ -73,29 +73,28 @@ On the first `--update-readme` run, `markframe` expands the shorthand into paire
 
 Requires Python 3.9+ with zero third-party packages.
 
+<!-- markframe:block:quickstart-cli:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/code-quickstart-cli-light.svg"/><img src="./assets/code-quickstart-cli.svg" width="100%" alt="SESSION 1 — SCAFFOLD, BUILD &amp; VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS"/></picture>
+</p>
+
+<details>
+<summary>Copy runnable commands</summary>
+
 ```bash
-# 1. Scaffold a layout- and link-valid starter spec deterministically (zero AI)
-python3 scripts/render.py init /path/to/repo --render --update-readme /path/to/repo/README.md
+python3 scripts/render.py init /path/to/repo --render
+python3 scripts/render.py preview spec.json
+python3 scripts/render.py spec.json -o ./assets --update-readme README.md --check --clean
+python3 scripts/render.py spec.json -o ./assets --update-readme README.md --verify --check-links
+```
 
-# 2. Extract a shared org theme from CSS custom properties (optional)
+</details>
+<!-- markframe:block:quickstart-cli:end -->
+
+Optional shared org theme extraction from CSS tokens:
+
+```bash
 python3 scripts/render.py theme --from-css ./site/tokens.css -o ./theme.json
-
-# 3. Preview live with GitHub Dark/Dimmed/Light & 896px/640px/390px viewports
-python3 scripts/render.py preview ./brand/readme/spec.json
-
-# 4. Update only the marked header block of an existing README + prune orphans
-python3 scripts/render.py brand/readme/spec.json \
-  -o ./brand/readme \
-  --asset-prefix ./brand/readme \
-  --update-readme README.md \
-  --check --clean --check-links
-
-# 5. CI drift gate (exits non-zero if SVGs, README block, layout, or links drift)
-python3 scripts/render.py brand/readme/spec.json \
-  -o ./brand/readme \
-  --asset-prefix ./brand/readme \
-  --update-readme README.md \
-  --verify --check-links
 ```
 
 Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, and `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching.

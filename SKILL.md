@@ -61,7 +61,7 @@ stock Markdown or `shields.io` badge soup.
    marked with `<!-- markframe:block:<id> -->` (which expand on first run into paired
    `<!-- markframe:block:<id>:start -->` / `<!-- markframe:block:<id>:end -->` blocks),
    leaving surrounding prose, quickstarts, and tables untouched. Define named blocks in
-   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|feature|cards", ... } }`
+   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|feature|cards", ... } }`
    to frame entire READMEs instead of only the top header. Set `"divider": true` in
    `spec.json` to include a trailing `---` divider when `footer_lines` and `attribution`
    are omitted.
@@ -104,6 +104,12 @@ stock Markdown or `shields.io` badge soup.
   fit their span; optional `bar` values must be in `[0.0, 1.0]`; optional `copy_fallback: true`
   emits a collapsible `<details>` GFM table. SVG table variants are transparent directly on GitHub's
   canvas, so pair with `"light_palette": "warm-paper"` when targeting both dark and light GitHub themes.
+- Code block (`820px` wide, Markdown-matched type scale): `variant` in `listing|terminal|diff|split|native`
+  (default `listing`); 1–30 lines/entries (`split`: 1–25 lines per 400px pane); transparent canvas
+  matching `booktabs`/`spec`/`matrix` tables; enforces horizontal pixel bounds for line numbers,
+  code text, Tufte margin annotations, recessed terminal status pills, diff `+N/-M` headers, and split
+  spanners; optional `copy_fallback: true` emits a collapsible `<details>` fenced GFM block (and for
+  `terminal`, emits only the clean runnable commands without prompts or stdout).
 - Universal `native` variant: every registered component (`python3 scripts/render.py --list-components`)
   supports `"variant": "native"` (plus top-level `"nav_variant": "native"` and `"cards_variant": "native"`),
   emitting pure GitHub-Flavored Markdown with zero SVG files generated.
@@ -111,5 +117,5 @@ stock Markdown or `shields.io` badge soup.
   runs inside HTML comments), and every `<!-- markframe:block:<id> -->` marker outside Markdown
   code fences/backticks must reference a defined block ID. For blocks-only specs that should not
   prepend a top `<!-- markframe:start -->` block, set `"attribution": false`. Note that `--clean`
-  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table` and
-  `(nav|card|feature|stats|section|diagram|callout|table)-*.svg` in `--out`.
+  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table|code` and
+  `(nav|card|feature|stats|section|diagram|callout|table|code)-*.svg` in `--out`.

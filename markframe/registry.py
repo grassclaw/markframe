@@ -118,6 +118,14 @@ register_component(
 )
 register_component(
     ComponentSpec(
+        name="code",
+        default_variant="listing",
+        variants=("listing", "terminal", "diff", "split", "native"),
+        summary="Markdown-outwards code block: editorial listing, quiet terminal, semantic diff, split compare, or native GFM.",
+    )
+)
+register_component(
+    ComponentSpec(
         name="feature",
         default_variant="boxed",
         variants=("boxed", "native"),

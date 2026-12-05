@@ -74,6 +74,10 @@
       "type": "string",
       "enum": ["booktabs", "spec", "matrix", "native"]
     },
+    "codeVariant": {
+      "type": "string",
+      "enum": ["listing", "terminal", "diff", "split", "native"]
+    },
     "cardItem": {
       "type": "object",
       "additionalProperties": false,
@@ -326,6 +330,98 @@
         "alt": { "type": "string" }
       }
     },
+    "codeLine": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "op": { "type": "string", "enum": ["+", "-", " "] },
+            "highlight": { "type": "boolean" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "dim": { "type": "boolean" },
+            "note": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "terminalEntry": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["cmd", "out", "sep"] },
+            "text": { "type": "string" },
+            "prompt": { "type": "string", "maxLength": 4 },
+            "note": { "type": "string" },
+            "marker": { "type": "string", "maxLength": 2 },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "right": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "codePane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "lang": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "code": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/codeLine" }
+        }
+      }
+    },
+    "codeModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Markdown-outwards code block: transparent listing, quiet terminal transcript, semantic diff, split compare, or native GFM fence.",
+      "properties": {
+        "variant": { "$ref": "#/$defs/codeVariant" },
+        "title": { "type": "string" },
+        "meta": { "type": "string" },
+        "lang": { "type": "string" },
+        "code": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/codeLine" }
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/terminalEntry" }
+        },
+        "left": { "$ref": "#/$defs/codePane" },
+        "right": { "$ref": "#/$defs/codePane" },
+        "hunk": { "type": "string" },
+        "status": { "type": "string" },
+        "status_accent": { "$ref": "#/$defs/colorToken" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "line_numbers": { "type": "boolean", "default": true },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "old_start": { "type": "integer", "minimum": 1 },
+        "new_start": { "type": "integer", "minimum": 1 },
+        "caption": { "type": "string" },
+        "copy_fallback": { "type": "boolean", "default": false },
+        "url": { "type": "string" },
+        "alt": { "type": "string" }
+      }
+    },
     "blockEntry": {
       "description": "Named mid-README module spliced at <!-- markframe:block:<id> --> markers (or null to drop an inherited block).",
       "oneOf": [
@@ -427,6 +523,45 @@
               "type": "array",
               "items": { "$ref": "#/$defs/tableGroup" }
             },
+            "caption": { "type": "string" },
+            "copy_fallback": { "type": "boolean", "default": false },
+            "url": { "type": "string" },
+            "alt": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "code" },
+            "variant": { "$ref": "#/$defs/codeVariant" },
+            "title": { "type": "string" },
+            "meta": { "type": "string" },
+            "lang": { "type": "string" },
+            "code": { "type": "string" },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 30,
+              "items": { "$ref": "#/$defs/codeLine" }
+            },
+            "entries": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 30,
+              "items": { "$ref": "#/$defs/terminalEntry" }
+            },
+            "left": { "$ref": "#/$defs/codePane" },
+            "right": { "$ref": "#/$defs/codePane" },
+            "hunk": { "type": "string" },
+            "status": { "type": "string" },
+            "status_accent": { "$ref": "#/$defs/colorToken" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "line_numbers": { "type": "boolean", "default": true },
+            "start_line": { "type": "integer", "minimum": 1 },
+            "old_start": { "type": "integer", "minimum": 1 },
+            "new_start": { "type": "integer", "minimum": 1 },
             "caption": { "type": "string" },
             "copy_fallback": { "type": "boolean", "default": false },
             "url": { "type": "string" },
@@ -636,6 +771,7 @@
     "diagram": { "$ref": "#/$defs/diagramModule" },
     "callout": { "$ref": "#/$defs/calloutModule" },
     "table": { "$ref": "#/$defs/tableModule" },
+    "code": { "$ref": "#/$defs/codeModule" },
     "sections": {
       "type": "array",
       "description": "Optional editorial section ribbons rendered in the main README block.",
