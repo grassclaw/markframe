@@ -84,11 +84,13 @@
     },
     "diagramPreference": {
       "type": "string",
-      "enum": ["auto", "svg", "mermaid"]
+      "enum": ["auto", "svg", "mermaid"],
+      "description": "Repo-level default routing preference when a diagram omits variant ('auto' and 'svg' render compact flows/layers as SVG and route complex/branching graphs to Mermaid; 'mermaid' routes all diagrams without an explicit variant to native Mermaid)."
     },
     "diagramKind": {
       "type": "string",
-      "enum": ["flowchart", "sequence", "state", "er", "graph"]
+      "enum": ["flowchart", "sequence", "state", "er", "graph"],
+      "description": "Diagram type hint. Non-flowchart kinds route to native Mermaid; supply a 'mermaid' body for sequence, state, ER, or custom graph syntax."
     },
     "cardItem": {
       "type": "object",
@@ -723,7 +725,13 @@
     },
     "nav_variant": { "$ref": "#/$defs/navVariant" },
     "cards_variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
-    "diagram_preference": { "$ref": "#/$defs/diagramPreference" },
+    "diagram_preference": {
+      "oneOf": [
+        { "$ref": "#/$defs/diagramPreference" },
+        { "type": "null" }
+      ],
+      "description": "Optional repo-level default diagram routing preference (or null to clear an inherited preference)."
+    },
     "hero": {
       "type": "object",
       "additionalProperties": false,

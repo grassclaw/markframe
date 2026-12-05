@@ -2555,6 +2555,37 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(set(override_svgs.keys()), {"diagram.svg"})
         self.assertIn('width="820"', override_svgs["diagram.svg"])
 
+        # Explicit variant='auto' also overrides diagram_preference='mermaid', opting back into compact-or-Mermaid routing.
+        self.assertEqual(
+            render.resolve_diagram_variant({"variant": "auto", "nodes": base_nodes}, preference="mermaid"),
+            "schematic",
+        )
+        self.assertEqual(
+            render.resolve_diagram_variant(
+                {"variant": "auto", "nodes": [{"title": f"N{i}"} for i in range(6)]},
+                preference="mermaid",
+            ),
+            "native",
+        )
+        auto_override_svgs, _ = render.render_bundle(
+            {
+                "diagram_preference": "mermaid",
+                "diagram": {"variant": "auto", "nodes": base_nodes},
+                "attribution": False,
+            },
+            check=True,
+        )
+        self.assertEqual(set(auto_override_svgs.keys()), {"diagram.svg"})
+        # 5-8 layers implicitly route to native Mermaid even when variant and diagram_preference are omitted.
+        self.assertEqual(
+            render.resolve_diagram_variant(
+                {"layers": [{"label": f"L{i}", "items": ["x"]} for i in range(5)]}
+            ),
+            "native",
+        )
+        with self.assertRaises(ValueError):
+            render.resolve_diagram_variant([])  # type: ignore[arg-type]
+
         # diagram_preference='svg' routes linear nodes to schematic, yet still routes branching edges to native Mermaid.
         pref_svg_svgs, _ = render.render_bundle(
             {"diagram_preference": "svg", "diagram": {"nodes": base_nodes}, "attribution": False},
@@ -2629,12 +2660,27 @@ class TestMarkframe(unittest.TestCase):
             ({"diagram": {"variant": "schematic", "nodes": [{"title": "X" * 60}, {"title": "B"}]}}, "diagram.nodes[0].title overflows"),
             ({"diagram": {"variant": "schematic", "nodes": [{"title": "A", "arrow_label": "TOO_WIDE_LABEL"}, {"title": "B"}]}}, "diagram.nodes[0].arrow_label overflows"),
             ({"diagram": {"variant": "layers", "layers": [{"label": "ONLY_ONE", "items": ["x"]}]}}, "2 to 4 valid layer objects"),
+            ({"diagram": {"variant": "layers", "layers": [{"label": "L1", "items": []}, {"label": "L2", "items": ["ok"]}]}}, "2 to 4 valid layer objects"),
+            ({"diagram": {"variant": "layers", "layers": [{"label": "L1", "items": ["a", "b", "c", "d", "e", "f", "g"]}, {"label": "L2", "items": ["ok"]}]}}, "2 to 4 valid layer objects"),
+            ({"diagram": {"variant": "layers", "title": "A" * 100, "meta": "B" * 30, "layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.title collides with meta"),
+            ({"diagram": {"variant": "layers", "caption": "C" * 160, "layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.caption overflows"),
+            ({"diagram": {"variant": "layers", "layers": [{"label": "L" * 40, "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.layers[0].label overflows"),
+            ({"diagram": {"variant": "layers", "layers": [{"label": "L1", "sub": "S" * 50, "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.layers[0].sub overflows"),
+            ({"diagram": {"variant": "layers", "layers": [{"label": "ARCHITECTURAL_INGEST_TIER_01", "tag": "PRODUCTION_VERIFIED_GATES_X", "items": ["a", "b", "c", "d", "e", "f"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.layers[0].items too cramped"),
             ({"diagram": {"variant": "layers", "layers": [{"label": "L1", "items": ["X" * 90]}, {"label": "L2", "items": ["ok"]}]}}, "diagram.layers[0].items[0] overflows"),
             ({"diagram": {"variant": "layers", "layers": [{"label": "L1", "tag": "T" * 40, "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.layers[0].tag overflows"),
+            ({"diagram": {"layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}], "edges": "garbage"}}, "diagram.edges is not supported on layers diagrams"),
+            ({"diagram": {"variant": "native", "layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}], "edges": [{"from": 0, "to": 1}]}}, "diagram.edges is not supported on layers diagrams"),
             ({"diagram": {"variant": "native", "nodes": [{"title": "A"}, {"title": "B"}], "edges": [{"from": 0, "to": 99}]}}, "diagram.edges must be a non-empty list"),
+            ({"diagram": {"variant": "native", "nodes": [{"title": "A"}, {"title": "B"}], "edges": [{"from": -1, "to": 1}]}}, "diagram.edges must be a non-empty list"),
+            ({"diagram": {"variant": "native", "nodes": [{"title": "A"}, {"title": "B"}], "edges": [{"from": True, "to": 1}]}}, "diagram.edges must be a non-empty list"),
+            ({"diagram": {"variant": "native", "nodes": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}], "edges": [{"from": "a", "to": "missing"}]}}, "diagram.edges must be a non-empty list"),
+            ({"diagram": {"variant": "native", "nodes": [{"title": "A"}, {"title": "B"}], "edges": []}}, "diagram.edges must be a non-empty list"),
             ({"diagram": {"variant": "native", "nodes": [{"id": "dup", "title": "A"}, {"id": "dup", "title": "B"}]}}, "diagram.nodes[1].id duplicates 'dup'"),
             ({"diagram": {"variant": "native", "layers": [{"label": "L1", "accent": " bad ", "items": ["x"]}, {"label": "L2", "items": ["y"]}]}}, "diagram.layers[0].accent uses unknown color"),
             ({"diagram": {"variant": "boxed", "nodes": [{"title": "A", "accent": " teal "}, {"title": "B"}]}}, "diagram.nodes[0].accent uses unknown color"),
+            ({"diagram": {"variant": "boxed", "title": None, "caption": "C" * 112, "nodes": [{"title": "A"}, {"title": "B"}]}}, "diagram.title collides with caption"),
+            ({"diagram": {"variant": "boxed", "nodes": [{"title": None}, {"title": "B"}]}}, "diagram.nodes[0].title is required"),
         ]
         for idx, (spec, needle) in enumerate(bad_cases):
             errs = "\n".join(render.validate_layout(spec))
@@ -2643,16 +2689,95 @@ class TestMarkframe(unittest.TestCase):
             "diagram.diagram.variant",
             "\n".join(render.validate_layout({"diagram": {"variant": "bogus", "nodes": [{"title": "A"}, {"title": "B"}]}})),
         )
+        # layers + bogus edges must stay routed to layers (not silently hijacked to native).
+        self.assertEqual(
+            render.resolve_diagram_variant(
+                {"layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}], "edges": "garbage"}
+            ),
+            "layers",
+        )
+        # Boxed null-field parity: caption=None must not cause false collision; null node fields never emit >None<.
+        boxed_null_spec = {
+            "diagram": {
+                "variant": "boxed",
+                "interactive": True,
+                "title": "A" * 100,
+                "caption": None,
+                "status": None,
+                "nodes": [
+                    {"title": "A", "sub": None, "arrow_label": None},
+                    {"title": "B", "sub1": None, "sub2": None},
+                ],
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(boxed_null_spec), [])
+        bn_svgs, bn_md = render.render_bundle(boxed_null_spec, check=True)
+        self.assertNotIn(">None<", bn_svgs["diagram.svg"])
+        self.assertIn('N0["A"]', bn_md)
+        self.assertNotIn("None", bn_md)
+        # Falsy 0 label must render identically in SVG (>0<) and Mermaid (N0["0<br/>zero"]).
+        zero_spec = {
+            "diagram": {
+                "variant": "schematic",
+                "interactive": True,
+                "nodes": [{"title": 0, "sub": "zero"}, {"title": "B"}],
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(zero_spec), [])
+        z_svgs, z_md = render.render_bundle(zero_spec, check=True)
+        self.assertIn(">0<", z_svgs["diagram.svg"])
+        self.assertIn('N0["0<br/>zero"]', z_md)
         # Mermaid labels must escape raw HTML while keeping <br/> line breaks intact.
         mmd_safe = render.render_diagram_native(
             {"nodes": [{"title": "A <script>", "sub": "x & y", "arrow_label": "a>b"}, {"title": "B"}]}
         )
         self.assertIn('N0["A &lt;script&gt;<br/>x &amp; y"]', mmd_safe)
         self.assertIn("N0 -->|a&gt;b| N1", mmd_safe)
+        # Direct-call guards on render_diagram_boxed and render_diagram_native.
         with self.assertRaises(ValueError):
             render.render_diagram_boxed({"nodes": [{"title": "A"}, "not-a-dict"]}, render.PALETTES["spectral-navy"])
         with self.assertRaises(ValueError):
-            render.render_diagram_native({"nodes": [{"title": "A"}, "not-a-dict"]})
+            render.render_diagram_boxed({"nodes": [{"title": None}, {"title": "B"}]}, render.PALETTES["spectral-navy"])
+        for bad_native in (
+            {"nodes": [{"title": "A"}, "not-a-dict"]},
+            {"nodes": [{"title": ""}, {"title": "B"}]},
+            {"title": "ok\x00bad", "nodes": [{"title": "A"}, {"title": "B"}]},
+            {"nodes": [{"title": "A\x07B"}, {"title": "C"}]},
+            {"layers": [{"label": f"L{i}", "items": ["x"]} for i in range(9)]},
+            {"layers": [{"label": "L1", "items": ["x"]}, {"label": "L2", "items": ["y"]}], "edges": "garbage"},
+            {"nodes": [{"title": f"N{i}"} for i in range(21)]},
+        ):
+            with self.assertRaises(ValueError, msg=f"expected ValueError for {bad_native!r}"):
+                render.render_diagram_native(bad_native)
+        # Security/breakout round-trip: markers, </details>, and <script> inside mermaid cannot break README or preview.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out_dir = root / "assets"
+            md_path = root / "README.md"
+            spec_path = root / "spec.json"
+            md_path.write_text("# Doc\n\n<!-- markframe:block:arch -->\n\nTail prose.\n", encoding="utf-8")
+            breakout_spec = {
+                "blocks": {
+                    "arch": {
+                        "type": "diagram",
+                        "variant": "schematic",
+                        "interactive": True,
+                        "nodes": [{"title": "A"}, {"title": "B"}],
+                        "mermaid": "flowchart LR\n  %% <!-- markframe:block:arch:end -->\n  %% </details>\n  A[\"<script>alert(1)</script>\"] --> B",
+                    }
+                },
+                "attribution": False,
+            }
+            spec_path.write_text(json.dumps(breakout_spec), encoding="utf-8")
+            render.build_from_spec(breakout_spec, out_dir, update_readme_path=md_path, check=True)
+            self.assertEqual(render.verify_from_spec(breakout_spec, out_dir, update_readme_path=md_path), [])
+            rendered_md = md_path.read_text(encoding="utf-8")
+            self.assertTrue(rendered_md.rstrip().endswith("Tail prose."))
+            prev_html, _ = render.build_preview_html(spec_path, standalone=True)
+            self.assertNotIn("<script>alert(1)</script>", prev_html)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", prev_html)
         # Diagram links checked via collect_diagram_urls in validate_links.
         with tempfile.TemporaryDirectory() as tmp:
             link_errs = render.validate_links(

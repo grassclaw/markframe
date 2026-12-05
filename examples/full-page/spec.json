@@ -164,7 +164,7 @@
       "rows": [
         ["hero", "Top visual anchor & lockup", "framed, native", { "text": "verified", "accent": "teal" }],
         ["table", "Markdown-outwards data tables", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
-        ["diagram", "Multi-stage pipeline figure", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["diagram", "Multi-stage pipeline figure", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
         ["callout", "Semantic editorial notice", "boxed, native", { "text": "verified", "accent": "teal" }]
       ]
     },
