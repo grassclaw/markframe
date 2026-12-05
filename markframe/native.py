@@ -148,49 +148,10 @@ def render_section_native(section: dict[str, Any]) -> str:
     return "\n\n".join(out)
 
 
-def _mermaid_label(text: Any) -> str:
-    return re.sub(r"\s+", " ", str(text or "")).replace("`", "'").replace('"', "'").replace("|", "/").strip()
-
-
 def render_diagram_native(diagram: dict[str, Any]) -> str:
-    nodes = [n for n in (diagram.get("nodes") or []) if isinstance(n, dict)]
-    if not nodes:
-        return ""
-    lines = ["```mermaid", "flowchart LR"]
-    for idx, node in enumerate(nodes):
-        nid = f"N{idx}"
-        title = _mermaid_label(node.get("title"))
-        sub1 = _mermaid_label(node.get("sub1"))
-        sub2 = _mermaid_label(node.get("sub2"))
-        sub = _mermaid_label(node.get("sub"))
-        parts = [title]
-        if sub1 or sub2:
-            parts.extend(p for p in (sub1, sub2) if p)
-        elif sub:
-            parts.append(sub)
-        label = "<br/>".join(parts)
-        lines.append(f'  {nid}["{label}"]')
-    for idx in range(len(nodes) - 1):
-        edge = _mermaid_label(nodes[idx].get("arrow_label"))
-        if edge:
-            lines.append(f"  N{idx} -->|{edge}| N{idx + 1}")
-        else:
-            lines.append(f"  N{idx} --> N{idx + 1}")
-    lines.append("```")
+    from markframe.components.diagram import render_diagram_native as _render_diagram_native
 
-    caption_parts = [
-        p
-        for p in (
-            _escape_sub_text(diagram.get("title")),
-            _escape_sub_text(diagram.get("caption")),
-            _escape_sub_text(diagram.get("status")),
-        )
-        if p
-    ]
-    if caption_parts:
-        lines.append("")
-        lines.append(f"<sub>{_md_link(' · '.join(caption_parts), diagram.get('url'))}</sub>")
-    return "\n".join(lines)
+    return _render_diagram_native(diagram)
 
 
 def render_callout_native(callout: dict[str, Any]) -> str:
