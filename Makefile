@@ -2,9 +2,9 @@
 
 check:
 	python3 -m unittest discover -s tests -v
-	python3 scripts/render.py examples/security-architect/spec.json -o /tmp/markframe-example-check --readme /tmp/markframe-example-check/README.md --check
-	python3 scripts/render.py spec.json -o /tmp/markframe-self-check --check
-	rm -rf /tmp/markframe-example-check /tmp/markframe-self-check
+	tmp_dir=$$(mktemp -d); trap 'rm -rf "$$tmp_dir"' EXIT; \
+		python3 scripts/render.py examples/security-architect/spec.json -o "$$tmp_dir" --readme "$$tmp_dir/README.md" --check
+	python3 scripts/render.py spec.json -o ./assets --update-readme README.md --verify --check-links
 
 render-self:
-	python3 scripts/render.py spec.json -o ./assets --check
+	python3 scripts/render.py spec.json -o ./assets --update-readme README.md --check --clean --check-links

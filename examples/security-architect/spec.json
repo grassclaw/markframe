@@ -1,4 +1,5 @@
 {
+  "$schema": "../../spec.schema.json",
   "palette": "obsidian-emerald",
   "hero": {
     "eyebrow": "SYSTEMS & SECURITY ENGINEERING",

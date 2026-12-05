@@ -32,45 +32,55 @@ stock Markdown or `shields.io` badge soup.
 
 ## Workflow
 
-1. **Gather the spec.** Collect from the user (or existing docs/site CSS):
-   - Palette preset (`spectral-navy`, `github-slate`, `obsidian-emerald`, `warm-paper`)
-     plus optional custom hex overrides matching the user's site.
-   - Hero block: optional emblem tile (`mark` via inline `path` or local `svg_file`) + `wordmark`,
-     eyebrow, 1-2 line headline, 1-2 line subtitle, up to 3 chips, and an
-     optional 3-node schematic (`left -> center -> right` + bottom telemetry line).
-   - Navigation pills: 3-6 compact links (`label`, `url`, `accent` key).
-   - Optional flagship feature card (`feature`): spotlight for a thesis, whitepaper, or
-     primary product with 2-4 bento sub-cards.
-   - 2-column showcase cards (`cards`): 2, 4, or 6 cards with eyebrow, title, 2-line
-     description, footer tag, accent key, and link URL.
-   - Compact footer lines (real clickable Markdown links).
-2. **Write a declarative JSON spec** (see `examples/security-architect/spec.json` or the
-   root `spec.json` in this repo).
-3. **Render and validate:**
+1. **Scaffold deterministically first (zero AI boilerplate).**
+   - Extract shared org tokens once if a brand CSS file exists:
+     `python3 scripts/render.py theme --from-css tokens.css -o theme.json`
+   - Scaffold a valid starter `spec.json` from repo manifests, README headings, docs, and brand marks:
+     `python3 scripts/render.py init /path/to/repo --extends ../theme.json`
+     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`).
+   - Reference `"$schema"` ([spec.schema.json](spec.schema.json)) for editor validation, and use plain strings (or `"auto_wrap": true`) for subtitles, card descriptions, and feature pillar bodies so `render.py` wraps lines deterministically using proportional glyph metrics instead of manual char counting.
+   - Optionally set `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules and native GitHub `<picture>` light/dark switching.
+2. **Polish copy only where needed.** Refine the headline, subtitle, schematic labels, or showcase card prose while keeping real verified repo links.
+3. **Render, prune orphans, and verify:**
    ```bash
    # Full README generation (e.g. GitHub profile README):
-   python3 scripts/render.py spec.json -o ./assets --readme README.md --check
+   python3 scripts/render.py spec.json -o ./assets --readme README.md --check --clean
 
    # Non-destructive header update for an existing project README:
    python3 scripts/render.py brand/readme/spec.json \
      -o ./brand/readme --asset-prefix ./brand/readme \
-     --update-readme README.md --check
+     --update-readme README.md --check --clean --check-links
+
+   # Non-mutating CI drift gate:
+   python3 scripts/render.py brand/readme/spec.json \
+     -o ./brand/readme --asset-prefix ./brand/readme \
+     --update-readme README.md --verify --check-links
    ```
    `--update-readme` manages only the block between `<!-- markframe:start -->` and
    `<!-- markframe:end -->` (prepending it on first run) so existing prose, quickstarts,
    and tables remain untouched. Set `"divider": true` in `spec.json` to include a trailing
    `---` divider when `footer_lines` and `attribution` are omitted.
-   `--check` parses every SVG with `xml.etree.ElementTree` and enforces the GitHub safety
-   rules before returning exit code `0`.
-4. **Preview before pushing.** Let the user review the rendered layout (or inspect line
-   lengths and text padding) before committing and pushing to GitHub.
+   `--check` enforces XML well-formedness, GitHub SVG safety rules, and deterministic
+   pixel-width layout bounds (catching schematic collisions, card overflows, and nav row
+   overflows) before returning exit code `0`.
+4. **Preview before pushing.** Run `python3 scripts/render.py preview spec.json` for a
+   live-reloading GitHub-styled local preview (`896px` desktop / `640px` split / `390px`
+   mobile + Dark/Dimmed/Light canvas switchers), or inspect `README.md` directly in VS Code /
+   Cursor's built-in Markdown Preview (`bierner.markdown-preview-github-styles` matches
+   GitHub's styling).
 5. **Credit cleanly (optional).** Set `"attribution": true` in `spec.json` to emit a
    subtle `Built with markframe` footer line.
 
-## Line-Length Budgets (Prevent SVG Clipping)
+## Layout Bounds (Enforced by `--check`)
 
-- Hero headline: <= 28 characters per line (2 lines max) when schematic is enabled.
-- Hero subtitle: <= 68 characters per line (2 lines max).
-- Feature sub-card body: <= 24 characters per line (3 lines max, 4 cards across 860px).
-- Bento card title: <= 24 characters; body: <= 48 characters per line (2 lines max);
-  footer: <= 42 characters.
+`render.py --check` enforces exact pixel bounds using cross-platform proportional glyph metrics
+(Helvetica/Arial sans, Georgia serif, SFMono monospace):
+
+- Hero left column: `<= 480px` when schematic is enabled (`x=36..516`, leaving a `12px` gutter
+  before the schematic at `x=528`; `<= 430px` for wordmark/eyebrow when a brand mark lockup shifts
+  header text to `x=86`); `<= 788px` without schematic (`<= 738px` with lockup).
+- Hero chips: up to 4 chips, total right edge `<= 516px` with schematic.
+- Schematic status bar: `<= 231px` monospace inside the `264px` pill.
+- Nav pill row: total width `<= 860px`.
+- Bento cards (`422px` wide): eyebrow `<= 342px`; title, body (2 lines max), and footer `<= 378px`.
+- Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 28px`.
