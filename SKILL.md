@@ -56,10 +56,15 @@ stock Markdown or `shields.io` badge soup.
      -o ./brand/readme --asset-prefix ./brand/readme \
      --update-readme README.md --verify --check-links
    ```
-   `--update-readme` manages only the block between `<!-- markframe:start -->` and
-   `<!-- markframe:end -->` (prepending it on first run) so existing prose, quickstarts,
-   and tables remain untouched. Set `"divider": true` in `spec.json` to include a trailing
-   `---` divider when `footer_lines` and `attribution` are omitted.
+   `--update-readme` manages the top block between `<!-- markframe:start -->` and
+   `<!-- markframe:end -->` (prepending it on first run) plus any named mid-README slots
+   marked with `<!-- markframe:block:<id> -->` (which expand on first run into paired
+   `<!-- markframe:block:<id>:start -->` / `<!-- markframe:block:<id>:end -->` blocks),
+   leaving surrounding prose, quickstarts, and tables untouched. Define named blocks in
+   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|feature|cards", ... } }`
+   to frame entire READMEs instead of only the top header. Set `"divider": true` in
+   `spec.json` to include a trailing `---` divider when `footer_lines` and `attribution`
+   are omitted.
    `--check` enforces XML well-formedness, GitHub SVG safety rules, and deterministic
    pixel-width layout bounds (catching schematic collisions, card overflows, and nav row
    overflows) before returning exit code `0`.
@@ -84,3 +89,15 @@ stock Markdown or `shields.io` badge soup.
 - Nav pill row: total width `<= 860px`.
 - Bento cards (`422px` wide): eyebrow `<= 342px`; title, body (2 lines max), and footer `<= 378px`.
 - Feature pillars (1–4 cards across `804px`): each pillar body (3 lines max) `<= card_w - 28px`.
+- Stats strip (`860px` wide, 2–5 tiles across `804px`): optional eyebrow `<= 804px`; each tile's
+  `label`, `value`, and optional `detail` `<= card_w - 28px`.
+- Section ribbon (`860 × 62`): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`;
+  `eyebrow` and `title` fit inside the remaining horizontal span without colliding with `meta`.
+- Diagram band (`860px` wide, 2–5 nodes across `804px`): header `title` and optional `caption`
+  do not collide; each node's `title`, `sub`, `sub1`, `sub2` `<= node_w - 20px`; optional
+  `arrow_label` `<= arrow_gap - 4px` (`42px` when edge labels are used); optional `status` `<= 764px`.
+- Callout card (`860px` wide): `kind` in `note|tip|important|warning|caution`; badge does not
+  collide with optional `cta` pill; `title` and body (0–2 wrappable lines) `<= 808px`.
+- Named mid-README `blocks`: every block ID must match `^[a-z0-9][a-z0-9-]*$`, and every
+  `<!-- markframe:block:<id> -->` marker outside Markdown code fences/backticks must reference a
+  defined block ID.

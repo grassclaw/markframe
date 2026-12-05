@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="#agent-skill"><img src="./assets/nav-agent-skill.svg" alt="Agent Skill"/></a>&nbsp;
+  <a href="#body-modules"><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></a>&nbsp;
   <a href="#quick-start"><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></a>&nbsp;
   <a href="#palettes"><img src="./assets/nav-palettes.svg" alt="Palettes"/></a>&nbsp;
   <a href="https://github.com/grassclaw"><img src="./assets/nav-live-example.svg" alt="Live Example"/></a>
@@ -33,6 +34,39 @@ Clone or copy this repository into your agent's skills directory, then ask your 
 - Exact pixel-width layout bounds enforced in `--check` so SVG text never clips across platforms.
 - The `width="48.8%"` + `&nbsp;` pairing pattern so 2-column bento cards never wrap awkwardly on GitHub desktop viewports.
 - Built-in XML and GitHub-safety verification via `--check`.
+
+## Body Modules
+
+Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` renders four full-page body modules that can live in the top block or anywhere inside your README via named `blocks` slots:
+
+| Module | Key / Block `type` | Purpose |
+|---|---|---|
+| KPI Strip | `stats` | 2–5 balanced metric tiles across `860px` without third-party badge servers |
+| Section Ribbon | `section` / `sections` | Editorial chapter divider with optional index badge, eyebrow, serif title, and metadata pill |
+| Flow Diagram | `diagram` | 2–5 stage architecture flow with directional edge labels, highlighted core node, and status bar |
+| Callout Card | `callout` | Editorial notice banner (`note`, `tip`, `important`, `warning`, `caution`) with optional CTA pill |
+
+<!-- markframe:block:pipeline:start -->
+<p align="center">
+  <img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/>
+</p>
+<!-- markframe:block:pipeline:end -->
+
+Define named blocks under `"blocks"` in `spec.json` and drop a shorthand marker anywhere in `README.md`:
+
+```markdown
+<!-- markframe:block:pipeline -->
+```
+
+On the first `--update-readme` run, `markframe` expands the shorthand into paired `<!-- markframe:block:pipeline:start -->` / `<!-- markframe:block:pipeline:end -->` markers and keeps every slot in sync under `--verify`. Markers inside Markdown code fences or inline backticks are ignored. See [examples/full-page/spec.json](examples/full-page/spec.json) for a complete dark + light spec.
+
+<!-- markframe:block:ci-gate:start -->
+<p align="center">
+  <a href="./examples/full-page/spec.json">
+    <img src="./assets/callout-ci-gate.svg" width="100%" alt="TIP: Frame entire READMEs without breaking hand-written Markdown"/>
+  </a>
+</p>
+<!-- markframe:block:ci-gate:end -->
 
 ## Quick Start
 
