@@ -3968,25 +3968,33 @@ def _render_preview_footer_line(line: str) -> str:
 
 def _render_preview_bold_and_links(text: str) -> str:
     """Safely render Markdown links and **bold** without corrupting href attributes."""
-    link_re = re.compile(r"\[((?:\\.|[^\]])+)\]\(([^)\s]+)\)")
-    out: list[str] = []
-    pos = 0
-    for match in link_re.finditer(text):
-        before = text[pos : match.start()]
-        if before:
-            out.append(re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(before)))
-        raw_label = match.group(1).replace("\\[", "[").replace("\\]", "]")
+    link_re = re.compile(r"\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)")
+    sentinel = "\x00MFLINK"
+    while sentinel in text:
+        sentinel += "_"
+    links: list[str] = []
+
+    def _decode_cell_entities(seg: str) -> str:
+        return seg.replace("&#92;", "\\").replace("&#124;", "|")
+
+    def _stash_link(match: re.Match[str]) -> str:
+        raw_label = _decode_cell_entities(match.group(1).replace("\\[", "[").replace("\\]", "]"))
         label_html = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(raw_label))
         raw_url = match.group(2)
+        idx = len(links)
         if is_safe_url(raw_url):
-            out.append(f'<a href="{esc(raw_url)}">{label_html}</a>')
+            links.append(f'<a href="{esc(raw_url)}">{label_html}</a>')
         else:
-            out.append(label_html)
-        pos = match.end()
-    tail = text[pos:]
-    if tail:
-        out.append(re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc(tail)))
-    return "".join(out)
+            links.append(label_html)
+        return f"{sentinel}{idx}\x00"
+
+    work = link_re.sub(_stash_link, text)
+    escaped = esc(_decode_cell_entities(work))
+    bolded = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    if not links:
+        return bolded
+    token_re = re.compile(re.escape(sentinel) + r"(\d+)\x00")
+    return token_re.sub(lambda m: links[int(m.group(1))], bolded)
 
 
 def _render_preview_inline_md(text: str) -> str:
@@ -4025,23 +4033,24 @@ def _split_gfm_row(line: str) -> list[str]:
     inner = line.strip()
     if inner.startswith("|"):
         inner = inner[1:]
-    if inner.endswith("|"):
+    if inner.endswith("|") and not inner.endswith("\\|"):
         inner = inner[:-1]
     cells: list[str] = []
     buf: list[str] = []
-    escaped_flag = False
-    for ch in inner:
-        if escaped_flag:
-            buf.append(ch)
-            escaped_flag = False
-        elif ch == "\\":
-            escaped_flag = True
-        elif ch == "|":
-            cells.append("".join(buf).strip().replace("&#124;", "|"))
+    i = 0
+    n = len(inner)
+    while i < n:
+        if inner[i] == "\\" and i + 1 < n and inner[i + 1] == "|":
+            buf.append("|")
+            i += 2
+        elif inner[i] == "|":
+            cells.append("".join(buf).strip())
             buf = []
+            i += 1
         else:
-            buf.append(ch)
-    cells.append("".join(buf).strip().replace("&#124;", "|"))
+            buf.append(inner[i])
+            i += 1
+    cells.append("".join(buf).strip())
     return cells
 
 
@@ -4070,7 +4079,8 @@ def _render_preview_native_md(md_text: str) -> str:
             continue
         m_sub = re.fullmatch(r"<sub>(.*)</sub>", stripped, flags=re.IGNORECASE)
         if m_sub:
-            out.append(f"<p><sub>{_render_preview_inline_md(m_sub.group(1))}</sub></p>")
+            sub_inner = m_sub.group(1).replace("&lt;", "<").replace("&gt;", ">")
+            out.append(f"<p><sub>{_render_preview_inline_md(sub_inner)}</sub></p>")
             i += 1
             continue
         m_hdr = re.match(r"^(#{1,3})\s+(.+)$", stripped)
