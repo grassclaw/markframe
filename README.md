@@ -1,25 +1,25 @@
 <!-- markframe:start -->
 <p align="center">
-  <img src="./assets/hero.svg" width="100%" alt="markframe -- Make GitHub Markdown look like a webpage"/>
+  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/hero-light.svg"/><img src="./assets/hero.svg" width="100%" alt="markframe -- Make GitHub Markdown look like a webpage"/></picture>
 </p>
 
 <p align="center">
-  <a href="#agent-skill"><img src="./assets/nav-agent-skill.svg" alt="Agent Skill"/></a>&nbsp;
-  <a href="#body-modules"><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></a>&nbsp;
-  <a href="#quick-start"><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></a>&nbsp;
-  <a href="#palettes"><img src="./assets/nav-palettes.svg" alt="Palettes"/></a>&nbsp;
-  <a href="https://github.com/grassclaw"><img src="./assets/nav-live-example.svg" alt="Live Example"/></a>
+  <a href="#agent-skill"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-agent-skill-light.svg"/><img src="./assets/nav-agent-skill.svg" alt="Agent Skill"/></picture></a>&nbsp;
+  <a href="#body-modules"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-body-modules-light.svg"/><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-quick-start-light.svg"/><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="#palettes"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-palettes-light.svg"/><img src="./assets/nav-palettes.svg" alt="Palettes"/></picture></a>&nbsp;
+  <a href="https://github.com/grassclaw"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-live-example-light.svg"/><img src="./assets/nav-live-example.svg" alt="Live Example"/></picture></a>
 </p>
 
 <p align="center">
   <a href="./SKILL.md">
-    <img src="./assets/feature.svg" width="100%" alt="Editorial dark- and light-mode READMEs without external services"/>
+    <picture><source media="(prefers-color-scheme: light)" srcset="./assets/feature-light.svg"/><img src="./assets/feature.svg" width="100%" alt="Editorial dark- and light-mode READMEs without external services"/></picture>
   </a>
 </p>
 
 <p align="center">
-  <a href="./SKILL.md"><img src="./assets/card-skill.svg" width="48.8%" alt="SKILL.md"/></a>&nbsp;
-  <a href="./scripts/render.py"><img src="./assets/card-renderer.svg" width="48.8%" alt="scripts/render.py"/></a>
+  <a href="./SKILL.md"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/card-skill-light.svg"/><img src="./assets/card-skill.svg" width="48.8%" alt="SKILL.md"/></picture></a>&nbsp;
+  <a href="./scripts/render.py"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/card-renderer-light.svg"/><img src="./assets/card-renderer.svg" width="48.8%" alt="scripts/render.py"/></picture></a>
 </p>
 
 ---
@@ -37,18 +37,19 @@ Clone or copy this repository into your agent's skills directory, then ask your 
 
 ## Body Modules
 
-Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` renders four full-page body modules that can live in the top block or anywhere inside your README via named `blocks` slots:
+Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven by a component registry (`python3 scripts/render.py --list-components`) where **every component supports `"variant": "native"`** (pure GitHub-Flavored Markdown with zero SVG output) alongside its visual SVG variants. Components can live in the top block or anywhere inside a README via named `blocks` slots:
 
-| Module | Key / Block `type` | Purpose |
-|---|---|---|
-| KPI Strip | `stats` | 2–5 balanced metric tiles across `860px` without third-party badge servers |
-| Section Ribbon | `section` / `sections` | Editorial chapter divider with optional index badge, eyebrow, serif title, and metadata pill |
-| Flow Diagram | `diagram` | 2–5 stage architecture flow with directional edge labels, highlighted core node, and status bar |
-| Callout Card | `callout` | Editorial notice banner (`note`, `tip`, `important`, `warning`, `caution`) with optional CTA pill |
+<!-- markframe:block:modules-table:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/table-modules-table-light.svg"/><img src="./assets/table-modules-table.svg" width="100%" alt="TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'"/></picture>
+</p>
+<!-- markframe:block:modules-table:end -->
+
+The `table` component builds from Markdown outwards on a transparent `820px` canvas (`booktabs` PDF rules, `spec` 2-line reference sheets, `matrix` column spanners + Tufte micro-bars, or `native` GFM) with optional `"copy_fallback": true` for collapsible Markdown copy-paste.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
-  <img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/>
+  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/diagram-pipeline-light.svg"/><img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/></picture>
 </p>
 <!-- markframe:block:pipeline:end -->
 
@@ -63,7 +64,7 @@ On the first `--update-readme` run, `markframe` expands the shorthand into paire
 <!-- markframe:block:ci-gate:start -->
 <p align="center">
   <a href="./examples/full-page/spec.json">
-    <img src="./assets/callout-ci-gate.svg" width="100%" alt="TIP: Frame entire READMEs without breaking hand-written Markdown"/>
+    <picture><source media="(prefers-color-scheme: light)" srcset="./assets/callout-ci-gate-light.svg"/><img src="./assets/callout-ci-gate.svg" width="100%" alt="TIP: Frame entire READMEs without breaking hand-written Markdown"/></picture>
   </a>
 </p>
 <!-- markframe:block:ci-gate:end -->

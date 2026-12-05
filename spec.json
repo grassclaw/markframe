@@ -1,6 +1,7 @@
 {
   "$schema": "./spec.schema.json",
   "palette": "spectral-navy",
+  "light_palette": "warm-paper",
   "hero": {
     "eyebrow": "AGENT SKILL  ·  ZERO-DEPENDENCY SVG RENDERER",
     "headline": [
@@ -106,6 +107,24 @@
     }
   ],
   "blocks": {
+    "modules-table": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'",
+      "columns": [
+        { "label": "Component", "style": "mono" },
+        { "label": "Purpose", "style": "sans" },
+        { "label": "Variants", "style": "dim" },
+        { "label": "Status", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        ["table", "Transparent booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
+        ["stats", "2–5 column KPI strip without external badge walls", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["section", "Editorial chapter divider with index & metadata", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["diagram", "2–5 stage pipeline flow with edge labels & status", "boxed, native", { "text": "verified", "accent": "teal" }],
+        ["callout", "Semantic editorial notice with optional CTA pill", "boxed, native", { "text": "verified", "accent": "teal" }]
+      ]
+    },
     "pipeline": {
       "type": "diagram",
       "title": "DETERMINISTIC BUILD FLOW",

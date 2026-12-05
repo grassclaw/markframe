@@ -98,9 +98,18 @@ stock Markdown or `shields.io` badge soup.
   `arrow_label` `<= arrow_gap - 4px` (`42px` when edge labels are used); optional `status` `<= 764px`.
 - Callout card (`860px` wide): `kind` in `note|tip|important|warning|caution`; badge does not
   collide with optional `cta` pill; `title` and body (0–2 wrappable lines) `<= 808px`.
+- Data table (`820px` wide, Markdown-matched type scale): `variant` in `booktabs|spec|matrix|native`
+  (default `booktabs`); 2–6 columns and 1–20 rows; auto-computed column widths must fit within the
+  `820px` budget (`20px` column gaps); optional `groups` column spanners must be non-overlapping and
+  fit their span; optional `bar` values must be in `[0.0, 1.0]`; optional `copy_fallback: true`
+  emits a collapsible `<details>` GFM table. SVG table variants are transparent directly on GitHub's
+  canvas, so pair with `"light_palette": "warm-paper"` when targeting both dark and light GitHub themes.
+- Universal `native` variant: every registered component (`python3 scripts/render.py --list-components`)
+  supports `"variant": "native"` (plus top-level `"nav_variant": "native"` and `"cards_variant": "native"`),
+  emitting pure GitHub-Flavored Markdown with zero SVG files generated.
 - Named mid-README `blocks`: every block ID must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` (no `--`
   runs inside HTML comments), and every `<!-- markframe:block:<id> -->` marker outside Markdown
   code fences/backticks must reference a defined block ID. For blocks-only specs that should not
   prepend a top `<!-- markframe:start -->` block, set `"attribution": false`. Note that `--clean`
-  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout` and
-  `(nav|card|feature|stats|section|diagram|callout)-*.svg` in `--out`.
+  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table` and
+  `(nav|card|feature|stats|section|diagram|callout|table)-*.svg` in `--out`.
