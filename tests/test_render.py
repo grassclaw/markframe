@@ -1690,7 +1690,8 @@ class TestMarkframe(unittest.TestCase):
         self.assertIn("table (default: booktabs) -- variants: booktabs, spec, matrix, native", res.stdout)
         self.assertIn("code (default: listing) -- variants: listing, terminal, diff, split, native", res.stdout)
         self.assertIn("diagram (default: boxed) -- variants: schematic, layers, boxed, auto, native", res.stdout)
-        self.assertIn("callout (default: boxed) -- variants: boxed, native", res.stdout)
+        self.assertIn("callout (default: boxed) -- variants: rule, monograph, notice, boxed, native", res.stdout)
+        self.assertIn("section (default: boxed) -- variants: monograph, ledger, strip, boxed, native", res.stdout)
 
     def test_table_all_variants_dark_and_light(self) -> None:
         base_table_rows = [
@@ -2793,6 +2794,223 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(render.derive_diagram_alt({"alt": "Line 1\nLine 2"}), "Line 1 Line 2")
         self.assertEqual(render.derive_diagram_alt({"alt": 123, "title": "ARCH", "layers": [{"label": "L1"}, {"label": "L2"}]}), "ARCH -- L1 / L2")
 
+    def test_callout_all_variants_dark_light_validation_and_links(self) -> None:
+        # Render all 3 transparent 820px variants + boxed across dark and light palettes, verifying transparency and XML safety.
+        for variant in ("rule", "monograph", "notice"):
+            for kind in ("note", "tip", "important", "warning", "caution"):
+                spec = {
+                    "palette": "spectral-navy",
+                    "light_palette": "warm-paper",
+                    "callout": {
+                        "variant": variant,
+                        "kind": kind,
+                        "title": f"{variant} <{kind}> & note",
+                        "lines": "Deterministic transparent 820px notice body.",
+                        "cta": "READ ↗",
+                        "url": "https://example.com/guide",
+                    },
+                    "attribution": False,
+                }
+                self.assertEqual(render.validate_layout(spec), [])
+                svgs, md = render.render_bundle(spec, check=True)
+                self.assertEqual(set(svgs.keys()), {"callout.svg", "callout-light.svg"})
+                self.assertIn('width="820"', svgs["callout.svg"])
+                self.assertIn(f"&lt;{kind}&gt; &amp; note", svgs["callout.svg"])
+                # Transparent canvas: must never paint full-bleed dark bg rect.
+                self.assertNotIn('fill="#070d1d"', svgs["callout.svg"])
+                self.assertIn("callout-light.svg", md)
+
+        # Title-only (0 lines), 3-line list, and falsy 0 title parity across SVG and native.
+        zero_spec = {
+            "callout": {"variant": "rule", "kind": "tip", "title": 0, "badge": 0},
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(zero_spec), [])
+        z_svgs, _ = render.render_bundle(zero_spec, check=True)
+        self.assertIn(">0<", z_svgs["callout.svg"])
+        self.assertIn("> **0**", render.render_callout_native({"kind": "tip", "title": 0}))
+
+        # 3-line list works on transparent variants; auto_wrap wraps long paragraph to <= 3 lines on monograph rail.
+        three_line_spec = {
+            "callout": {
+                "variant": "monograph",
+                "kind": "important",
+                "badge": "SECURITY NOTE",
+                "title": "Monograph rail handles 3-line body",
+                "lines": ["Line one.", "Line two.", "Line three."],
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(three_line_spec), [])
+        m_svgs, _ = render.render_bundle(three_line_spec, check=True)
+        self.assertIn("Line three.", m_svgs["callout.svg"])
+
+        # Boxed null-field parity: null optional fields must never emit literal >None<.
+        boxed_null_spec = {
+            "callout": {
+                "variant": "boxed",
+                "kind": None,
+                "badge": None,
+                "cta": None,
+                "lines": None,
+                "title": "Safe boxed title",
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(boxed_null_spec), [])
+        bn_svgs, _ = render.render_bundle(boxed_null_spec, check=True)
+        self.assertNotIn(">None<", bn_svgs["callout.svg"])
+        self.assertIn(">NOTE<", bn_svgs["callout.svg"])
+
+        # Negative validation bounds and guard cases.
+        bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"callout": {"variant": "bogus", "title": "Hi"}}, "callout.variant 'bogus' invalid"),
+            ({"blocks": {"c1": {"type": "callout", "variant": "bogus", "title": "Hi"}}}, "blocks.c1.variant 'bogus' invalid"),
+            ({"callout": {"variant": "rule", "title": "Hi", "url": "javascript:alert(1)"}}, "callout.url uses disallowed"),
+            ({"callout": {"variant": "rule", "title": "Hi", "alt": 99}}, "callout.alt must be a string"),
+            ({"callout": {"variant": "rule", "title": "Hi", "auto_wrap": "yes"}}, "callout.auto_wrap must be a boolean"),
+            ({"callout": {"variant": "rule", "title": "Hi", "accent": " teal "}}, "callout.accent uses unknown color"),
+            ({"callout": {"variant": "rule", "title": "bad\x07title"}}, "callout.title contains XML-illegal"),
+            ({"callout": {"variant": "rule", "title": "Hi", "lines": ["ok", "bad\uffffline"]}}, "callout.lines[1] contains XML-illegal"),
+            ({"callout": {"variant": "rule", "title": "Hi", "lines": ["ok", 123]}}, "callout.lines[1] must be a string"),
+            ({"callout": {"variant": "rule", "title": "Hi", "kind": "unknown"}}, "callout.kind 'unknown' invalid"),
+            ({"callout": {"variant": "rule", "title": None}}, "callout.title is required"),
+            ({"callout": {"variant": "rule", "title": "Hi", "lines": ["1", "2", "3", "4"]}}, "callout.lines has 4 lines (max 3)"),
+            ({"callout": {"variant": "rule", "title": "X" * 130}}, "callout.title overflows"),
+            ({"callout": {"variant": "rule", "title": "Hi", "badge": "B" * 80, "cta": "C" * 30}}, "callout.badge collides with cta"),
+            ({"callout": {"variant": "monograph", "title": "Hi", "badge": "B" * 40}}, "callout.badge overflows left rail"),
+            ({"callout": {"variant": "monograph", "title": "T" * 90, "cta": "SEE EXAMPLE ↗"}}, "callout.title collides with cta"),
+            ({"callout": {"variant": "notice", "title": "Hi", "cta": "C" * 50}}, "callout.cta pill overflows 240px"),
+            ({"callout": {"variant": "notice", "title": "Hi", "badge": "B" * 100, "cta": "SEE ↗"}}, "callout.badge collides with CTA pill"),
+            ({"callout": {"variant": "notice", "title": "X" * 130}}, "callout.title overflows"),
+        ]
+        for idx, (spec, needle) in enumerate(bad_cases):
+            errs = "\n".join(render.validate_layout(spec))
+            self.assertIn(needle, errs, f"callout bad_cases[{idx}] expected {needle!r}, got {errs!r}")
+        self.assertNotIn(
+            "callout.callout.variant",
+            "\n".join(render.validate_layout({"callout": {"variant": "bogus", "title": "Hi"}})),
+        )
+
+        # Direct-call guards on render_callout_native, render_callout_boxed, and render_callout_svg.
+        for bad_call in (
+            {"title": ""},
+            {"title": "bad\x00title"},
+            {"title": "Hi", "kind": "bogus"},
+            {"title": "Hi", "lines": ["ok", 42]},
+            {"title": "Hi", "lines": ["bad\x07"]},
+        ):
+            with self.assertRaises(ValueError):
+                render.render_callout_native(bad_call)
+            with self.assertRaises(ValueError):
+                render.render_callout_boxed(bad_call, render.PALETTES["spectral-navy"])
+        with self.assertRaises(ValueError):
+            render.render_callout({"variant": "native", "title": "Hi"}, render.PALETTES["spectral-navy"])
+
+        # Links collected via collect_callout_urls for top-level callout and named blocks.
+        with tempfile.TemporaryDirectory() as tmp:
+            link_errs = render.validate_links(
+                {
+                    "callout": {"variant": "rule", "title": "Top", "url": "./missing-top.md"},
+                    "blocks": {"c1": {"type": "callout", "variant": "notice", "title": "Blk", "url": "./missing-blk.md"}},
+                },
+                Path(tmp),
+            )
+            joined = "\n".join(link_errs)
+            self.assertIn("callout.url", joined)
+            self.assertIn("blocks.c1.url", joined)
+        self.assertEqual(render.derive_callout_alt({"alt": "Line 1\nLine 2"}), "Line 1 Line 2")
+
+    def test_section_all_variants_dark_light_validation_and_links(self) -> None:
+        # Render all 3 transparent 820px variants across dark and light palettes, verifying transparency and XML safety.
+        for variant in ("monograph", "ledger", "strip"):
+            spec = {
+                "palette": "spectral-navy",
+                "light_palette": "warm-paper",
+                "sections": [
+                    {
+                        "variant": variant,
+                        "slug": f"sec-{variant}",
+                        "index": "01",
+                        "eyebrow": "CHAPTER <ONE>",
+                        "title": f"Section {variant} & Cadence",
+                        "meta": "ZERO DEPS",
+                        "accent": "cyan",
+                    }
+                ],
+                "attribution": False,
+            }
+            self.assertEqual(render.validate_layout(spec), [])
+            svgs, md = render.render_bundle(spec, check=True)
+            self.assertEqual(set(svgs.keys()), {f"section-sec-{variant}.svg", f"section-sec-{variant}-light.svg"})
+            dark_svg = svgs[f"section-sec-{variant}.svg"]
+            self.assertIn('width="820"', dark_svg)
+            self.assertIn("&amp; Cadence", dark_svg)
+            self.assertIn("CHAPTER &lt;ONE&gt;", dark_svg)
+            self.assertNotIn('fill="#070d1d"', dark_svg)
+            self.assertIn(f"section-sec-{variant}-light.svg", md)
+
+        # Title-only (no index/eyebrow/meta), falsy 0 title/index parity, and boxed null-field parity.
+        for variant in ("monograph", "ledger", "strip", "boxed"):
+            minimal = {"sections": [{"variant": variant, "title": 0, "index": 0, "eyebrow": None, "meta": None}], "attribution": False}
+            self.assertEqual(render.validate_layout(minimal), [])
+            m_svgs, _ = render.render_bundle(minimal, check=True)
+            svg_val = next(iter(m_svgs.values()))
+            self.assertIn(">0<", svg_val)
+            self.assertNotIn(">None<", svg_val)
+        self.assertEqual(render.render_section_native({"title": 0, "index": 0}), "## 0 · 0")
+
+        # Negative validation bounds and guard cases.
+        bad_cases: list[tuple[dict[str, object], str]] = [
+            ({"sections": [{"variant": "bogus", "title": "Hi"}]}, "sections[0].variant 'bogus' invalid"),
+            ({"blocks": {"s1": {"type": "section", "variant": "bogus", "title": "Hi"}}}, "blocks.s1.variant 'bogus' invalid"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "url": "javascript:alert(1)"}]}, "sections[0].url uses disallowed"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "alt": 42}]}, "sections[0].alt must be a string"),
+            ({"sections": [{"variant": "monograph", "title": "Hi", "accent": " cyan "}]}, "sections[0].accent uses unknown color"),
+            ({"sections": [{"variant": "monograph", "title": "bad\x07title"}]}, "sections[0].title contains XML-illegal"),
+            ({"sections": [{"variant": "monograph", "title": None}]}, "sections[0].title is required"),
+            ({"sections": [{"variant": "monograph", "index": "X" * 20, "title": "Hi"}]}, "sections[0].index overflows 80px"),
+            ({"sections": [{"variant": "monograph", "eyebrow": "E" * 80, "meta": "M" * 40, "title": "Hi"}]}, "sections[0].eyebrow collides with meta"),
+            ({"sections": [{"variant": "monograph", "title": "T" * 90}]}, "sections[0].title overflows 820px"),
+            ({"sections": [{"variant": "ledger", "eyebrow": "E" * 140, "title": "Hi"}]}, "sections[0].eyebrow overflows 820px"),
+            ({"sections": [{"variant": "ledger", "index": "X" * 20, "title": "Hi"}]}, "sections[0].index overflows 80px"),
+            ({"sections": [{"variant": "ledger", "title": "Hi", "meta": "M" * 60}]}, "sections[0].meta overflows 300px"),
+            ({"sections": [{"variant": "ledger", "title": "T" * 70, "meta": "META TAG"}]}, "sections[0].title collides with meta"),
+            ({"sections": [{"variant": "strip", "index": "X" * 12, "title": "Hi"}]}, "sections[0].index overflows 44px"),
+            ({"sections": [{"variant": "strip", "title": "Hi", "meta": "M" * 60}]}, "sections[0].meta pill overflows 280px"),
+            ({"sections": [{"variant": "strip", "title": "T" * 80, "meta": "SHORT META"}]}, "sections[0].title overflows"),
+        ]
+        for idx, (spec, needle) in enumerate(bad_cases):
+            errs = "\n".join(render.validate_layout(spec))
+            self.assertIn(needle, errs, f"section bad_cases[{idx}] expected {needle!r}, got {errs!r}")
+        self.assertNotIn(
+            "sections[0].section.variant",
+            "\n".join(render.validate_layout({"sections": [{"variant": "bogus", "title": "Hi"}]})),
+        )
+
+        # Direct-call guards on render_section_native, render_section_boxed, and render_section.
+        for bad_sec in ({"title": ""}, {"title": "bad\x00title"}, {"title": "Hi", "meta": "bad\uffff"}):
+            with self.assertRaises(ValueError):
+                render.render_section_native(bad_sec)
+            with self.assertRaises(ValueError):
+                render.render_section_boxed(bad_sec, render.PALETTES["spectral-navy"])
+        with self.assertRaises(ValueError):
+            render.render_section({"variant": "native", "title": "Hi"}, render.PALETTES["spectral-navy"])
+
+        # Links collected via collect_section_urls for top-level sections and named blocks.
+        with tempfile.TemporaryDirectory() as tmp:
+            link_errs = render.validate_links(
+                {
+                    "sections": [{"variant": "monograph", "title": "Top", "url": "./missing-sec.md"}],
+                    "blocks": {"s1": {"type": "section", "variant": "ledger", "title": "Blk", "url": "./missing-blk.md"}},
+                },
+                Path(tmp),
+            )
+            joined = "\n".join(link_errs)
+            self.assertIn("sections[0].url", joined)
+            self.assertIn("blocks.s1.url", joined)
+        self.assertEqual(render.derive_section_alt({"alt": "Line 1\nLine 2"}), "Line 1 Line 2")
+
     def test_preview_renders_body_modules_and_named_blocks(self) -> None:
         full_spec = ROOT / "examples" / "full-page" / "spec.json"
         html_doc, svgs = render.build_preview_html(full_spec, standalone=True)
@@ -2812,12 +3030,20 @@ class TestMarkframe(unittest.TestCase):
             "stats.svg",
             "stats-light.svg",
             "section-sec-architecture.svg",
+            "section-sec-monograph.svg",
+            "section-sec-monograph-light.svg",
+            "section-sec-ledger.svg",
+            "section-sec-strip.svg",
             "diagram-pipeline-flow.svg",
             "diagram-diagram-schematic.svg",
             "diagram-diagram-schematic-light.svg",
             "diagram-diagram-layers.svg",
             "diagram-diagram-layers-light.svg",
             "callout-ci-warning.svg",
+            "callout-callout-rule.svg",
+            "callout-callout-rule-light.svg",
+            "callout-callout-monograph.svg",
+            "callout-callout-notice.svg",
             "card-module-cards-architecture-anchor.svg",
             "table-table-booktabs.svg",
             "table-table-booktabs-light.svg",
@@ -2859,13 +3085,17 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(set(render.CODE_VARIANTS), set(render.get_component("code").variants))
         self.assertEqual(set(defs["diagramVariant"]["enum"]), set(render.get_component("diagram").variants))
         self.assertEqual(set(render.DIAGRAM_VARIANTS), set(render.get_component("diagram").variants))
+        self.assertEqual(set(defs["calloutVariant"]["enum"]), set(render.get_component("callout").variants))
+        self.assertEqual(set(render.CALLOUT_VARIANTS), set(render.get_component("callout").variants))
+        self.assertEqual(set(defs["sectionVariant"]["enum"]), set(render.get_component("section").variants))
+        self.assertEqual(set(render.SECTION_VARIANTS), set(render.get_component("section").variants))
         self.assertEqual(set(defs["diagramPreference"]["enum"]), set(render.DIAGRAM_PREFERENCES))
         self.assertEqual(set(defs["diagramKind"]["enum"]), set(render.DIAGRAM_KINDS))
         term_obj = next(v for v in defs["terminalEntry"]["oneOf"] if v.get("type") == "object")
         self.assertEqual(set(term_obj["properties"]["kind"]["enum"]), set(render.TERMINAL_KINDS))
         code_line_obj = next(v for v in defs["codeLine"]["oneOf"] if v.get("type") == "object")
         self.assertEqual(set(code_line_obj["properties"]["op"]["enum"]), set(render.DIFF_OPS))
-        for cname in ("stats", "section", "callout", "feature", "cards"):
+        for cname in ("stats", "feature", "cards"):
             self.assertEqual(set(defs["boxedOrNativeVariant"]["enum"]), set(render.get_component(cname).variants))
         col_obj = next(v for v in defs["tableColumn"]["oneOf"] if v.get("type") == "object")
         self.assertEqual(set(col_obj["properties"]["align"]["enum"]), set(render.TABLE_ALIGNS))

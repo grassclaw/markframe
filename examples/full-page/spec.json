@@ -165,7 +165,7 @@
         ["hero", "Top visual anchor & lockup", "framed, native", { "text": "verified", "accent": "teal" }],
         ["table", "Markdown-outwards data tables", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
         ["diagram", "Multi-stage pipeline figure", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
-        ["callout", "Semantic editorial notice", "boxed, native", { "text": "verified", "accent": "teal" }]
+        ["callout", "Semantic editorial notice", "rule, monograph, notice, boxed, native", { "text": "verified", "accent": "teal" }]
       ]
     },
     "table-spec": {
@@ -406,6 +406,58 @@
         { "from": "router", "to": "svg", "label": "2-5 linear" },
         { "from": "router", "to": "mmd", "label": "branches / >5" }
       ]
+    },
+    "sec-monograph": {
+      "type": "section",
+      "variant": "monograph",
+      "index": "04",
+      "eyebrow": "EDITORIAL OPENERS",
+      "title": "Markdown-Outwards Section Dividers",
+      "meta": "MONOGRAPH · LEDGER · STRIP",
+      "accent": "cyan"
+    },
+    "sec-ledger": {
+      "type": "section",
+      "variant": "ledger",
+      "index": "05",
+      "eyebrow": "INLINE RULE",
+      "title": "Compact Ledger Heading",
+      "meta": "34–40PX · ZERO BOXES",
+      "accent": "teal"
+    },
+    "sec-strip": {
+      "type": "section",
+      "variant": "strip",
+      "index": "06",
+      "eyebrow": "RECESSED BAND",
+      "title": "Calm Recessed Section Strip",
+      "meta": "SPEC SIBLING",
+      "accent": "violet"
+    },
+    "callout-rule": {
+      "type": "callout",
+      "variant": "rule",
+      "kind": "tip",
+      "title": "Quiet left semantic rule on transparent 820px canvas",
+      "lines": "Pairs directly with monograph sections, booktabs tables, listing code blocks, and schematic diagrams.",
+      "cta": "QUICK START ↗",
+      "url": "#quick-start"
+    },
+    "callout-monograph": {
+      "type": "callout",
+      "variant": "monograph",
+      "kind": "important",
+      "title": "Booktabs rules with a left semantic margin rail",
+      "lines": "Keeps high-signal architectural notes visually distinct without wrapping prose in a dark card."
+    },
+    "callout-notice": {
+      "type": "callout",
+      "variant": "notice",
+      "kind": "caution",
+      "title": "Fail-closed XML safety and glyph bounds gate",
+      "lines": "Every SVG is validated with stdlib ElementTree and proportional metrics before commit.",
+      "cta": "VERIFICATION ↗",
+      "url": "#verification"
     }
   },
   "attribution": false,
