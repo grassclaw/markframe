@@ -4059,7 +4059,12 @@ def _render_preview_bold_and_links(text: str) -> str:
     links: list[str] = []
 
     def _decode_cell_entities(seg: str) -> str:
-        return seg.replace("&#92;", "\\").replace("&#124;", "|")
+        return (
+            seg.replace("&#92;", "\\")
+            .replace("&#124;", "|")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+        )
 
     def _stash_link(match: re.Match[str]) -> str:
         raw_label = _decode_cell_entities(match.group(1).replace("\\[", "[").replace("\\]", "]"))
@@ -4149,14 +4154,14 @@ def _render_preview_native_md(md_text: str) -> str:
         if not stripped:
             i += 1
             continue
-        m_fence = re.match(r"^(`{3,})(.*)$", stripped)
+        m_fence = re.match(r"^ {0,3}(`{3,})(.*)$", raw)
         if m_fence and "`" not in m_fence.group(2):
             fence_len = len(m_fence.group(1))
             lang = m_fence.group(2).strip()
             code_lines: list[str] = []
             i += 1
-            close_re = re.compile(r"^`{" + str(fence_len) + r",}$")
-            while i < len(lines) and not close_re.fullmatch(lines[i].strip()):
+            close_re = re.compile(r"^ {0,3}`{" + str(fence_len) + r",}[ \t]*$")
+            while i < len(lines) and not close_re.fullmatch(lines[i]):
                 code_lines.append(lines[i])
                 i += 1
             if i < len(lines):
