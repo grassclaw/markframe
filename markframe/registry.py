@@ -80,8 +80,8 @@ register_component(
     ComponentSpec(
         name="stats",
         default_variant="boxed",
-        variants=("boxed", "native"),
-        summary="2 to 5 column KPI metric strip.",
+        variants=("monograph", "ticker", "tiles", "boxed", "native"),
+        summary="2 to 5 column KPI strip: editorial monograph, compact ticker, recessed tiles, framed card, or native GFM.",
     )
 )
 register_component(

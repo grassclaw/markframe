@@ -123,25 +123,9 @@ def render_nav_native(nav_items: list[dict[str, Any]]) -> str:
 
 
 def render_stats_native(stats: dict[str, Any]) -> str:
-    items = [it for it in (stats.get("items") or []) if isinstance(it, dict)]
-    if not items:
-        return ""
-    headers = [_clean_md_cell(it.get("label")) for it in items]
-    seps = [":---" for _ in items]
-    cells: list[str] = []
-    for it in items:
-        val = _clean_md_cell(it.get("value"))
-        detail = _clean_md_cell(it.get("detail"))
-        cells.append(f"**{val}** ({detail})" if detail else f"**{val}**")
-    lines = [
-        "| " + " | ".join(headers) + " |",
-        "| " + " | ".join(seps) + " |",
-        "| " + " | ".join(cells) + " |",
-    ]
-    eyebrow = _escape_sub_text(stats.get("eyebrow"))
-    if eyebrow:
-        lines.insert(0, f"<sub>{_md_link(eyebrow, stats.get('url'))}</sub>\n")
-    return "\n".join(lines)
+    from markframe.components.stats import render_stats_native as _render_stats_native
+
+    return _render_stats_native(stats)
 
 
 def render_section_native(section: dict[str, Any]) -> str:
