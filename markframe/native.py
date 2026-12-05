@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from urllib.parse import urlparse
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
 
 
 def _flatten_single_line(text: Any) -> str:
@@ -18,9 +21,15 @@ def _flatten_single_line(text: Any) -> str:
 
 def _safe_md_url(url: Any) -> str:
     """Sanitize a URL for safe placement inside Markdown [label](url) syntax."""
-    raw = _flatten_single_line(url)
-    if not raw:
+    if not isinstance(url, str) or _CONTROL_CHAR_RE.search(url):
         return ""
+    raw = _flatten_single_line(url)
+    if not raw or raw.startswith("//"):
+        return ""
+    if not raw.startswith("#"):
+        parsed = urlparse(raw)
+        if parsed.scheme and parsed.scheme.lower() not in ("http", "https", "mailto"):
+            return ""
     return (
         raw.replace(" ", "%20")
         .replace("(", "%28")
@@ -32,7 +41,7 @@ def _safe_md_url(url: Any) -> str:
 
 
 def _escape_md_label(text: str) -> str:
-    return text.replace("[", "\\[").replace("]", "\\]")
+    return text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
 
 def _escape_sub_text(text: str) -> str:
