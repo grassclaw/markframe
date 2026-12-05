@@ -26,7 +26,15 @@ ColorFn = Callable[[dict[str, str], Optional[str], str], str]
 EscFn = Callable[[str], str]
 SafeUrlFn = Callable[[str], bool]
 
-_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Reject XML 1.0 illegal control chars plus non-characters U+FFFE/U+FFFF.
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+_LINE_SPLIT_RE = re.compile(r"\r\n|\n|\r")
+_VALID_COLOR_NAMES = frozenset(
+    {
+        "bg", "card", "subcard", "chip", "border", "border_light", "fg",
+        "muted", "dim", "cyan", "blue", "violet", "teal", "amber", "coral",
+    }
+)
 
 _PY_KEYWORDS = frozenset(
     {
@@ -56,12 +64,9 @@ _SQL_KEYWORDS = frozenset(
     }
 )
 
-# Strictly linear O(N) regexes (disjoint first-character sets, zero catastrophic backtracking).
-_CODE_TOKEN_RE = re.compile(
-    r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)'
-)
+# Strictly linear O(N) single-branch JSON tokenizer: unclosed quotes consume to EOL in one pass.
 _JSON_TOKEN_RE = re.compile(
-    r'("(?:\\.|[^"\\])*"[ \t]*:|"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?\b)'
+    r'("(?:\\.|[^"\\])*(?:"(?:[ \t]*:)?)?|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?\b)'
 )
 _YAML_KEY_RE = re.compile(r"^([ \t]*)([A-Za-z0-9_.-]+)([ \t]*:)(.*)$")
 _TOML_KEY_RE = re.compile(r"^([ \t]*)([A-Za-z0-9_.-]+)([ \t]*=)(.*)$")
@@ -69,6 +74,20 @@ _TOML_KEY_RE = re.compile(r"^([ \t]*)([A-Za-z0-9_.-]+)([ \t]*=)(.*)$")
 
 def _has_illegal_control(text: str) -> bool:
     return bool(_CONTROL_CHAR_RE.search(text)) or ("\n" in text) or ("\r" in text)
+
+
+def _has_xml_illegal_char(val: Any) -> bool:
+    return isinstance(val, str) and bool(_CONTROL_CHAR_RE.search(val))
+
+
+def _split_raw_code(raw_code: str) -> list[str]:
+    """Split multiline code strictly on CR/LF without splitting on form-feed/vertical-tab."""
+    if raw_code == "":
+        return []
+    lines = _LINE_SPLIT_RE.split(raw_code)
+    if raw_code.endswith(("\r\n", "\n", "\r")) and lines and lines[-1] == "":
+        lines.pop()
+    return lines
 
 
 def _normalize_lang(raw: Any) -> str:
@@ -82,8 +101,8 @@ def _svg_space(text: str, esc_fn: EscFn) -> str:
     return esc_fn(text).replace(" ", "&#160;")
 
 
-def _find_comment_split(line: str, marker: str) -> tuple[str, str]:
-    """Split trailing line comment outside single/double quotes."""
+def _find_comment_split(line: str, marker: str, *, single_quote_strings: bool = True) -> tuple[str, str]:
+    """Split trailing line comment outside quoted string literals in strict O(N) time."""
     in_str: Optional[str] = None
     i = 0
     n = len(line)
@@ -97,7 +116,7 @@ def _find_comment_split(line: str, marker: str) -> tuple[str, str]:
             if ch == in_str:
                 in_str = None
         else:
-            if ch in ('"', "'"):
+            if ch == '"' or (single_quote_strings and ch == "'"):
                 in_str = ch
             elif line[i : i + mlen] == marker:
                 return line[:i], line[i:]
@@ -113,34 +132,125 @@ def _tokenize_generic(
     keywords: frozenset[str],
     comment_marker: Optional[str] = "#",
     case_insensitive_kw: bool = False,
+    single_quote_strings: bool = True,
 ) -> str:
-    code_part, comment = _find_comment_split(line, comment_marker) if comment_marker else (line, "")
+    """Single-pass O(N) syntax highlighter with zero regex backtracking."""
+    code_part, comment = (
+        _find_comment_split(line, comment_marker, single_quote_strings=single_quote_strings)
+        if comment_marker
+        else (line, "")
+    )
     out: list[str] = []
-    pos = 0
-    for m in _CODE_TOKEN_RE.finditer(code_part):
-        if m.start() > pos:
-            out.append(f'<tspan fill="{p["muted"]}">{_svg_space(code_part[pos:m.start()], esc_fn)}</tspan>')
-        tok = m.group(0)
-        cmp_tok = tok.upper() if case_insensitive_kw else tok
-        if tok[0] in ('"', "'"):
-            color = p["teal"]
-        elif tok[0].isdigit():
-            color = p["amber"]
-        elif cmp_tok in keywords:
-            color = p["violet"]
-        elif m.end() < len(code_part) and code_part[m.end() : m.end() + 1] == "(":
-            color = p["cyan"]
-        elif tok.isupper() and len(tok) > 1 and not case_insensitive_kw:
-            color = p["blue"]
-        else:
-            color = p["fg"]
-        out.append(f'<tspan fill="{color}">{_svg_space(tok, esc_fn)}</tspan>')
-        pos = m.end()
-    if pos < len(code_part):
-        out.append(f'<tspan fill="{p["muted"]}">{_svg_space(code_part[pos:], esc_fn)}</tspan>')
+    plain: list[str] = []
+
+    def _flush_plain() -> None:
+        if plain:
+            out.append(f'<tspan fill="{p["muted"]}">{_svg_space("".join(plain), esc_fn)}</tspan>')
+            plain.clear()
+
+    i = 0
+    n = len(code_part)
+    while i < n:
+        ch = code_part[i]
+        # String literal (double quote always; single quote in Python/JS/TS/SQL, or short char literal in Rust/Go/C).
+        if ch == '"' or (single_quote_strings and ch == "'"):
+            _flush_plain()
+            quote = ch
+            j = i + 1
+            closed = False
+            while j < n:
+                cj = code_part[j]
+                if cj == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if cj == quote:
+                    j += 1
+                    closed = True
+                    break
+                j += 1
+            color = p["teal"] if closed else p["dim"]
+            out.append(f'<tspan fill="{color}">{_svg_space(code_part[i:j], esc_fn)}</tspan>')
+            i = j
+            continue
+        if ch == "'" and not single_quote_strings:
+            # Strict char literal ('x' or escaped '\n', '\'', '\x1b') so Rust lifetimes ('a, 'b) never collide.
+            char_end: Optional[int] = None
+            if i + 2 < n and code_part[i + 1] != "\\" and code_part[i + 1] != "'" and code_part[i + 2] == "'":
+                char_end = i + 3
+            elif i + 1 < n and code_part[i + 1] == "\\":
+                end_limit = min(n, i + 10)
+                j = i + 2
+                if j < end_limit:
+                    j += 1
+                while j < end_limit:
+                    if code_part[j] == "'":
+                        char_end = j + 1
+                        break
+                    j += 1
+            if char_end is not None:
+                _flush_plain()
+                out.append(f'<tspan fill="{p["teal"]}">{_svg_space(code_part[i:char_end], esc_fn)}</tspan>')
+                i = char_end
+                continue
+            plain.append(ch)
+            i += 1
+            continue
+        if ch.isdigit():
+            _flush_plain()
+            j = i + 1
+            if ch == "0" and j < n and code_part[j] in ("x", "X"):
+                j += 1
+                while j < n and code_part[j] in "0123456789abcdefABCDEF_":
+                    j += 1
+            else:
+                has_dot = False
+                while j < n:
+                    cj = code_part[j]
+                    if cj.isdigit() or cj == "_":
+                        j += 1
+                    elif cj == "." and not has_dot and j + 1 < n and code_part[j + 1].isdigit():
+                        has_dot = True
+                        j += 1
+                    else:
+                        break
+            out.append(f'<tspan fill="{p["amber"]}">{_svg_space(code_part[i:j], esc_fn)}</tspan>')
+            i = j
+            continue
+        if ch.isalpha() or ch == "_":
+            _flush_plain()
+            j = i + 1
+            while j < n and (code_part[j].isalnum() or code_part[j] == "_"):
+                j += 1
+            tok = code_part[i:j]
+            cmp_tok = tok.upper() if case_insensitive_kw else tok
+            if cmp_tok in keywords:
+                color = p["violet"]
+            elif j < n and code_part[j] == "(":
+                color = p["cyan"]
+            elif tok.isupper() and len(tok) > 1 and not case_insensitive_kw:
+                color = p["blue"]
+            else:
+                color = p["fg"]
+            out.append(f'<tspan fill="{color}">{_svg_space(tok, esc_fn)}</tspan>')
+            i = j
+            continue
+        plain.append(ch)
+        i += 1
+
+    _flush_plain()
     if comment:
         out.append(f'<tspan fill="{p["dim"]}">{_svg_space(comment, esc_fn)}</tspan>')
     return "".join(out)
+
+
+def _ends_with_odd_backslashes(s: str) -> bool:
+    count = 0
+    for ch in reversed(s):
+        if ch == "\\":
+            count += 1
+        else:
+            break
+    return (count % 2) == 1
 
 
 def _tokenize_json(line: str, p: dict[str, str], esc_fn: EscFn) -> str:
@@ -150,13 +260,16 @@ def _tokenize_json(line: str, p: dict[str, str], esc_fn: EscFn) -> str:
         if m.start() > pos:
             out.append(f'<tspan fill="{p["dim"]}">{_svg_space(line[pos:m.start()], esc_fn)}</tspan>')
         tok = m.group(0)
-        if tok.endswith(":"):
-            key_str = tok[:-1].rstrip()
-            tail = tok[len(key_str) :]
-            out.append(f'<tspan fill="{p["cyan"]}">{_svg_space(key_str, esc_fn)}</tspan>')
-            out.append(f'<tspan fill="{p["dim"]}">{_svg_space(tail, esc_fn)}</tspan>')
-        elif tok.startswith('"'):
-            out.append(f'<tspan fill="{p["teal"]}">{_svg_space(tok, esc_fn)}</tspan>')
+        if tok.startswith('"'):
+            if tok.endswith(":"):
+                key_str = tok[:-1].rstrip()
+                tail = tok[len(key_str) :]
+                out.append(f'<tspan fill="{p["cyan"]}">{_svg_space(key_str, esc_fn)}</tspan>')
+                out.append(f'<tspan fill="{p["dim"]}">{_svg_space(tail, esc_fn)}</tspan>')
+            elif len(tok) >= 2 and tok.endswith('"') and not _ends_with_odd_backslashes(tok[:-1]):
+                out.append(f'<tspan fill="{p["teal"]}">{_svg_space(tok, esc_fn)}</tspan>')
+            else:
+                out.append(f'<tspan fill="{p["dim"]}">{_svg_space(tok, esc_fn)}</tspan>')
         elif tok in ("true", "false", "null"):
             out.append(f'<tspan fill="{p["violet"]}">{_svg_space(tok, esc_fn)}</tspan>')
         else:
@@ -235,8 +348,12 @@ def _tokenize_line(line: str, lang: str, p: dict[str, str], esc_fn: EscFn, *, di
         return _tokenize_json(line, p, esc_fn)
     if lg in ("sh", "bash", "shell", "zsh"):
         return _tokenize_shell_cmd(line, p, esc_fn)
-    if lg in ("go", "golang", "rs", "rust", "js", "javascript", "ts", "typescript", "c", "cpp", "java"):
+    if lg in ("js", "javascript", "ts", "typescript"):
         return _tokenize_generic(line, p, esc_fn, keywords=_GO_RUST_JS_KEYWORDS, comment_marker="//")
+    if lg in ("go", "golang", "rs", "rust", "c", "cpp", "java"):
+        return _tokenize_generic(
+            line, p, esc_fn, keywords=_GO_RUST_JS_KEYWORDS, comment_marker="//", single_quote_strings=False
+        )
     if lg in ("yaml", "yml"):
         return _tokenize_kv(line, p, esc_fn, _YAML_KEY_RE)
     if lg == "toml":
@@ -248,7 +365,7 @@ def _tokenize_line(line: str, lang: str, p: dict[str, str], esc_fn: EscFn, *, di
 
 def _normalize_listing_lines(raw_lines: Any, raw_code: Any = None) -> Optional[list[dict[str, Any]]]:
     if raw_lines is None and isinstance(raw_code, str):
-        raw_lines = raw_code.splitlines()
+        raw_lines = _split_raw_code(raw_code)
     if not isinstance(raw_lines, list):
         return None
     out: list[dict[str, Any]] = []
@@ -264,7 +381,10 @@ def _normalize_listing_lines(raw_lines: Any, raw_code: Any = None) -> Optional[l
             text = item["text"].replace("\t", "    ")
             if _has_illegal_control(text):
                 return None
-            note = _flatten_single_line(item.get("note"))
+            raw_note = item.get("note")
+            if _has_xml_illegal_char(raw_note):
+                return None
+            note = _flatten_single_line(raw_note)
             out.append(
                 {
                     "text": text,
@@ -311,6 +431,9 @@ def _normalize_terminal_entries(raw_entries: Any) -> Optional[list[dict[str, Any
             text = item["text"].replace("\t", "    ")
             if _has_illegal_control(text):
                 return None
+            for aux_key in ("prompt", "note", "marker", "right"):
+                if _has_xml_illegal_char(item.get(aux_key)):
+                    return None
             prompt = _flatten_single_line(item.get("prompt")) or "$"
             out.append(
                 {
@@ -330,7 +453,7 @@ def _normalize_terminal_entries(raw_entries: Any) -> Optional[list[dict[str, Any
 
 def _normalize_diff_lines(raw_lines: Any, raw_code: Any = None) -> Optional[list[dict[str, Any]]]:
     if raw_lines is None and isinstance(raw_code, str):
-        raw_lines = raw_code.splitlines()
+        raw_lines = _split_raw_code(raw_code)
     if not isinstance(raw_lines, list):
         return None
     out: list[dict[str, Any]] = []
@@ -357,6 +480,8 @@ def _normalize_diff_lines(raw_lines: Any, raw_code: Any = None) -> Optional[list
             text = item["text"].replace("\t", "    ")
             if _has_illegal_control(text):
                 return None
+            if _has_xml_illegal_char(item.get("note")):
+                return None
             out.append({"op": raw_op, "text": text, "note": _flatten_single_line(item.get("note"))})
         else:
             return None
@@ -365,6 +490,8 @@ def _normalize_diff_lines(raw_lines: Any, raw_code: Any = None) -> Optional[list
 
 def _normalize_pane(raw: Any) -> Optional[dict[str, Any]]:
     if not isinstance(raw, dict):
+        return None
+    if _has_xml_illegal_char(raw.get("label")):
         return None
     label = _flatten_single_line(raw.get("label"))
     if not label:
@@ -424,10 +551,23 @@ def _compute_diff_gutter(
     return old_x, new_x, sign_x, code_x
 
 
+def _terminal_out_x(marker: str, measure_fn: MeasureFn) -> int:
+    if not marker:
+        return 30
+    return max(30, 14 + round(measure_fn(marker, 12, family="mono", bold=True)) + 8)
+
+
+def _listing_default_meta(lang: str, count: int) -> str:
+    unit = "line" if count == 1 else "lines"
+    return f"{lang} · {count} {unit}" if lang else f"{count} {unit}"
+
+
 def derive_code_alt(code: dict[str, Any]) -> str:
     raw_alt = code.get("alt")
-    if isinstance(raw_alt, str) and raw_alt.strip():
-        return raw_alt.strip()
+    if isinstance(raw_alt, str):
+        clean_alt = _flatten_single_line(raw_alt)
+        if clean_alt:
+            return clean_alt
     caption = _flatten_single_line(code.get("caption"))
     if caption:
         return caption
@@ -463,18 +603,28 @@ def _check_positive_int(val: Any, name: str, errors: list[str], default: int = 1
     return val
 
 
-def _check_optional_color(val: Any, name: str, errors: list[str]) -> None:
+def _check_optional_bool(val: Any, name: str, errors: list[str], default: bool) -> bool:
     if val is None:
+        return default
+    if not isinstance(val, bool):
+        errors.append(f"{name} must be a boolean")
+        return default
+    return val
+
+
+def _check_optional_color(val: Any, name: str, errors: list[str]) -> None:
+    if val is None or val == "":
         return
     if not isinstance(val, str):
         errors.append(f"{name} must be a color token string")
         return
-    tok = val.strip()
-    if not tok:
-        return
-    valid_names = {"bg", "card", "subcard", "chip", "border", "border_light", "fg", "muted", "dim", "cyan", "blue", "violet", "teal", "amber", "coral"}
-    if tok not in valid_names and not re.fullmatch(r"#[0-9a-fA-F]{6}", tok):
+    if val not in _VALID_COLOR_NAMES and not re.fullmatch(r"#[0-9a-fA-F]{6}", val):
         errors.append(f"{name} uses unknown color token {val!r}")
+
+
+def _check_no_xml_illegal(val: Any, name: str, errors: list[str]) -> None:
+    if _has_xml_illegal_char(val):
+        errors.append(f"{name} contains XML-illegal control characters")
 
 
 def validate_code_layout(
@@ -491,17 +641,22 @@ def validate_code_layout(
     try:
         variant = resolve_variant("code", code)
     except ValueError as exc:
-        return [f"{prefix}.{exc}"]
+        msg = str(exc)
+        if msg.startswith("code."):
+            msg = msg[len("code.") :]
+        return [f"{prefix}.{msg}"]
 
     if "url" in code and code["url"] is not None:
         if not isinstance(code["url"], str) or not safe_url_fn(code["url"]):
             errors.append(f"{prefix}.url uses disallowed or invalid URL scheme: {code['url']!r}")
     if "alt" in code and code["alt"] is not None and not isinstance(code["alt"], str):
         errors.append(f"{prefix}.alt must be a string")
-    if "copy_fallback" in code and code["copy_fallback"] is not None and not isinstance(code["copy_fallback"], bool):
-        errors.append(f"{prefix}.copy_fallback must be a boolean")
+    _check_optional_bool(code.get("copy_fallback"), f"{prefix}.copy_fallback", errors, False)
+    show_nums = _check_optional_bool(code.get("line_numbers"), f"{prefix}.line_numbers", errors, True)
     _check_optional_color(code.get("accent"), f"{prefix}.accent", errors)
     _check_optional_color(code.get("status_accent"), f"{prefix}.status_accent", errors)
+    for text_field in ("title", "meta", "caption", "hunk", "status", "alt"):
+        _check_no_xml_illegal(code.get(text_field), f"{prefix}.{text_field}", errors)
 
     caption = _flatten_single_line(code.get("caption"))
     if variant != "native" and caption:
@@ -549,12 +704,13 @@ def validate_code_layout(
             else:
                 if len(entry["marker"]) > 2:
                     errors.append(f"{prefix}.entries[{ei}].marker too wide (max 2 chars): {entry['marker']!r}")
+                out_x = _terminal_out_x(entry["marker"], measure_fn)
                 out_w = measure_fn(entry["text"], 12, family="mono")
                 right_w = measure_fn(entry["right"], 11, family="mono") if entry["right"] else 0.0
                 avail = (CODE_WIDTH - 14 - right_w - 16) if right_w else (CODE_WIDTH - 14)
-                if 30 + out_w > avail + 1e-6:
+                if out_x + out_w > avail + 1e-6:
                     errors.append(
-                        f"{prefix}.entries[{ei}].text overflows ({30 + out_w:.0f}px > {avail:.0f}px)"
+                        f"{prefix}.entries[{ei}].text overflows ({out_x + out_w:.0f}px > {avail:.0f}px)"
                     )
         return errors
 
@@ -598,8 +754,10 @@ def validate_code_layout(
 
     if variant == "diff" or (
         variant == "native"
-        and isinstance(code.get("lines"), list)
-        and any(isinstance(x, dict) and "op" in x for x in code["lines"])
+        and (
+            _normalize_lang(code.get("lang")) == "diff"
+            or (isinstance(code.get("lines"), list) and any(isinstance(x, dict) and "op" in x for x in code["lines"]))
+        )
     ):
         old_start = _check_positive_int(code.get("old_start"), f"{prefix}.old_start", errors, 1)
         new_start = _check_positive_int(code.get("new_start"), f"{prefix}.new_start", errors, 1)
@@ -610,7 +768,6 @@ def validate_code_layout(
         if variant == "native":
             return errors
 
-        show_nums = bool(code.get("line_numbers", True))
         _, _, _, code_x = _compute_diff_gutter(rows, show_line_numbers=show_nums, old_start=old_start, new_start=new_start)
         adds = sum(1 for r in rows if r["op"] == "+")
         dels = sum(1 for r in rows if r["op"] == "-")
@@ -642,20 +799,20 @@ def validate_code_layout(
     if variant == "native":
         return errors
 
-    show_nums = bool(code.get("line_numbers", True))
     _, code_x, note_x, max_code_w, max_note_w = _compute_listing_geometry(
         lines, show_line_numbers=show_nums, start_line=start_line, measure_fn=measure_fn
     )
     title = _flatten_single_line(code.get("title"))
     lang = _normalize_lang(code.get("lang"))
-    meta = _flatten_single_line(code.get("meta")) or (f"{lang} · {len(lines)} lines" if lang else f"{len(lines)} lines")
-    if title or meta:
-        tw = measure_fn(title, 11, family="mono", bold=True) if title else 0.0
-        mw = measure_fn(meta.upper(), 10, family="mono", bold=True, letter_spacing=1.0) if meta else 0.0
-        if tw and mw and tw + 20 + mw > CODE_WIDTH:
-            errors.append(f"{prefix}.title collides with meta ({title!r} vs {meta!r})")
-        elif tw > CODE_WIDTH - 4:
-            errors.append(f"{prefix}.title overflows ({tw:.0f}px > {CODE_WIDTH - 4}px)")
+    meta = _flatten_single_line(code.get("meta")) or _listing_default_meta(lang, len(lines))
+    tw = measure_fn(title, 11, family="mono", bold=True) if title else 0.0
+    mw = measure_fn(meta.upper(), 10, family="mono", bold=True, letter_spacing=1.0) if meta else 0.0
+    if tw and mw and tw + 20 + mw > CODE_WIDTH:
+        errors.append(f"{prefix}.title collides with meta ({title!r} vs {meta!r})")
+    if tw > CODE_WIDTH - 4:
+        errors.append(f"{prefix}.title overflows ({tw:.0f}px > {CODE_WIDTH - 4}px)")
+    if mw > CODE_WIDTH - 4:
+        errors.append(f"{prefix}.meta overflows ({mw:.0f}px > {CODE_WIDTH - 4}px)")
 
     for li, ln in enumerate(lines):
         _check_optional_color(ln["accent"], f"{prefix}.lines[{li}].accent", errors)
@@ -686,11 +843,26 @@ def render_code_native(code: dict[str, Any], *, commands_only: bool = False) -> 
     if not isinstance(code, dict):
         raise ValueError("code must be an object")
 
+    variant = resolve_variant("code", code)
     caption = _escape_sub_text(code.get("caption"))
     url = code.get("url")
     footer = f"\n\n<sub>{_md_link(caption, url)}</sub>" if caption and not commands_only else ""
 
-    if code.get("entries") is not None:
+    if variant == "native":
+        if code.get("entries") is not None:
+            shape = "terminal"
+        elif code.get("left") is not None or code.get("right") is not None:
+            shape = "split"
+        elif _normalize_lang(code.get("lang")) == "diff" or (
+            isinstance(code.get("lines"), list) and any(isinstance(x, dict) and "op" in x for x in code["lines"])
+        ):
+            shape = "diff"
+        else:
+            shape = "listing"
+    else:
+        shape = variant
+
+    if shape == "terminal":
         entries = _normalize_terminal_entries(code.get("entries"))
         if entries is None or not any(e["kind"] != "sep" for e in entries):
             raise ValueError("code.entries requires 1 to 30 valid terminal entries")
@@ -712,24 +884,22 @@ def render_code_native(code: dict[str, Any], *, commands_only: bool = False) -> 
                 body_lines.append(f"{prefix}{entry['text']}")
         return _fenced_block("\n".join(body_lines), lang) + footer
 
-    if code.get("left") is not None or code.get("right") is not None:
+    if shape == "split":
         left = _normalize_pane(code.get("left"))
         right = _normalize_pane(code.get("right"))
         if left is None or right is None or not left["lines"] or not right["lines"]:
             raise ValueError("code split requires valid 'left' and 'right' panes with 1 to 25 lines")
-        left_block = f"**{left['label']}**\n\n" + _fenced_block(
+        left_label = _escape_sub_text(left["label"])
+        right_label = _escape_sub_text(right["label"])
+        left_block = f"**{left_label}**\n\n" + _fenced_block(
             "\n".join(ln["text"] for ln in left["lines"]), left["lang"]
         )
-        right_block = f"**{right['label']}**\n\n" + _fenced_block(
+        right_block = f"**{right_label}**\n\n" + _fenced_block(
             "\n".join(ln["text"] for ln in right["lines"]), right["lang"]
         )
         return f"{left_block}\n\n{right_block}{footer}"
 
-    raw_variant = str(code.get("variant") or "").strip().lower()
-    is_diff = raw_variant == "diff" or (
-        isinstance(code.get("lines"), list) and any(isinstance(x, dict) and "op" in x for x in code["lines"])
-    )
-    if is_diff:
+    if shape == "diff":
         rows = _normalize_diff_lines(code.get("lines"), code.get("code"))
         if rows is None or not rows:
             raise ValueError("code diff requires 1 to 30 valid lines")
@@ -759,6 +929,15 @@ def render_code_svg(
     variant = resolve_variant("code", code)
     if variant not in ("listing", "terminal", "diff", "split"):
         raise ValueError(f"render_code_svg supports listing, terminal, diff, or split, got {variant!r}")
+
+    for text_field in ("title", "meta", "caption", "hunk", "status"):
+        if _has_xml_illegal_char(code.get(text_field)):
+            raise ValueError(f"code.{text_field} contains XML-illegal control characters")
+
+    raw_line_nums = code.get("line_numbers")
+    if raw_line_nums is not None and not isinstance(raw_line_nums, bool):
+        raise ValueError("code.line_numbers must be a boolean")
+    show_nums = True if raw_line_nums is None else raw_line_nums
 
     caption = _flatten_single_line(code.get("caption"))
     parts: list[str] = []
@@ -826,6 +1005,7 @@ def render_code_svg(
                 y_cur += 24
             else:
                 accent = entry["accent"]
+                out_x = _terminal_out_x(entry["marker"], measure_fn)
                 if entry["marker"]:
                     m_color = color_fn(p, accent, "teal")
                     parts.append(
@@ -834,7 +1014,7 @@ def render_code_svg(
                     )
                 fill = color_fn(p, accent, "muted") if accent else p["muted"]
                 parts.append(
-                    f'  <text x="30" y="{y_txt}" fill="{fill}" font-family="{mono}" font-size="12" '
+                    f'  <text x="{out_x}" y="{y_txt}" fill="{fill}" font-family="{mono}" font-size="12" '
                     f'xml:space="preserve">{_svg_space(entry["text"], esc_fn)}</text>'
                 )
                 if entry["right"]:
@@ -878,6 +1058,10 @@ def render_code_svg(
         mid = 400
         rx0 = 420
         top_accent = color_fn(p, code.get("accent"), "cyan")
+        has_left_accent = bool(left.get("accent"))
+        left_label_fill = color_fn(p, left.get("accent"), "dim")
+        left_rule_stroke = left_label_fill if has_left_accent else p["border"]
+        left_rule_op = ' stroke-opacity="0.55"' if has_left_accent else ""
         right_accent = color_fn(p, right.get("accent"), "cyan")
 
         parts.append(
@@ -886,10 +1070,12 @@ def render_code_svg(
         )
         parts.append(f'  <rect x="0" y="0" width="32" height="2" fill="{top_accent}"/>')
         parts.append(
-            f'  <text x="0" y="23" fill="{p["dim"]}" font-family="{mono}" font-size="10" '
+            f'  <text x="0" y="23" fill="{left_label_fill}" font-family="{mono}" font-size="10" '
             f'font-weight="600" letter-spacing="1.0">{esc_fn(left["label"].upper())}</text>'
         )
-        parts.append(f'  <line x1="0" y1="31.5" x2="{mid}" y2="31.5" stroke="{p["border"]}" stroke-width="1"/>')
+        parts.append(
+            f'  <line x1="0" y1="31.5" x2="{mid}" y2="31.5" stroke="{left_rule_stroke}"{left_rule_op} stroke-width="1"/>'
+        )
         parts.append(
             f'  <text x="{rx0}" y="23" fill="{right_accent}" font-family="{mono}" font-size="10" '
             f'font-weight="600" letter-spacing="1.0">{esc_fn(right["label"].upper())}</text>'
@@ -967,7 +1153,6 @@ def render_code_svg(
         title = _flatten_single_line(code.get("title")) or "diff"
         hunk = _flatten_single_line(code.get("hunk"))
         lang = _normalize_lang(code.get("lang"))
-        show_nums = bool(code.get("line_numbers", True))
         old_x, new_x, sign_x, code_x = _compute_diff_gutter(
             rows, show_line_numbers=show_nums, old_start=old_start, new_start=new_start
         )
@@ -1085,13 +1270,12 @@ def render_code_svg(
     if isinstance(start_line, bool) or not isinstance(start_line, int) or start_line < 1:
         raise ValueError("listing start_line must be an integer >= 1")
 
-    show_nums = bool(code.get("line_numbers", True))
     num_x, code_x, note_x, _, _ = _compute_listing_geometry(
         lines, show_line_numbers=show_nums, start_line=start_line, measure_fn=measure_fn
     )
     lang = _normalize_lang(code.get("lang"))
     title = _flatten_single_line(code.get("title"))
-    meta = _flatten_single_line(code.get("meta")) or (f"{lang} · {len(lines)} lines" if lang else f"{len(lines)} lines")
+    meta = _flatten_single_line(code.get("meta")) or _listing_default_meta(lang, len(lines))
     top_accent = color_fn(p, code.get("accent"), "cyan")
 
     parts.append(
@@ -1099,22 +1283,17 @@ def render_code_svg(
         f'stroke="{p["fg"]}" stroke-opacity="0.72" stroke-width="1.5"/>'
     )
     parts.append(f'  <rect x="0" y="0" width="32" height="2" fill="{top_accent}"/>')
-
-    if title or meta:
-        if title:
-            parts.append(
-                f'  <text x="0" y="24" fill="{p["fg"]}" font-family="{mono}" font-size="11" font-weight="600">'
-                f'{esc_fn(title)}</text>'
-            )
-        if meta:
-            parts.append(
-                f'  <text x="{CODE_WIDTH}" y="24" text-anchor="end" fill="{p["dim"]}" font-family="{mono}" '
-                f'font-size="10" font-weight="600" letter-spacing="1.0">{esc_fn(meta.upper())}</text>'
-            )
-        parts.append(f'  <line x1="0" y1="35.5" x2="{CODE_WIDTH}" y2="35.5" stroke="{p["border"]}" stroke-width="1"/>')
-        y_cur = 46
-    else:
-        y_cur = 14
+    if title:
+        parts.append(
+            f'  <text x="0" y="24" fill="{p["fg"]}" font-family="{mono}" font-size="11" font-weight="600">'
+            f'{esc_fn(title)}</text>'
+        )
+    parts.append(
+        f'  <text x="{CODE_WIDTH}" y="24" text-anchor="end" fill="{p["dim"]}" font-family="{mono}" '
+        f'font-size="10" font-weight="600" letter-spacing="1.0">{esc_fn(meta.upper())}</text>'
+    )
+    parts.append(f'  <line x1="0" y1="35.5" x2="{CODE_WIDTH}" y2="35.5" stroke="{p["border"]}" stroke-width="1"/>')
+    y_cur = 46
 
     row_h = 22
     if note_x is not None:
