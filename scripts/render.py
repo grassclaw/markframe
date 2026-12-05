@@ -70,6 +70,15 @@ from markframe.components.section import (  # noqa: E402
     render_section_svg,
     validate_section_layout,
 )
+from markframe.components.stats import (  # noqa: E402
+    STATS_VARIANTS,
+    STATS_WIDTH,
+    collect_stats_urls,
+    derive_stats_alt,
+    render_stats_native,
+    render_stats_svg,
+    validate_stats_layout,
+)
 from markframe.components.table import (  # noqa: E402
     TABLE_ALIGNS,
     TABLE_STYLES,
@@ -86,7 +95,6 @@ from markframe.native import (  # noqa: E402
     render_feature_native,
     render_hero_native,
     render_nav_native,
-    render_stats_native,
 )
 from markframe.registry import (  # noqa: E402
     COMPONENT_REGISTRY,
@@ -655,22 +663,6 @@ def derive_hero_alt(hero: dict[str, Any]) -> str:
     return "Header"
 
 
-def derive_stats_alt(stats: dict[str, Any]) -> str:
-    explicit = (stats.get("alt") or "").strip()
-    if explicit:
-        return explicit
-    eyebrow = str(stats.get("eyebrow", "")).strip()
-    items = stats.get("items") or []
-    summary = ", ".join(
-        f"{str(it.get('label', '')).strip()}: {str(it.get('value', '')).strip()}"
-        for it in items
-        if isinstance(it, dict) and (it.get("label") or it.get("value"))
-    )
-    if eyebrow and summary:
-        return f"{eyebrow} -- {summary}"
-    return summary or eyebrow or "Metrics"
-
-
 def github_heading_slug(heading: str) -> str:
     """Compute GitHub's Markdown anchor slug for a heading line."""
     text = re.sub(r"`([^`]*)`", r"\1", heading)
@@ -858,29 +850,9 @@ def _validate_cards_layout(
             errors.append(f"{prefix}[{ci}].footer overflows ({fw:.0f}px > 378px): {footer!r}")
 
 
-def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
-    if not isinstance(stats, dict):
-        errors.append(f"{prefix} must be an object")
-        return
-    variant = _check_variant("stats", stats, prefix, errors)
-    if stats.get("url") and not is_safe_url(str(stats["url"])):
-        errors.append(f"{prefix}.url uses disallowed URL scheme: {stats['url']!r}")
+def _validate_stats_boxed_layout(stats: dict[str, Any], prefix: str, errors: list[str]) -> None:
     items = stats.get("items", [])
-    if not isinstance(items, list) or len(items) < 2 or len(items) > 5:
-        count = len(items) if isinstance(items, list) else type(items).__name__
-        errors.append(f"{prefix}.items must have 2 to 5 items, got {count}")
-        return
-    if variant == "native":
-        for idx, item in enumerate(items):
-            if not isinstance(item, dict):
-                errors.append(f"{prefix}.items[{idx}] must be an object")
-                continue
-            if not str(item.get("label", "")).strip():
-                errors.append(f"{prefix}.items[{idx}].label is required")
-            if not str(item.get("value", "")).strip():
-                errors.append(f"{prefix}.items[{idx}].value is required")
-        return
-    eb = str(stats.get("eyebrow", "")).strip()
+    eb = _opt_str(stats.get("eyebrow"))
     if eb:
         eb_w = measure_text_px(eb, 10.0, family="mono", bold=True, letter_spacing=1.4)
         if eb_w > 804:
@@ -889,21 +861,14 @@ def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
     card_w = (804 - 12 * (n - 1)) // n
     inner_w = card_w - 28
     for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            errors.append(f"{prefix}.items[{idx}] must be an object")
-            continue
-        label = str(item.get("label", "")).strip()
-        value = str(item.get("value", "")).strip()
-        detail = str(item.get("detail", "")).strip()
-        if not label:
-            errors.append(f"{prefix}.items[{idx}].label is required")
-        else:
+        label = _opt_str(item.get("label"))
+        value = _opt_str(item.get("value"))
+        detail = _opt_str(item.get("detail"))
+        if label:
             lw = measure_text_px(label, 10.0, family="mono", bold=True, letter_spacing=0.9)
             if lw > inner_w:
                 errors.append(f"{prefix}.items[{idx}].label overflows ({lw:.0f}px > {inner_w}px): {label!r}")
-        if not value:
-            errors.append(f"{prefix}.items[{idx}].value is required")
-        else:
+        if value:
             val_size = 22.0 if detail else 24.0
             vw = measure_text_px(value, val_size, family="serif", bold=True)
             if vw > inner_w:
@@ -912,6 +877,18 @@ def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
             dw = measure_text_px(detail, 11.0, family="sans")
             if dw > inner_w:
                 errors.append(f"{prefix}.items[{idx}].detail overflows ({dw:.0f}px > {inner_w}px): {detail!r}")
+
+
+def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
+    errors.extend(
+        validate_stats_layout(
+            stats,
+            measure_fn=measure_text_px,
+            safe_url_fn=is_safe_url,
+            boxed_validate_fn=_validate_stats_boxed_layout,
+            prefix=prefix,
+        )
+    )
 
 
 def _validate_section_boxed_layout(sec: dict[str, Any], prefix: str, errors: list[str]) -> None:
@@ -1369,8 +1346,8 @@ def validate_links(
     for idx, item in enumerate(spec.get("nav", [])):
         if isinstance(item, dict) and item.get("url"):
             urls.append((f"nav[{idx}].url", str(item["url"])))
-    if "stats" in spec and isinstance(spec["stats"], dict) and spec["stats"].get("url"):
-        urls.append(("stats.url", str(spec["stats"]["url"])))
+    if "stats" in spec and isinstance(spec["stats"], dict):
+        urls.extend(collect_stats_urls(spec["stats"], "stats"))
     if "feature" in spec and isinstance(spec["feature"], dict) and spec["feature"].get("url"):
         urls.append(("feature.url", str(spec["feature"]["url"])))
     if "diagram" in spec and isinstance(spec["diagram"], dict):
@@ -1402,6 +1379,8 @@ def validate_links(
                 urls.extend(collect_callout_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "section":
                 urls.extend(collect_section_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "stats":
+                urls.extend(collect_stats_urls(block, f"blocks.{bid}"))
             elif block.get("url"):
                 urls.append((f"blocks.{bid}.url", str(block["url"])))
             if block.get("type") == "cards" and isinstance(block.get("cards"), list):
@@ -2044,12 +2023,20 @@ def render_card(
 """
 
 
-def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
-    items: list[dict[str, Any]] = list(stats.get("items") or [])
-    if len(items) < 2 or len(items) > 5:
-        raise ValueError(f"stats module requires 2 to 5 items, got {len(items)}")
+def render_stats_boxed(stats: dict[str, Any], p: dict[str, str]) -> str:
+    if not isinstance(stats, dict):
+        raise ValueError("stats must be an object")
+    if _has_control_char(stats.get("eyebrow")):
+        raise ValueError("stats.eyebrow contains XML-illegal control characters")
+    raw_items = stats.get("items")
+    if not isinstance(raw_items, list) or len(raw_items) < 2 or len(raw_items) > 5:
+        count = len(raw_items) if isinstance(raw_items, list) else type(raw_items).__name__
+        raise ValueError(f"stats module requires 2 to 5 items, got {count}")
+    if not all(isinstance(it, dict) for it in raw_items):
+        raise ValueError("stats.items must contain objects")
+    items: list[dict[str, Any]] = list(raw_items)
 
-    eyebrow_raw = str(stats.get("eyebrow", "")).strip()
+    eyebrow_raw = _opt_str(stats.get("eyebrow"))
     has_eyebrow = bool(eyebrow_raw)
     height = 128 if has_eyebrow else 104
     tile_y = 38 if has_eyebrow else 14
@@ -2063,11 +2050,20 @@ def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
 
     tile_blocks: list[str] = []
     for idx, item in enumerate(items):
+        for field in ("label", "value", "detail"):
+            if _has_control_char(item.get(field)):
+                raise ValueError(f"stats.items[{idx}].{field} contains XML-illegal control characters")
         x = x0 + idx * (card_w + gap)
         accent = color_of(p, item.get("accent"), default_accents[idx % len(default_accents)])
-        label = esc(str(item.get("label", "")).strip())
-        value = esc(str(item.get("value", "")).strip())
-        detail_raw = str(item.get("detail", "")).strip()
+        label_raw = _opt_str(item.get("label"))
+        value_raw = _opt_str(item.get("value"))
+        if not label_raw:
+            raise ValueError(f"stats.items[{idx}].label is required")
+        if not value_raw:
+            raise ValueError(f"stats.items[{idx}].value is required")
+        label = esc(label_raw)
+        value = esc(value_raw)
+        detail_raw = _opt_str(item.get("detail"))
         if detail_raw:
             val_svg = (
                 f'      <text x="14" y="48" fill="{p["fg"]}" font-family="{SERIF}" '
@@ -2123,6 +2119,26 @@ def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
   <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="14" stroke="{p['border']}"/>
 </svg>
 """
+
+
+def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
+    """Render an SVG stats strip (monograph, ticker, tiles, or legacy boxed)."""
+    if not isinstance(stats, dict):
+        raise ValueError("stats must be an object")
+    variant = resolve_variant("stats", stats)
+    if variant in ("monograph", "ticker", "tiles"):
+        return render_stats_svg(
+            stats,
+            p,
+            sans=SANS,
+            serif=SERIF,
+            mono=MONO,
+            color_fn=color_of,
+            esc_fn=esc,
+        )
+    if variant == "boxed":
+        return render_stats_boxed(stats, p)
+    raise ValueError(f"render_stats supports SVG variants only, resolved {variant!r}")
 
 
 def _has_control_char(val: Any) -> bool:
