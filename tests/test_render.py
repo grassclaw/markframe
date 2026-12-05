@@ -1592,6 +1592,30 @@ class TestMarkframe(unittest.TestCase):
         )
         self.assertIn("<!-- markframe:block:kpi:start -->\n<p>KPI</p>\n<!-- markframe:block:kpi:end -->", cm_unmatched_ticks)
 
+        # CommonMark §4.4 indented code blocks (4 spaces or tab) must not be spliced.
+        cm_indented = render.splice_named_blocks(
+            "Example:\n\n    <!-- markframe:block:kpi -->\n\n\t<!-- markframe:block:kpi -->\n\n<!-- markframe:block:kpi -->\n",
+            {"kpi": "<p>KPI</p>"},
+        )
+        self.assertIn("\n    <!-- markframe:block:kpi -->\n", cm_indented)
+        self.assertIn("\n\t<!-- markframe:block:kpi -->\n", cm_indented)
+        self.assertEqual(cm_indented.count("<!-- markframe:block:kpi:start -->"), 1)
+
+        # Top-level markers inside code fences or inline backticks must be ignored.
+        top_in_fence = "```markdown\n<!-- markframe:start -->\n<!-- markframe:end -->\n```\n\n## Body\n"
+        spliced_top = render.splice_readme_markers(top_in_fence, "<p>HERO</p>\n")
+        self.assertTrue(spliced_top.startswith("<!-- markframe:start -->\n<p>HERO</p>\n<!-- markframe:end -->\n\n```markdown"))
+
+        blocks_only_mentioning_top = (
+            "Use `<!-- markframe:start -->` for headers.\n\n<!-- markframe:block:kpi -->\n"
+        )
+        spliced_blocks_only = render._apply_readme_updates(
+            blocks_only_mentioning_top, "", {"kpi": "<p>KPI</p>"}
+        )
+        self.assertNotIn("<!-- markframe:end -->", spliced_blocks_only)
+        self.assertIn("`<!-- markframe:start -->`", spliced_blocks_only)
+        self.assertIn("<!-- markframe:block:kpi:start -->\n<p>KPI</p>\n<!-- markframe:block:kpi:end -->", spliced_blocks_only)
+
         # Malformed/unknown/unbalanced block markers must raise clearly.
         for bad_md in (
             "<!-- markframe:block:unknown -->",
