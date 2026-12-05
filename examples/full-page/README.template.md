@@ -56,6 +56,12 @@ Place shorthand markers like `<!-- markframe:block:module-cards -->` anywhere in
 
 <!-- markframe:block:callout-notice -->
 
+<!-- markframe:block:stats-monograph -->
+
+<!-- markframe:block:stats-ticker -->
+
+<!-- markframe:block:stats-tiles -->
+
 ## Quick Start
 
 ```bash

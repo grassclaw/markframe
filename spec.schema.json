@@ -90,6 +90,10 @@
       "type": "string",
       "enum": ["monograph", "ledger", "strip", "boxed", "native"]
     },
+    "statsVariant": {
+      "type": "string",
+      "enum": ["monograph", "ticker", "tiles", "boxed", "native"]
+    },
     "diagramPreference": {
       "type": "string",
       "enum": ["auto", "svg", "mermaid"],
@@ -152,9 +156,10 @@
       "additionalProperties": false,
       "required": ["label", "value"],
       "properties": {
-        "label": { "type": "string" },
-        "value": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
         "detail": { "type": "string" },
+        "delta": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" }
       }
     },
@@ -162,10 +167,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["items"],
-      "description": "Horizontal KPI metric strip (2 to 5 tiles across 860px) or native GFM table.",
+      "description": "Horizontal KPI metric strip (2 to 5 items): editorial monograph, compact ticker, recessed tiles, framed card, or native GFM table.",
       "properties": {
-        "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+        "variant": { "$ref": "#/$defs/statsVariant" },
         "eyebrow": { "type": "string" },
+        "meta": { "type": "string" },
+        "caption": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
         "url": { "type": "string" },
         "alt": { "type": "string" },
         "items": {
@@ -502,8 +510,11 @@
           "required": ["type", "items"],
           "properties": {
             "type": { "const": "stats" },
-            "variant": { "$ref": "#/$defs/boxedOrNativeVariant" },
+            "variant": { "$ref": "#/$defs/statsVariant" },
             "eyebrow": { "type": "string" },
+            "meta": { "type": "string" },
+            "caption": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
             "url": { "type": "string" },
             "alt": { "type": "string" },
             "items": {

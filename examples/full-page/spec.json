@@ -458,6 +458,43 @@
       "lines": "Every SVG is validated with stdlib ElementTree and proportional metrics before commit.",
       "cta": "VERIFICATION ↗",
       "url": "#verification"
+    },
+    "stats-monograph": {
+      "type": "stats",
+      "variant": "monograph",
+      "eyebrow": "Runtime Telemetry",
+      "meta": "PYTHON 3.9+ · VERIFIED",
+      "caption": "METRICS 1 — OPEN TYPOGRAPHIC MONOGRAPH KPIS ON TRANSPARENT 820PX CANVAS",
+      "items": [
+        { "label": "Runtime Deps", "value": "0", "delta": "stdlib", "detail": "Pure Python 3.9+", "accent": "cyan" },
+        { "label": "SVG Render", "value": "14 ms", "delta": "-68%", "detail": "Full bundle build", "accent": "teal" },
+        { "label": "Gate Suite", "value": "100%", "delta": "verified", "detail": "Bounds + XML + links", "accent": "blue" },
+        { "label": "Canvas", "value": "820px", "delta": "dark+light", "detail": "Transparent GitHub", "accent": "violet" }
+      ]
+    },
+    "stats-ticker": {
+      "type": "stats",
+      "variant": "ticker",
+      "eyebrow": "Build Telemetry",
+      "meta": "4 METRICS",
+      "items": [
+        { "label": "Cold Start", "value": "1.2ms", "accent": "cyan" },
+        { "label": "Throughput", "value": "48k/s", "delta": "+22%", "accent": "teal" },
+        { "label": "Binary", "value": "3.4MB", "accent": "blue" },
+        { "label": "Coverage", "value": "99.4%", "accent": "amber" }
+      ]
+    },
+    "stats-tiles": {
+      "type": "stats",
+      "variant": "tiles",
+      "eyebrow": "Recessed Metric Tiles",
+      "meta": "NO OUTER BOX",
+      "caption": "METRICS 2 — CALM RECESSED TILES WITHOUT DOUBLE-NESTED CONTAINER",
+      "items": [
+        { "label": "Components", "value": "10", "delta": "all native", "detail": "Registered modules", "accent": "cyan" },
+        { "label": "Body Canvas", "value": "820px", "delta": "unified", "detail": "Markdown-outwards", "accent": "teal" },
+        { "label": "External CDNs", "value": "0", "delta": "self-host", "detail": "Zero badge outages", "accent": "violet" }
+      ]
     }
   },
   "attribution": false,
