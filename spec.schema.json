@@ -104,6 +104,12 @@
       "enum": ["flowchart", "sequence", "state", "er", "graph"],
       "description": "Diagram type hint. Non-flowchart kinds route to native Mermaid; supply a 'mermaid' body for sequence, state, ER, or custom graph syntax."
     },
+    "surfaceMode": {
+      "type": "string",
+      "enum": ["canvas", "transparent"],
+      "default": "canvas",
+      "description": "SVG backdrop for 820px Markdown-outwards components: 'canvas' (default) paints a palette-matched 860px surface so ink remains legible if OS/GitHub themes mismatch; 'transparent' emits a borderless 820px transparent SVG."
+    },
     "cardItem": {
       "type": "object",
       "additionalProperties": false,
@@ -170,6 +176,7 @@
       "description": "Horizontal KPI metric strip (2 to 5 items): editorial monograph, compact ticker, recessed tiles, framed card, or native GFM table.",
       "properties": {
         "variant": { "$ref": "#/$defs/statsVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "eyebrow": { "type": "string" },
         "meta": { "type": "string" },
         "caption": { "type": "string" },
@@ -191,6 +198,7 @@
       "description": "Editorial section divider: monograph chapter rule, inline ledger, recessed strip, framed ribbon, or native Markdown heading.",
       "properties": {
         "variant": { "$ref": "#/$defs/sectionVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "slug": { "type": "string" },
         "index": { "type": "string" },
         "eyebrow": { "type": "string" },
@@ -246,7 +254,7 @@
     "diagramModule": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Architecture diagram: transparent schematic, recessed layer stack, framed band, deterministic auto router, or interactive Mermaid.",
+      "description": "Architecture diagram: editorial schematic, recessed layer stack, framed band, deterministic auto router, or interactive Mermaid.",
       "anyOf": [
         { "required": ["nodes"] },
         { "required": ["layers"] },
@@ -254,6 +262,7 @@
       ],
       "properties": {
         "variant": { "$ref": "#/$defs/diagramVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "kind": { "$ref": "#/$defs/diagramKind" },
         "title": { "type": "string" },
         "meta": { "type": "string" },
@@ -296,6 +305,7 @@
       "description": "Semantic editorial notice: quiet rule, monograph rail, recessed notice, framed banner, or native GitHub Markdown alert.",
       "properties": {
         "variant": { "$ref": "#/$defs/calloutVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "kind": { "$ref": "#/$defs/calloutKind" },
         "badge": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" },
@@ -383,9 +393,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["columns", "rows"],
-      "description": "Markdown-outwards data table: transparent booktabs PDF, editorial spec sheet, benchmark matrix with micro-bars, or native GFM.",
+      "description": "Markdown-outwards data table: booktabs PDF, editorial spec sheet, benchmark matrix with micro-bars, or native GFM.",
       "properties": {
         "variant": { "$ref": "#/$defs/tableVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "columns": {
           "type": "array",
           "minItems": 2,
@@ -465,9 +476,10 @@
     "codeModule": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Markdown-outwards code block: transparent listing, quiet terminal transcript, semantic diff, split compare, or native GFM fence.",
+      "description": "Markdown-outwards code block: editorial listing, quiet terminal transcript, semantic diff, split compare, or native GFM fence.",
       "properties": {
         "variant": { "$ref": "#/$defs/codeVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
         "title": { "type": "string" },
         "meta": { "type": "string" },
         "lang": { "type": "string" },
@@ -511,6 +523,7 @@
           "properties": {
             "type": { "const": "stats" },
             "variant": { "$ref": "#/$defs/statsVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "eyebrow": { "type": "string" },
             "meta": { "type": "string" },
             "caption": { "type": "string" },
@@ -532,6 +545,7 @@
           "properties": {
             "type": { "const": "section" },
             "variant": { "$ref": "#/$defs/sectionVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "index": { "type": "string" },
             "eyebrow": { "type": "string" },
             "title": { "type": "string", "minLength": 1 },
@@ -553,6 +567,7 @@
           "properties": {
             "type": { "const": "diagram" },
             "variant": { "$ref": "#/$defs/diagramVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "kind": { "$ref": "#/$defs/diagramKind" },
             "title": { "type": "string" },
             "meta": { "type": "string" },
@@ -591,6 +606,7 @@
           "properties": {
             "type": { "const": "callout" },
             "variant": { "$ref": "#/$defs/calloutVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "kind": { "$ref": "#/$defs/calloutKind" },
             "badge": { "type": "string" },
             "accent": { "$ref": "#/$defs/colorToken" },
@@ -609,6 +625,7 @@
           "properties": {
             "type": { "const": "table" },
             "variant": { "$ref": "#/$defs/tableVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "columns": {
               "type": "array",
               "minItems": 2,
@@ -638,6 +655,7 @@
           "properties": {
             "type": { "const": "code" },
             "variant": { "$ref": "#/$defs/codeVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
             "title": { "type": "string" },
             "meta": { "type": "string" },
             "lang": { "type": "string" },
@@ -750,6 +768,13 @@
         { "type": "null" }
       ],
       "description": "Optional repo-level default diagram routing preference (or null to clear an inherited preference)."
+    },
+    "surface": {
+      "oneOf": [
+        { "$ref": "#/$defs/surfaceMode" },
+        { "type": "null" }
+      ],
+      "description": "Repo-level default surface for 820px Markdown-outwards components ('canvas' default for dark/light mismatch resilience, 'transparent' for borderless host-canvas blending, or null to reset an inherited setting)."
     },
     "hero": {
       "type": "object",
