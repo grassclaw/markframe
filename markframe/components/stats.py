@@ -1,9 +1,9 @@
 """Markdown-outwards stats (KPI strip) component for markframe.
 
 Variants:
-- monograph : Transparent 820px booktabs top/bottom rules, open typographic columns, right-aligned delta tags, optional meta + caption.
-- ticker    : Transparent 820px ultra-compact 44-58px tabular monospace telemetry strip bounded by thin hairlines with 2px accent ticks.
-- tiles     : Transparent 820px recessed metric tiles (2-5 items) with 24px top-left accent ticks and no double-nested outer box.
+- monograph : Booktabs 820px-inner top/bottom rules, open typographic columns, right-aligned delta tags, optional meta + caption.
+- ticker    : Compact 820px-inner 44-58px tabular monospace telemetry strip bounded by thin hairlines with 2px accent ticks.
+- tiles     : Recessed 820px-inner metric tiles (2-5 items) with 24px top-left accent ticks and no double-nested outer box.
 - boxed     : Existing 860px framed dark/light KPI card (preserved as default for backwards compatibility).
 - native    : Pure GitHub-Flavored Markdown 1-row metric table (zero SVGs emitted).
 """
@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 
 from markframe.native import _clean_md_cell, _escape_md_label, _escape_sub_text, _flatten_single_line, _safe_md_url
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 STATS_WIDTH = 820
 STATS_VARIANTS = get_component("stats").variants
@@ -114,6 +115,10 @@ def validate_stats_layout(
             errors.append(f"{prefix}.url uses disallowed or invalid URL scheme: {stats['url']!r}")
     if "alt" in stats and stats["alt"] is not None and not isinstance(stats["alt"], str):
         errors.append(f"{prefix}.alt must be a string")
+    try:
+        validate_surface(stats.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     _check_optional_color(stats.get("accent"), f"{prefix}.accent", errors)
     for field in ("eyebrow", "meta", "caption", "alt", "url"):
@@ -353,13 +358,15 @@ def render_stats_svg(
     mono: str,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render a transparent 820px Markdown-outwards stats strip (monograph, ticker, or tiles)."""
+    """Render an 820px/860px Markdown-outwards stats strip (monograph, ticker, or tiles)."""
     if not isinstance(stats, dict):
         raise ValueError("stats must be an object")
     variant = resolve_variant("stats", stats)
     if variant not in ("monograph", "ticker", "tiles"):
         raise ValueError(f"render_stats_svg supports monograph, ticker, or tiles, got {variant!r}")
+    effective_surface = resolve_surface(stats, default_surface=surface, field="stats.surface")
     for field in ("eyebrow", "meta", "caption"):
         if _has_xml_illegal_char(stats.get(field)):
             raise ValueError(f"stats.{field} contains XML-illegal control characters")
@@ -589,7 +596,4 @@ def render_stats_svg(
             total_h = y_bot + 2
 
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{STATS_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {STATS_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, STATS_WIDTH, total_h, p, surface=effective_surface)

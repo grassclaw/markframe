@@ -97,7 +97,7 @@ register_component(
         name="diagram",
         default_variant="boxed",
         variants=("schematic", "layers", "boxed", "auto", "native"),
-        summary="Architecture diagrams: transparent schematic, layer stack, framed band, auto router, or interactive Mermaid.",
+        summary="Architecture diagrams: editorial schematic, layer stack, framed band, auto router, or interactive Mermaid.",
     )
 )
 register_component(

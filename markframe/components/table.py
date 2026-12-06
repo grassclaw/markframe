@@ -1,7 +1,7 @@
 """Generative Markdown-outwards `table` component for markframe.
 
 Variants:
-  - booktabs: transparent LaTeX/Tufte monograph table (default)
+  - booktabs: editorial LaTeX/Tufte monograph table (default)
   - spec:     editorial spec sheet with quiet recessed header strip and 2-line lead cells
   - matrix:   benchmark/comparison matrix with column spanners, highlight rows, and Tufte micro-bars
   - native:   pure GitHub-Flavored Markdown pipe table (zero SVGs emitted)
@@ -22,6 +22,7 @@ from markframe.native import (
     _safe_md_url,
 )
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 TABLE_WIDTH = 820
 TABLE_VARIANTS = get_component("table").variants
@@ -268,6 +269,10 @@ def validate_table_layout(
         errors.append(f"{prefix}.url uses disallowed URL scheme: {table['url']!r}")
     if table.get("alt") is not None and not isinstance(table["alt"], str):
         errors.append(f"{prefix}.alt must be a string")
+    try:
+        validate_surface(table.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     raw_cols = table.get("columns")
     if not isinstance(raw_cols, list) or len(raw_cols) < 2 or len(raw_cols) > 6:
@@ -475,11 +480,13 @@ def render_table_svg(
     measure_fn: MeasureFn,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render a transparent Markdown-outwards SVG table (booktabs, spec, or matrix)."""
+    """Render a Markdown-outwards SVG table (booktabs, spec, or matrix)."""
     variant = resolve_variant("table", table)
     if variant not in ("booktabs", "spec", "matrix"):
         raise ValueError(f"render_table_svg supports booktabs, spec, or matrix, got {variant!r}")
+    effective_surface = resolve_surface(table, default_surface=surface, field="table.surface")
 
     raw_cols = table.get("columns")
     raw_rows = table.get("rows")
@@ -770,7 +777,4 @@ def render_table_svg(
         total_h = y_bot + 4
 
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{TABLE_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {TABLE_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, TABLE_WIDTH, total_h, p, surface=effective_surface)

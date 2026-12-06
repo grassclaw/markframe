@@ -1,9 +1,9 @@
 """Markdown-outwards callout component for markframe.
 
 Variants:
-- rule      : Transparent 820px quiet left semantic bar, dot + uppercase badge, optional inline right CTA, sans title + body.
-- monograph : Transparent 820px booktabs top/bottom rules with left semantic margin rail (booktabs/listing/schematic sibling).
-- notice    : Transparent 820px recessed calm bar with inset left accent tick and hairline right CTA pill (spec/terminal/layers sibling).
+- rule      : Quiet 820px-inner left semantic bar, dot + uppercase badge, optional inline right CTA, sans title + body.
+- monograph : Booktabs 820px-inner top/bottom rules with left semantic margin rail (booktabs/listing/schematic sibling).
+- notice    : Recessed 820px-inner calm bar with inset left accent tick and hairline right CTA pill (spec/terminal/layers sibling).
 - boxed     : Existing 860px framed callout card (preserved as default for backwards compatibility).
 - native    : Pure GitHub-Flavored Markdown alert blockquote (> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION], zero SVGs emitted).
 """
@@ -21,6 +21,7 @@ from markframe.native import (
     _safe_md_url,
 )
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 CALLOUT_WIDTH = 820
 CALLOUT_PRESETS: dict[str, tuple[str, str]] = {
@@ -160,6 +161,10 @@ def validate_callout_layout(
         errors.append(f"{prefix}.alt must be a string")
     if "auto_wrap" in callout and callout["auto_wrap"] is not None and not isinstance(callout["auto_wrap"], bool):
         errors.append(f"{prefix}.auto_wrap must be a boolean")
+    try:
+        validate_surface(callout.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     _check_optional_color(callout.get("accent"), f"{prefix}.accent", errors)
     for field in ("title", "badge", "cta", "alt", "url"):
@@ -186,7 +191,7 @@ def validate_callout_layout(
             boxed_validate_fn(callout, prefix, callout_wrap, errors)
         return errors
 
-    # Transparent 820px variants: rule, monograph, notice
+    # Markdown-outwards 820px-inner variants: rule, monograph, notice
     _, preset_badge = CALLOUT_PRESETS[kind]
     badge = _flatten_single_line(callout.get("badge")) or preset_badge
     cta = _flatten_single_line(callout.get("cta"))
@@ -330,13 +335,15 @@ def render_callout_svg(
     color_fn: ColorFn,
     esc_fn: EscFn,
     auto_wrap: bool = False,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render a transparent 820px Markdown-outwards callout SVG (rule, monograph, or notice)."""
+    """Render an 820px/860px Markdown-outwards callout SVG (rule, monograph, or notice)."""
     if not isinstance(callout, dict):
         raise ValueError("callout must be an object")
     variant = resolve_variant("callout", callout)
     if variant not in ("rule", "monograph", "notice"):
         raise ValueError(f"render_callout_svg supports rule, monograph, or notice, got {variant!r}")
+    effective_surface = resolve_surface(callout, default_surface=surface, field="callout.surface")
 
     kind = _normalize_kind(callout.get("kind"))
     for field in ("title", "badge", "cta"):
@@ -450,7 +457,4 @@ def render_callout_svg(
             )
 
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{CALLOUT_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {CALLOUT_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, CALLOUT_WIDTH, total_h, p, surface=effective_surface)

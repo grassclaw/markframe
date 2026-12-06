@@ -1,7 +1,7 @@
 """Markdown-outwards code block component for markframe.
 
 Variants:
-- listing  : Transparent LaTeX/Tufte monograph listing (1.5px rules, cyan tick, line numbers, focus wash, margin notes).
+- listing  : Editorial LaTeX/Tufte monograph listing (1.5px rules, cyan tick, line numbers, focus wash, margin notes).
 - terminal : Quiet CLI transcript with recessed spec-style header, calm status pill, and crisp cmd vs stdout hierarchy.
 - diff     : Semantic RFC unified diff with +N/-M header ledger, dual line numbers, and coral/teal 2px left ticks.
 - split    : Two-column \\cmidrule side-by-side compare (Before/After or Spec/Output).
@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 
 from markframe.native import _escape_sub_text, _flatten_single_line, _md_link
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 CODE_WIDTH = 820
 CODE_VARIANTS = get_component("code").variants
@@ -651,6 +652,10 @@ def validate_code_layout(
             errors.append(f"{prefix}.url uses disallowed or invalid URL scheme: {code['url']!r}")
     if "alt" in code and code["alt"] is not None and not isinstance(code["alt"], str):
         errors.append(f"{prefix}.alt must be a string")
+    try:
+        validate_surface(code.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
     _check_optional_bool(code.get("copy_fallback"), f"{prefix}.copy_fallback", errors, False)
     show_nums = _check_optional_bool(code.get("line_numbers"), f"{prefix}.line_numbers", errors, True)
     _check_optional_color(code.get("accent"), f"{prefix}.accent", errors)
@@ -922,13 +927,15 @@ def render_code_svg(
     measure_fn: MeasureFn,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render a transparent Markdown-outwards SVG code block (listing, terminal, diff, or split)."""
+    """Render a Markdown-outwards SVG code block (listing, terminal, diff, or split)."""
     if not isinstance(code, dict):
         raise ValueError("code must be an object")
     variant = resolve_variant("code", code)
     if variant not in ("listing", "terminal", "diff", "split"):
         raise ValueError(f"render_code_svg supports listing, terminal, diff, or split, got {variant!r}")
+    effective_surface = resolve_surface(code, default_surface=surface, field="code.surface")
 
     for text_field in ("title", "meta", "caption", "hunk", "status"):
         if _has_xml_illegal_char(code.get(text_field)):
@@ -1037,10 +1044,7 @@ def render_code_svg(
         else:
             total_h = y_bot + 4
         inner = "\n".join(parts)
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{CODE_WIDTH}" height="{total_h}" '
-            f'viewBox="0 0 {CODE_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-        )
+        return wrap_svg_surface(inner, CODE_WIDTH, total_h, p, surface=effective_surface)
 
     if variant == "split":
         left = _normalize_pane(code.get("left"))
@@ -1132,10 +1136,7 @@ def render_code_svg(
         else:
             total_h = y_bot + 4
         inner = "\n".join(parts)
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{CODE_WIDTH}" height="{total_h}" '
-            f'viewBox="0 0 {CODE_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-        )
+        return wrap_svg_surface(inner, CODE_WIDTH, total_h, p, surface=effective_surface)
 
     if variant == "diff":
         rows = _normalize_diff_lines(code.get("lines"), code.get("code"))
@@ -1257,10 +1258,7 @@ def render_code_svg(
         else:
             total_h = y_bot + 4
         inner = "\n".join(parts)
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{CODE_WIDTH}" height="{total_h}" '
-            f'viewBox="0 0 {CODE_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-        )
+        return wrap_svg_surface(inner, CODE_WIDTH, total_h, p, surface=effective_surface)
 
     # variant == "listing"
     lines = _normalize_listing_lines(code.get("lines"), code.get("code"))
@@ -1347,7 +1345,4 @@ def render_code_svg(
     else:
         total_h = y_bot + 4
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{CODE_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {CODE_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, CODE_WIDTH, total_h, p, surface=effective_surface)
