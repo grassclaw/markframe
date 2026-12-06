@@ -153,7 +153,7 @@
     "table-booktabs": {
       "type": "table",
       "variant": "booktabs",
-      "caption": "TABLE 1 — COMPONENT INVENTORY · TRANSPARENT BOOKTABS LAYOUT",
+      "caption": "TABLE 1 — COMPONENT INVENTORY · EDITORIAL BOOKTABS LAYOUT",
       "copy_fallback": true,
       "columns": [
         { "label": "Component", "style": "mono" },
@@ -180,17 +180,17 @@
         [
           { "text": "booktabs", "sub": "LaTeX / Tufte monograph" },
           "1.5px top & bottom rules, zero vertical borders",
-          { "text": "TRANSPARENT", "accent": "teal", "badge": true }
+          { "text": "CANVAS SVG", "accent": "teal", "badge": true }
         ],
         [
           { "text": "spec", "sub": "API & flag reference" },
           "Soft recessed header strip with 2-line lead cells",
-          { "text": "TRANSPARENT", "accent": "cyan", "badge": true }
+          { "text": "CANVAS SVG", "accent": "cyan", "badge": true }
         ],
         [
           { "text": "matrix", "sub": "Benchmark & comparison" },
           "Column spanners, highlight rows & inline micro-bars",
-          { "text": "TRANSPARENT", "accent": "violet", "badge": true }
+          { "text": "CANVAS SVG", "accent": "violet", "badge": true }
         ],
         [
           { "text": "native", "sub": "Pure GitHub Markdown" },
@@ -265,7 +265,7 @@
       "variant": "listing",
       "title": "markframe/pipeline.py",
       "lang": "python",
-      "caption": "LISTING 1 — COMPONENT DISPATCH · TRANSPARENT BOOKTABS RULES & MARGIN NOTES",
+      "caption": "LISTING 1 — COMPONENT DISPATCH · BOOKTABS RULES & MARGIN NOTES",
       "copy_fallback": true,
       "lines": [
         "from markframe.registry import resolve_variant",
@@ -305,7 +305,7 @@
       "hunk": "@@ -12,6 +12,8 @@",
       "old_start": 12,
       "new_start": 12,
-      "caption": "DIFF 1 — MIGRATING A BOXED BLOCK TO TRANSPARENT BOOKTABS",
+      "caption": "DIFF 1 — MIGRATING A BOXED BLOCK TO EDITORIAL BOOKTABS",
       "lines": [
         { "op": " ", "text": "  \"blocks\": {" },
         { "op": " ", "text": "    \"modules-table\": {" },
@@ -438,7 +438,7 @@
       "type": "callout",
       "variant": "rule",
       "kind": "tip",
-      "title": "Quiet left semantic rule on transparent 820px canvas",
+      "title": "Quiet left semantic rule on fail-safe canvas backdrop",
       "lines": "Pairs directly with monograph sections, booktabs tables, listing code blocks, and schematic diagrams.",
       "cta": "QUICK START ↗",
       "url": "#quick-start"
@@ -464,12 +464,12 @@
       "variant": "monograph",
       "eyebrow": "Runtime Telemetry",
       "meta": "PYTHON 3.9+ · VERIFIED",
-      "caption": "METRICS 1 — OPEN TYPOGRAPHIC MONOGRAPH KPIS ON TRANSPARENT 820PX CANVAS",
+      "caption": "METRICS 1 — OPEN TYPOGRAPHIC MONOGRAPH KPIS ON FAIL-SAFE CANVAS",
       "items": [
         { "label": "Runtime Deps", "value": "0", "delta": "stdlib", "detail": "Pure Python 3.9+", "accent": "cyan" },
         { "label": "SVG Render", "value": "14 ms", "delta": "-68%", "detail": "Full bundle build", "accent": "teal" },
         { "label": "Gate Suite", "value": "100%", "delta": "verified", "detail": "Bounds + XML + links", "accent": "blue" },
-        { "label": "Canvas", "value": "820px", "delta": "dark+light", "detail": "Transparent GitHub", "accent": "violet" }
+        { "label": "Surface", "value": "860px", "delta": "dark+light", "detail": "Canvas or transparent", "accent": "violet" }
       ]
     },
     "stats-ticker": {

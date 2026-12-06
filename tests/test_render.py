@@ -739,7 +739,8 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual(names, {"hero.svg", "hero-light.svg", "nav-docs.svg", "nav-docs-light.svg"})
             readme_text = readme.read_text(encoding="utf-8")
             self.assertIn("<picture>", readme_text)
-            self.assertIn("prefers-color-scheme: light", readme_text)
+            self.assertIn('media="(prefers-color-scheme: dark)"', readme_text)
+            self.assertIn('media="(prefers-color-scheme: light)"', readme_text)
             self.assertIn("hero-light.svg", readme_text)
             self.assertIn("#faf8f5", (out_dir / "hero-light.svg").read_text(encoding="utf-8"))
 
@@ -1752,13 +1753,14 @@ class TestMarkframe(unittest.TestCase):
                 self.assertEqual({p.name for p in written}, {"table.svg", "table-light.svg"})
                 dark_svg = (out_dir / "table.svg").read_text(encoding="utf-8")
                 light_svg = (out_dir / "table-light.svg").read_text(encoding="utf-8")
-                self.assertIn('width="820"', dark_svg)
+                self.assertIn('width="860"', dark_svg)
                 self.assertIn("&lt;widget&gt; &amp; A|B", dark_svg)
-                # Transparent canvas: must not paint an opaque outer card or bg rect.
-                self.assertNotIn('fill="#070d1d"', dark_svg)
-                self.assertNotIn('fill="#0d162d"', dark_svg)
+                # Default fail-safe canvas surface paints palette bg so mismatched host themes stay legible.
+                self.assertIn('fill="#070d1d"', dark_svg)
+                self.assertIn('fill="#faf8f5"', light_svg)
                 self.assertIn("#18181b", light_svg)
                 readme_text = readme.read_text(encoding="utf-8")
+                self.assertIn('media="(prefers-color-scheme: dark)"', readme_text)
                 self.assertIn("table-light.svg", readme_text)
                 self.assertIn("<details>", readme_text)
                 self.assertIn("<summary>Copy as Markdown</summary>", readme_text)
@@ -2093,7 +2095,7 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual(multi_tick, "<code>double ` backtick</code>")
 
     def test_code_all_variants_dark_and_light(self) -> None:
-        # 1. Listing variant (dark + light, transparent canvas, 3-digit line numbers, margin notes, copy_fallback + 4-backtick fence)
+        # 1. Listing variant (dark + light, default canvas surface, 3-digit line numbers, margin notes, copy_fallback + 4-backtick fence)
         listing_spec = {
             "palette": "spectral-navy",
             "light_palette": "warm-paper",
@@ -2119,14 +2121,14 @@ class TestMarkframe(unittest.TestCase):
             self.assertEqual({p.name for p in written}, {"code.svg", "code-light.svg"})
             dark_svg = (out_dir / "code.svg").read_text(encoding="utf-8")
             light_svg = (out_dir / "code-light.svg").read_text(encoding="utf-8")
-            self.assertIn('width="820"', dark_svg)
+            self.assertIn('width="860"', dark_svg)
             self.assertIn("&lt;tag&gt;", dark_svg)
             self.assertIn(">99<", dark_svg)
             self.assertIn(">100<", dark_svg)
             self.assertIn("← embedded fence", dark_svg)
-            # Transparent canvas: no opaque outer dark card fill.
-            self.assertNotIn('fill="#070d1d"', dark_svg)
-            self.assertNotIn('fill="#0d162d"', dark_svg)
+            # Default fail-safe canvas surface paints palette bg on dark and light SVGs.
+            self.assertIn('fill="#070d1d"', dark_svg)
+            self.assertIn('fill="#faf8f5"', light_svg)
             self.assertIn("#18181b", light_svg)
             md_text = readme.read_text(encoding="utf-8")
             self.assertIn("code-light.svg", md_text)
@@ -2469,9 +2471,10 @@ class TestMarkframe(unittest.TestCase):
         }
         s_svgs, s_md = render.render_bundle(schem_spec, check=True)
         self.assertEqual(set(s_svgs.keys()), {"diagram.svg", "diagram-light.svg"})
-        self.assertIn('width="820"', s_svgs["diagram.svg"])
+        self.assertIn('width="860"', s_svgs["diagram.svg"])
         self.assertIn("&lt;SCHEMATIC&gt; &amp; DRAWER", s_svgs["diagram.svg"])
-        self.assertNotIn('fill="#070d1d"', s_svgs["diagram.svg"])
+        self.assertIn('fill="#070d1d"', s_svgs["diagram.svg"])
+        self.assertIn('fill="#faf8f5"', s_svgs["diagram-light.svg"])
         self.assertIn("#18181b", s_svgs["diagram-light.svg"])
         self.assertIn("<summary>Interactive diagram (Mermaid)</summary>", s_md)
         self.assertIn("```mermaid\nflowchart LR", s_md)
@@ -2511,7 +2514,7 @@ class TestMarkframe(unittest.TestCase):
         }
         l_svgs, l_md = render.render_bundle(layers_spec, check=True)
         self.assertEqual(set(l_svgs.keys()), {"diagram.svg", "diagram-light.svg"})
-        self.assertIn('width="820"', l_svgs["diagram.svg"])
+        self.assertIn('width="860"', l_svgs["diagram.svg"])
         self.assertIn(">SCHEMA<", l_svgs["diagram.svg"])
         self.assertIn("flowchart TB", l_md)
         self.assertIn('subgraph L0["SPEC"]', l_md)
@@ -2555,7 +2558,8 @@ class TestMarkframe(unittest.TestCase):
             check=True,
         )
         self.assertEqual(set(override_svgs.keys()), {"diagram.svg"})
-        self.assertIn('width="820"', override_svgs["diagram.svg"])
+        self.assertIn('width="860"', override_svgs["diagram.svg"])
+        self.assertIn('transform="translate(20, 16)"', override_svgs["diagram.svg"])
 
         # Explicit variant='auto' also overrides diagram_preference='mermaid', opting back into compact-or-Mermaid routing.
         self.assertEqual(
@@ -2593,7 +2597,8 @@ class TestMarkframe(unittest.TestCase):
             {"diagram_preference": "svg", "diagram": {"nodes": base_nodes}, "attribution": False},
             check=True,
         )
-        self.assertIn('width="820"', pref_svg_svgs["diagram.svg"])
+        self.assertIn('width="860"', pref_svg_svgs["diagram.svg"])
+        self.assertIn('transform="translate(20, 16)"', pref_svg_svgs["diagram.svg"])
         pref_svg_branch, _ = render.render_bundle(
             {
                 "diagram_preference": "svg",
@@ -2796,7 +2801,7 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(render.derive_diagram_alt({"alt": 123, "title": "ARCH", "layers": [{"label": "L1"}, {"label": "L2"}]}), "ARCH -- L1 / L2")
 
     def test_callout_all_variants_dark_light_validation_and_links(self) -> None:
-        # Render all 3 transparent 820px variants + boxed across dark and light palettes, verifying transparency and XML safety.
+        # Render all 3 Markdown-outwards variants + boxed across dark and light palettes, verifying default canvas surface and XML safety.
         for variant in ("rule", "monograph", "notice"):
             for kind in ("note", "tip", "important", "warning", "caution"):
                 spec = {
@@ -2815,11 +2820,11 @@ class TestMarkframe(unittest.TestCase):
                 self.assertEqual(render.validate_layout(spec), [])
                 svgs, md = render.render_bundle(spec, check=True)
                 self.assertEqual(set(svgs.keys()), {"callout.svg", "callout-light.svg"})
-                self.assertIn('width="820"', svgs["callout.svg"])
+                self.assertIn('width="860"', svgs["callout.svg"])
                 self.assertIn(f"&lt;{kind}&gt; &amp; note", svgs["callout.svg"])
-                # Transparent canvas: must never paint full-bleed dark or warm-paper bg rect.
-                self.assertNotIn('fill="#070d1d"', svgs["callout.svg"])
-                self.assertNotIn('fill="#faf8f5"', svgs["callout-light.svg"])
+                # Default fail-safe canvas surface paints palette bg on dark and light SVGs.
+                self.assertIn('fill="#070d1d"', svgs["callout.svg"])
+                self.assertIn('fill="#faf8f5"', svgs["callout-light.svg"])
                 self.assertIn("callout-light.svg", md)
 
         # Title-only (0 lines), 3-line list, and falsy 0 title parity across SVG and native.
@@ -3010,7 +3015,7 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(render.derive_callout_alt({"alt": "Line 1\nLine 2"}), "Line 1 Line 2")
 
     def test_section_all_variants_dark_light_validation_and_links(self) -> None:
-        # Render all 3 transparent 820px variants across dark and light palettes, verifying transparency and XML safety.
+        # Render all 3 Markdown-outwards variants across dark and light palettes, verifying default canvas surface and XML safety.
         for variant in ("monograph", "ledger", "strip"):
             spec = {
                 "palette": "spectral-navy",
@@ -3032,11 +3037,11 @@ class TestMarkframe(unittest.TestCase):
             svgs, md = render.render_bundle(spec, check=True)
             self.assertEqual(set(svgs.keys()), {f"section-sec-{variant}.svg", f"section-sec-{variant}-light.svg"})
             dark_svg = svgs[f"section-sec-{variant}.svg"]
-            self.assertIn('width="820"', dark_svg)
+            self.assertIn('width="860"', dark_svg)
             self.assertIn("&amp; Cadence", dark_svg)
             self.assertIn("CHAPTER &lt;ONE&gt;", dark_svg)
-            self.assertNotIn('fill="#070d1d"', dark_svg)
-            self.assertNotIn('fill="#faf8f5"', svgs[f"section-sec-{variant}-light.svg"])
+            self.assertIn('fill="#070d1d"', dark_svg)
+            self.assertIn('fill="#faf8f5"', svgs[f"section-sec-{variant}-light.svg"])
             self.assertIn(f"section-sec-{variant}-light.svg", md)
 
         # Title-only (no index/eyebrow/meta), falsy 0 title/index parity, boxed null-field parity, and preview with title: 0.
@@ -3160,7 +3165,7 @@ class TestMarkframe(unittest.TestCase):
             {"label": "SVG <Render>", "value": "14 ms", "delta": "-68%", "detail": "Dark & light", "accent": "teal"},
             {"label": "Coverage", "value": "100%", "delta": "verified", "detail": "XML + bounds", "accent": "blue"},
         ]
-        # Render all 3 transparent 820px variants across dark and light palettes, verifying rendered fields and transparency.
+        # Render all 3 Markdown-outwards variants across dark and light palettes, verifying rendered fields and default canvas surface.
         for variant in ("monograph", "ticker", "tiles"):
             stats_obj: dict[str, object] = {
                 "variant": variant,
@@ -3180,7 +3185,7 @@ class TestMarkframe(unittest.TestCase):
             svgs, md = render.render_bundle(spec, check=True)
             self.assertEqual(set(svgs.keys()), {"stats.svg", "stats-light.svg"})
             dark_svg = svgs["stats.svg"]
-            self.assertIn('width="820"', dark_svg)
+            self.assertIn('width="860"', dark_svg)
             self.assertIn(f"STATS &lt;{variant.upper()}&gt;", dark_svg)
             self.assertIn(">VERIFIED<", dark_svg)
             self.assertIn(">-68%<", dark_svg)
@@ -3188,9 +3193,8 @@ class TestMarkframe(unittest.TestCase):
             self.assertIn("Dark &amp; light", dark_svg)
             if variant != "ticker":
                 self.assertIn("METRICS -- TRANSPARENT 820PX", dark_svg)
-            self.assertNotIn('fill="#070d1d"', dark_svg)
-            self.assertNotIn('fill="#0d162d"', dark_svg)
-            self.assertNotIn('fill="#faf8f5"', svgs["stats-light.svg"])
+            self.assertIn('fill="#070d1d"', dark_svg)
+            self.assertIn('fill="#faf8f5"', svgs["stats-light.svg"])
             self.assertIn("stats-light.svg", md)
 
         # Headerless/detail-less minimal specs, falsy 0 parity, and boxed null-field parity.
@@ -3438,6 +3442,9 @@ class TestMarkframe(unittest.TestCase):
         self.assertEqual(set(render.STATS_VARIANTS), set(render.get_component("stats").variants))
         self.assertEqual(set(defs["diagramPreference"]["enum"]), set(render.DIAGRAM_PREFERENCES))
         self.assertEqual(set(defs["diagramKind"]["enum"]), set(render.DIAGRAM_KINDS))
+        self.assertEqual(set(defs["surfaceMode"]["enum"]), set(render.SURFACES))
+        self.assertEqual(defs["surfaceMode"]["default"], render.DEFAULT_SURFACE)
+        self.assertIn({"type": "null"}, schema["properties"]["surface"]["oneOf"])
         term_obj = next(v for v in defs["terminalEntry"]["oneOf"] if v.get("type") == "object")
         self.assertEqual(set(term_obj["properties"]["kind"]["enum"]), set(render.TERMINAL_KINDS))
         code_line_obj = next(v for v in defs["codeLine"]["oneOf"] if v.get("type") == "object")
@@ -3524,6 +3531,211 @@ class TestMarkframe(unittest.TestCase):
             ("scaffold_spec_from_repo(ROOT)", scaffolded),
         ):
             assert_keys_match(data, schema, label)
+
+        # Verify schema accepts top-level and per-component surface settings across modules and named blocks.
+        surface_sample = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "surface": "transparent",
+            "stats": {"variant": "monograph", "surface": "canvas", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]},
+            "sections": [{"variant": "monograph", "surface": "canvas", "title": "Intro"}],
+            "diagram": {"variant": "schematic", "surface": "canvas", "nodes": [{"title": "A"}, {"title": "B"}]},
+            "callout": {"variant": "rule", "surface": "canvas", "title": "Note"},
+            "table": {"variant": "booktabs", "surface": "canvas", "columns": ["K", "V"], "rows": [["a", "1"]]},
+            "code": {"variant": "listing", "surface": "canvas", "lines": ["x = 1"]},
+            "blocks": {
+                "t1": {"type": "table", "surface": "transparent", "columns": ["K", "V"], "rows": [["a", "1"]]},
+                "c1": {"type": "code", "surface": "transparent", "lines": ["x = 1"]},
+                "d1": {"type": "diagram", "variant": "schematic", "surface": "transparent", "nodes": [{"title": "A"}, {"title": "B"}]},
+                "n1": {"type": "callout", "variant": "rule", "surface": "transparent", "title": "Note"},
+                "s1": {"type": "section", "variant": "monograph", "surface": "transparent", "title": "Intro"},
+                "k1": {"type": "stats", "variant": "monograph", "surface": "transparent", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]},
+            },
+        }
+        assert_keys_match(surface_sample, schema, "surface_sample")
+
+    def test_picture_dual_source_and_surface_modes(self) -> None:
+        # 1. _img_tag emits GitHub-documented dual <source> elements (dark + light) plus fallback <img>.
+        dual_tag = render._img_tag("./assets", "table-matrix.svg", "Matrix", width="100%", has_light=True)
+        self.assertEqual(
+            dual_tag,
+            '<picture>'
+            '<source media="(prefers-color-scheme: dark)" srcset="./assets/table-matrix.svg"/>'
+            '<source media="(prefers-color-scheme: light)" srcset="./assets/table-matrix-light.svg"/>'
+            '<img src="./assets/table-matrix.svg" width="100%" alt="Matrix"/>'
+            '</picture>',
+        )
+        single_tag = render._img_tag("./assets", "table-matrix.svg", "Matrix", width="100%", has_light=False)
+        self.assertEqual(single_tag, '<img src="./assets/table-matrix.svg" width="100%" alt="Matrix"/>')
+
+        # 2. All six body components honor top-level surface='transparent' and per-component surface='canvas' overrides.
+        base_spec = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "surface": "transparent",
+            "stats": {"variant": "monograph", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]},
+            "sections": [{"variant": "monograph", "slug": "intro", "title": "Intro"}],
+            "diagram": {"variant": "schematic", "nodes": [{"title": "A"}, {"title": "B"}]},
+            "callout": {"variant": "rule", "title": "Note", "lines": "Body"},
+            "table": {"variant": "booktabs", "columns": ["Pack", "Gate"], "rows": [["alpha", "PASS"]]},
+            "code": {"variant": "terminal", "entries": [{"kind": "cmd", "text": "make check"}]},
+            "blocks": {
+                "canvas-override": {
+                    "type": "table",
+                    "variant": "booktabs",
+                    "surface": "canvas",
+                    "columns": ["Pack", "Gate"],
+                    "rows": [["beta", "PASS"]],
+                },
+                "layers-trans": {
+                    "type": "diagram",
+                    "variant": "layers",
+                    "layers": [
+                        {"label": "TOP", "items": ["a"]},
+                        {"label": "BOT", "items": ["b"]},
+                    ],
+                },
+                "code-split": {
+                    "type": "code",
+                    "variant": "split",
+                    "left": {"label": "Before", "lines": ["a = 1"]},
+                    "right": {"label": "After", "lines": ["a = 2"]},
+                },
+                "code-diff": {
+                    "type": "code",
+                    "variant": "diff",
+                    "lines": [{"op": "-", "text": "old"}, {"op": "+", "text": "new"}],
+                },
+                "code-listing": {
+                    "type": "code",
+                    "variant": "listing",
+                    "lang": "python",
+                    "lines": ["def ok(): return True"],
+                },
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(base_spec), [])
+        svgs, md, block_snips = render._render_bundle_full(base_spec, check=True)
+        for fname in (
+            "stats.svg",
+            "section-intro.svg",
+            "diagram.svg",
+            "callout.svg",
+            "table.svg",
+            "code.svg",
+            "diagram-layers-trans.svg",
+            "code-code-split.svg",
+            "code-code-diff.svg",
+            "code-code-listing.svg",
+        ):
+            self.assertIn('width="820"', svgs[fname], f"expected transparent 820px for {fname}")
+            self.assertNotIn('fill="#070d1d"', svgs[fname], f"expected no dark bg fill in {fname}")
+            light_name = render._light_svg_name(fname)
+            self.assertIn('width="820"', svgs[light_name], f"expected transparent 820px for {light_name}")
+            self.assertNotIn('fill="#faf8f5"', svgs[light_name], f"expected no light bg fill in {light_name}")
+
+        # Per-block surface='canvas' overrides top-level surface='transparent'.
+        self.assertIn('width="860"', svgs["table-canvas-override.svg"])
+        self.assertIn('fill="#070d1d"', svgs["table-canvas-override.svg"])
+        self.assertIn('fill="#faf8f5"', svgs["table-canvas-override-light.svg"])
+        self.assertIn('media="(prefers-color-scheme: dark)"', md)
+        self.assertIn('media="(prefers-color-scheme: light)"', md)
+        self.assertIn('media="(prefers-color-scheme: dark)"', block_snips["canvas-override"])
+
+        # Reverse override: default/top-level surface='canvas' overridden by per-component/block surface='transparent'.
+        rev_spec = {
+            "palette": "spectral-navy",
+            "light_palette": "warm-paper",
+            "surface": "canvas",
+            "table": {"variant": "booktabs", "surface": "transparent", "columns": ["K", "V"], "rows": [["a", "1"]]},
+            "blocks": {
+                "t-default": {"type": "table", "columns": ["K", "V"], "rows": [["b", "2"]]},
+                "c-trans": {"type": "code", "variant": "listing", "surface": "transparent", "lines": ["x = 1"]},
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(rev_spec), [])
+        rev_svgs, _, _ = render._render_bundle_full(rev_spec, check=True)
+        self.assertIn('width="820"', rev_svgs["table.svg"])
+        self.assertNotIn('fill="#070d1d"', rev_svgs["table.svg"])
+        self.assertIn('width="820"', rev_svgs["code-c-trans.svg"])
+        self.assertNotIn('fill="#070d1d"', rev_svgs["code-c-trans.svg"])
+        self.assertIn('width="860"', rev_svgs["table-t-default.svg"])
+        self.assertIn('fill="#070d1d"', rev_svgs["table-t-default.svg"])
+
+        # 3. extends inheritance + surface: null reset reverts inherited 'transparent' back to fail-safe 'canvas'.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "base.json").write_text(
+                json.dumps({"palette": "spectral-navy", "light_palette": "warm-paper", "surface": "transparent"}),
+                encoding="utf-8",
+            )
+            child_path = tmp_path / "child.json"
+            child_path.write_text(
+                json.dumps(
+                    {
+                        "extends": "base.json",
+                        "surface": None,
+                        "table": {"columns": ["Pack", "Gate"], "rows": [["gamma", "PASS"]]},
+                        "attribution": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            loaded_child = render.load_spec(child_path)
+            self.assertEqual(render.validate_layout(loaded_child), [])
+            child_svgs, _, _ = render._render_bundle_full(loaded_child, check=True)
+            self.assertIn('width="860"', child_svgs["table.svg"])
+            self.assertIn('fill="#070d1d"', child_svgs["table.svg"])
+            self.assertIn('fill="#faf8f5"', child_svgs["table-light.svg"])
+
+        # 4. Preview HTML emits both data-mf-theme="dark" and "light" sources + toggles both (standalone & live HTTP).
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = Path(tmp) / "spec.json"
+            sp.write_text(json.dumps(base_spec), encoding="utf-8")
+            html_doc, _ = render.build_preview_html(sp, standalone=True)
+            self.assertIn('data-mf-theme="dark" media="(prefers-color-scheme: dark)"', html_doc)
+            self.assertIn('data-mf-theme="light" media="(prefers-color-scheme: light)"', html_doc)
+            self.assertIn("if (theme === 'light') src.setAttribute('media', mode === 'light' ? 'all' : 'not all');", html_doc)
+            self.assertIn("else if (theme === 'dark') src.setAttribute('media', mode === 'light' ? 'not all' : 'all');", html_doc)
+
+            status, _, live_body = render.handle_preview_request(sp, "/", {}, render.threading.Lock())
+            self.assertEqual(status, 200)
+            live_html = live_body.decode("utf-8")
+            self.assertIn('data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="/assets/table.svg?v=', live_html)
+            self.assertIn('data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="/assets/table-light.svg?v=', live_html)
+
+        # 5. Invalid surface values fail both validate_layout and render_bundle across top-level, blocks, boxed, and native.
+        invalid_specs = [
+            {"surface": "glass", "table": {"columns": ["A", "B"], "rows": [["1", "2"]]}},
+            {"surface": "   ", "table": {"columns": ["A", "B"], "rows": [["1", "2"]]}},
+            {"surface": True, "table": {"columns": ["A", "B"], "rows": [["1", "2"]]}},
+            {"table": {"surface": "opaque", "columns": ["A", "B"], "rows": [["1", "2"]]}},
+            {"table": {"variant": "native", "surface": "bad", "columns": ["A", "B"], "rows": [["1", "2"]]}},
+            {"code": {"surface": 42, "lines": ["x = 1"]}},
+            {"code": {"variant": "native", "surface": "bad", "lines": ["x = 1"]}},
+            {"callout": {"variant": "boxed", "surface": "bad", "title": "Hi"}},
+            {"callout": {"variant": "native", "surface": "bad", "title": "Hi"}},
+            {"diagram": {"variant": "boxed", "surface": "bad", "nodes": [{"title": "A"}, {"title": "B"}]}},
+            {"diagram": {"variant": "native", "surface": "bad", "nodes": [{"title": "A"}, {"title": "B"}]}},
+            {"sections": [{"variant": "boxed", "surface": "bad", "title": "Sec"}]},
+            {"sections": [{"variant": "native", "surface": "bad", "title": "Sec"}]},
+            {"stats": {"variant": "boxed", "surface": "bad", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}},
+            {"stats": {"variant": "native", "surface": "bad", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}},
+            {"blocks": {"t": {"type": "table", "surface": "nope", "columns": ["A", "B"], "rows": [["1", "2"]]}}},
+            {"blocks": {"c": {"type": "code", "surface": "nope", "lines": ["x = 1"]}}},
+            {"blocks": {"d": {"type": "diagram", "variant": "schematic", "surface": "nope", "nodes": [{"title": "A"}, {"title": "B"}]}}},
+            {"blocks": {"n": {"type": "callout", "variant": "rule", "surface": "nope", "title": "Hi"}}},
+            {"blocks": {"s": {"type": "section", "variant": "monograph", "surface": "nope", "title": "Sec"}}},
+            {"blocks": {"k": {"type": "stats", "variant": "monograph", "surface": "nope", "items": [{"label": "A", "value": "1"}, {"label": "B", "value": "2"}]}}},
+        ]
+        for bad in invalid_specs:
+            errs = render.validate_layout(bad)
+            self.assertTrue(any("surface" in e for e in errs), f"expected surface error for {bad}, got {errs}")
+            with self.assertRaises(ValueError) as ctx:
+                render._render_bundle_full(bad, check=False)
+            self.assertIn("surface", str(ctx.exception))
 
 
 if __name__ == "__main__":

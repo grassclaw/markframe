@@ -1,25 +1,25 @@
 <!-- markframe:start -->
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/hero-light.svg"/><img src="./assets/hero.svg" width="100%" alt="markframe -- Make GitHub Markdown look like a webpage"/></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/hero.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/hero-light.svg"/><img src="./assets/hero.svg" width="100%" alt="markframe -- Make GitHub Markdown look like a webpage"/></picture>
 </p>
 
 <p align="center">
-  <a href="#agent-skill"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-agent-skill-light.svg"/><img src="./assets/nav-agent-skill.svg" alt="Agent Skill"/></picture></a>&nbsp;
-  <a href="#body-modules"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-body-modules-light.svg"/><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></picture></a>&nbsp;
-  <a href="#quick-start"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-quick-start-light.svg"/><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
-  <a href="#palettes"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-palettes-light.svg"/><img src="./assets/nav-palettes.svg" alt="Palettes"/></picture></a>&nbsp;
-  <a href="https://github.com/grassclaw"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/nav-live-example-light.svg"/><img src="./assets/nav-live-example.svg" alt="Live Example"/></picture></a>
+  <a href="#agent-skill"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-agent-skill.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-agent-skill-light.svg"/><img src="./assets/nav-agent-skill.svg" alt="Agent Skill"/></picture></a>&nbsp;
+  <a href="#body-modules"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-body-modules.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-body-modules-light.svg"/><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-quick-start.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-quick-start-light.svg"/><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="#palettes"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-palettes.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-palettes-light.svg"/><img src="./assets/nav-palettes.svg" alt="Palettes"/></picture></a>&nbsp;
+  <a href="https://github.com/grassclaw"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-live-example.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-live-example-light.svg"/><img src="./assets/nav-live-example.svg" alt="Live Example"/></picture></a>
 </p>
 
 <p align="center">
   <a href="./SKILL.md">
-    <picture><source media="(prefers-color-scheme: light)" srcset="./assets/feature-light.svg"/><img src="./assets/feature.svg" width="100%" alt="Editorial dark- and light-mode READMEs without external services"/></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/feature.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/feature-light.svg"/><img src="./assets/feature.svg" width="100%" alt="Editorial dark- and light-mode READMEs without external services"/></picture>
   </a>
 </p>
 
 <p align="center">
-  <a href="./SKILL.md"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/card-skill-light.svg"/><img src="./assets/card-skill.svg" width="48.8%" alt="SKILL.md"/></picture></a>&nbsp;
-  <a href="./scripts/render.py"><picture><source media="(prefers-color-scheme: light)" srcset="./assets/card-renderer-light.svg"/><img src="./assets/card-renderer.svg" width="48.8%" alt="scripts/render.py"/></picture></a>
+  <a href="./SKILL.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/card-skill.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/card-skill-light.svg"/><img src="./assets/card-skill.svg" width="48.8%" alt="SKILL.md"/></picture></a>&nbsp;
+  <a href="./scripts/render.py"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/card-renderer.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/card-renderer-light.svg"/><img src="./assets/card-renderer.svg" width="48.8%" alt="scripts/render.py"/></picture></a>
 </p>
 
 ---
@@ -41,15 +41,15 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 
 <!-- markframe:block:modules-table:start -->
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/table-modules-table-light.svg"/><img src="./assets/table-modules-table.svg" width="100%" alt="TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'"/></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/table-modules-table.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/table-modules-table-light.svg"/><img src="./assets/table-modules-table.svg" width="100%" alt="TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'"/></picture>
 </p>
 <!-- markframe:block:modules-table:end -->
 
-All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on a transparent `820px` canvas, with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
+All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on an `820px` inner layout wrapped in a fail-safe `860px` palette-matched `"surface": "canvas"` backdrop by default (so ink stays legible even if OS and GitHub theme settings disagree; opt into `"surface": "transparent"` for borderless `820px` blending), with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/diagram-pipeline-light.svg"/><img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/diagram-pipeline.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/diagram-pipeline-light.svg"/><img src="./assets/diagram-pipeline.svg" width="100%" alt="DETERMINISTIC BUILD FLOW -- SPEC → BOUNDS → RENDER → README"/></picture>
 </p>
 
 <details>
@@ -80,7 +80,7 @@ On the first `--update-readme` run, `markframe` expands the shorthand into paire
 <!-- markframe:block:ci-gate:start -->
 <p align="center">
   <a href="./examples/full-page/spec.json">
-    <picture><source media="(prefers-color-scheme: light)" srcset="./assets/callout-ci-gate-light.svg"/><img src="./assets/callout-ci-gate.svg" width="100%" alt="TIP: Frame entire READMEs without breaking hand-written Markdown"/></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/callout-ci-gate.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/callout-ci-gate-light.svg"/><img src="./assets/callout-ci-gate.svg" width="100%" alt="TIP: Frame entire READMEs without breaking hand-written Markdown"/></picture>
   </a>
 </p>
 <!-- markframe:block:ci-gate:end -->
@@ -91,7 +91,7 @@ Requires Python 3.9+ with zero third-party packages.
 
 <!-- markframe:block:quickstart-cli:start -->
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="./assets/code-quickstart-cli-light.svg"/><img src="./assets/code-quickstart-cli.svg" width="100%" alt="SESSION 1 — SCAFFOLD, BUILD &amp; VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS"/></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/code-quickstart-cli.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/code-quickstart-cli-light.svg"/><img src="./assets/code-quickstart-cli.svg" width="100%" alt="SESSION 1 — SCAFFOLD, BUILD &amp; VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS"/></picture>
 </p>
 
 <details>

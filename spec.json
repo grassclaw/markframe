@@ -118,7 +118,7 @@
         { "label": "Status", "align": "right", "style": "status" }
       ],
       "rows": [
-        ["table", "Transparent booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
+        ["table", "Booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
         ["code", "Monograph listing, quiet terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
         ["stats", "Editorial monograph KPIs, ticker & recessed tiles", "monograph, ticker, tiles, boxed, native", { "text": "verified", "accent": "teal" }],
         ["section", "Monograph rule, inline ledger & recessed strip", "monograph, ledger, strip, boxed, native", { "text": "verified", "accent": "teal" }],

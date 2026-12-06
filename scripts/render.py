@@ -102,6 +102,12 @@ from markframe.registry import (  # noqa: E402
     list_components,
     resolve_variant,
 )
+from markframe.surface import (  # noqa: E402
+    DEFAULT_SURFACE,
+    SURFACES,
+    resolve_surface,
+    validate_surface,
+)
 
 SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 SERIF = "Georgia, 'Times New Roman', serif"
@@ -1237,6 +1243,10 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
         diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
     except ValueError as exc:
         errors.append(str(exc))
+    try:
+        validate_surface(spec.get("surface"), field="surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     if "diagram" in spec:
         _validate_diagram_layout(spec["diagram"], "diagram", errors, preference=diagram_pref)
@@ -2121,11 +2131,17 @@ def render_stats_boxed(stats: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
+def render_stats(
+    stats: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
     """Render an SVG stats strip (monograph, ticker, tiles, or legacy boxed)."""
     if not isinstance(stats, dict):
         raise ValueError("stats must be an object")
     variant = resolve_variant("stats", stats)
+    effective_surface = resolve_surface(stats, default_surface=surface, field="stats.surface")
     if variant in ("monograph", "ticker", "tiles"):
         return render_stats_svg(
             stats,
@@ -2135,6 +2151,7 @@ def render_stats(stats: dict[str, Any], p: dict[str, str]) -> str:
             mono=MONO,
             color_fn=color_of,
             esc_fn=esc,
+            surface=effective_surface,
         )
     if variant == "boxed":
         return render_stats_boxed(stats, p)
@@ -2213,11 +2230,17 @@ def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
 """
 
 
-def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
+def render_section(
+    section: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
     """Render an SVG section divider (monograph, ledger, strip, or legacy boxed)."""
     if not isinstance(section, dict):
         raise ValueError("section must be an object")
     variant = resolve_variant("section", section)
+    effective_surface = resolve_surface(section, default_surface=surface, field="section.surface")
     if variant in ("monograph", "ledger", "strip"):
         return render_section_svg(
             section,
@@ -2228,6 +2251,7 @@ def render_section(section: dict[str, Any], p: dict[str, str]) -> str:
             measure_fn=measure_text_px,
             color_fn=color_of,
             esc_fn=esc,
+            surface=effective_surface,
         )
     if variant == "boxed":
         return render_section_boxed(section, p)
@@ -2495,11 +2519,14 @@ def render_callout(
     callout: dict[str, Any],
     p: dict[str, str],
     auto_wrap: bool = False,
+    *,
+    surface: str | None = None,
 ) -> str:
     """Render an SVG callout (rule, monograph, notice, or legacy boxed)."""
     if not isinstance(callout, dict):
         raise ValueError("callout must be an object")
     variant = resolve_variant("callout", callout)
+    effective_surface = resolve_surface(callout, default_surface=surface, field="callout.surface")
     if variant in ("rule", "monograph", "notice"):
         return render_callout_svg(
             callout,
@@ -2511,13 +2538,19 @@ def render_callout(
             color_fn=color_of,
             esc_fn=esc,
             auto_wrap=auto_wrap,
+            surface=effective_surface,
         )
     if variant == "boxed":
         return render_callout_boxed(callout, p, auto_wrap=auto_wrap)
     raise ValueError(f"render_callout supports SVG variants only, resolved {variant!r}")
 
 
-def render_table(table: dict[str, Any], p: dict[str, str]) -> str:
+def render_table(
+    table: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
     """Render a Markdown-outwards SVG table (booktabs, spec, or matrix)."""
     return render_table_svg(
         table,
@@ -2527,6 +2560,7 @@ def render_table(table: dict[str, Any], p: dict[str, str]) -> str:
         measure_fn=measure_text_px,
         color_fn=color_of,
         esc_fn=esc,
+        surface=surface,
     )
 
 
@@ -2535,9 +2569,11 @@ def render_diagram(
     p: dict[str, str],
     *,
     preference: str | None = None,
+    surface: str | None = None,
 ) -> str:
     """Render an SVG diagram (schematic, layers, or boxed) via resolved variant."""
     effective = resolve_diagram_variant(diagram, preference=preference)
+    effective_surface = resolve_surface(diagram, default_surface=surface, field="diagram.surface")
     if effective == "schematic":
         return render_diagram_schematic_svg(
             diagram,
@@ -2547,6 +2583,7 @@ def render_diagram(
             measure_fn=measure_text_px,
             color_fn=color_of,
             esc_fn=esc,
+            surface=effective_surface,
         )
     if effective == "layers":
         return render_diagram_layers_svg(
@@ -2557,13 +2594,19 @@ def render_diagram(
             measure_fn=measure_text_px,
             color_fn=color_of,
             esc_fn=esc,
+            surface=effective_surface,
         )
     if effective == "boxed":
         return render_diagram_boxed(diagram, p)
     raise ValueError(f"render_diagram supports SVG variants only, resolved {effective!r}")
 
 
-def render_code(code: dict[str, Any], p: dict[str, str]) -> str:
+def render_code(
+    code: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
     """Render a Markdown-outwards SVG code block (listing, terminal, diff, or split)."""
     return render_code_svg(
         code,
@@ -2573,6 +2616,7 @@ def render_code(code: dict[str, Any], p: dict[str, str]) -> str:
         measure_fn=measure_text_px,
         color_fn=color_of,
         esc_fn=esc,
+        surface=surface,
     )
 
 
@@ -2597,6 +2641,7 @@ def _img_tag(
     light_fname = esc(_light_svg_name(fname))
     return (
         "<picture>"
+        f'<source media="(prefers-color-scheme: dark)" srcset="{safe_prefix}/{safe_fname}"/>'
         f'<source media="(prefers-color-scheme: light)" srcset="{safe_prefix}/{light_fname}"/>'
         f"{img}"
         "</picture>"
@@ -3123,6 +3168,7 @@ def _render_bundle_full(
         else None
     )
     auto_wrap = bool(spec.get("auto_wrap", False))
+    default_surface = validate_surface(spec.get("surface"), field="surface")
     svgs: dict[str, str] = {}
 
     if check:
@@ -3175,8 +3221,13 @@ def _render_bundle_full(
         stats = spec["stats"]
         if not isinstance(stats, dict):
             raise ValueError("stats must be a JSON object")
+        resolve_surface(stats, default_surface=default_surface, field="stats.surface")
         if resolve_variant("stats", stats) != "native":
-            emit_pair("stats.svg", render_stats(stats, palette), lambda lp: render_stats(stats, lp))
+            emit_pair(
+                "stats.svg",
+                render_stats(stats, palette, surface=default_surface),
+                lambda lp: render_stats(stats, lp, surface=default_surface),
+            )
 
     if "feature" in spec:
         feat = spec["feature"]
@@ -3195,37 +3246,49 @@ def _render_bundle_full(
         diag = spec["diagram"]
         if not isinstance(diag, dict):
             raise ValueError("diagram must be a JSON object")
+        resolve_surface(diag, default_surface=default_surface, field="diagram.surface")
         if resolve_diagram_variant(diag, preference=diagram_pref) != "native":
             emit_pair(
                 "diagram.svg",
-                render_diagram(diag, palette, preference=diagram_pref),
-                lambda lp: render_diagram(diag, lp, preference=diagram_pref),
+                render_diagram(diag, palette, preference=diagram_pref, surface=default_surface),
+                lambda lp: render_diagram(diag, lp, preference=diagram_pref, surface=default_surface),
             )
 
     if "callout" in spec:
         callout = spec["callout"]
         if not isinstance(callout, dict):
             raise ValueError("callout must be a JSON object")
+        resolve_surface(callout, default_surface=default_surface, field="callout.surface")
         if resolve_variant("callout", callout) != "native":
             emit_pair(
                 "callout.svg",
-                render_callout(callout, palette, auto_wrap=auto_wrap),
-                lambda lp: render_callout(callout, lp, auto_wrap=auto_wrap),
+                render_callout(callout, palette, auto_wrap=auto_wrap, surface=default_surface),
+                lambda lp: render_callout(callout, lp, auto_wrap=auto_wrap, surface=default_surface),
             )
 
     if "table" in spec:
         table = spec["table"]
         if not isinstance(table, dict):
             raise ValueError("table must be a JSON object")
+        resolve_surface(table, default_surface=default_surface, field="table.surface")
         if resolve_variant("table", table) != "native":
-            emit_pair("table.svg", render_table(table, palette), lambda lp: render_table(table, lp))
+            emit_pair(
+                "table.svg",
+                render_table(table, palette, surface=default_surface),
+                lambda lp: render_table(table, lp, surface=default_surface),
+            )
 
     if "code" in spec:
         code = spec["code"]
         if not isinstance(code, dict):
             raise ValueError("code must be a JSON object")
+        resolve_surface(code, default_surface=default_surface, field="code.surface")
         if resolve_variant("code", code) != "native":
-            emit_pair("code.svg", render_code(code, palette), lambda lp: render_code(code, lp))
+            emit_pair(
+                "code.svg",
+                render_code(code, palette, surface=default_surface),
+                lambda lp: render_code(code, lp, surface=default_surface),
+            )
 
     section_files: list[tuple[dict[str, Any], str]] = []
     raw_sections = spec.get("sections", [])
@@ -3237,12 +3300,17 @@ def _render_bundle_full(
         slug_raw = sec.get("slug")
         if slug_raw is not None and not isinstance(slug_raw, str):
             raise ValueError(f"sections[{si}].slug must be a string")
+        resolve_surface(sec, default_surface=default_surface, field=f"sections[{si}].surface")
         if resolve_variant("section", sec) == "native":
             section_files.append((sec, ""))
         else:
             slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else _opt_str(sec.get("title"))
             fname = f"section-{slugify(slug_src)}.svg"
-            emit_pair(fname, render_section(sec, palette), lambda lp, s=sec: render_section(s, lp))
+            emit_pair(
+                fname,
+                render_section(sec, palette, surface=default_surface),
+                lambda lp, s=sec: render_section(s, lp, surface=default_surface),
+            )
             section_files.append((sec, fname))
 
     card_files: list[tuple[dict[str, Any], str]] = []
@@ -3276,37 +3344,59 @@ def _render_bundle_full(
             btype = block.get("type")
             bwrap = block["auto_wrap"] if isinstance(block.get("auto_wrap"), bool) else auto_wrap
             if btype == "stats":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_variant("stats", block) != "native":
                     fname = f"stats-{bid}.svg"
-                    emit_pair(fname, render_stats(block, palette), lambda lp, b=block: render_stats(b, lp))
+                    emit_pair(
+                        fname,
+                        render_stats(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_stats(b, lp, surface=default_surface),
+                    )
             elif btype == "section":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_variant("section", block) != "native":
                     fname = f"section-{bid}.svg"
-                    emit_pair(fname, render_section(block, palette), lambda lp, b=block: render_section(b, lp))
+                    emit_pair(
+                        fname,
+                        render_section(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_section(b, lp, surface=default_surface),
+                    )
             elif btype == "diagram":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_diagram_variant(block, preference=diagram_pref) != "native":
                     fname = f"diagram-{bid}.svg"
                     emit_pair(
                         fname,
-                        render_diagram(block, palette, preference=diagram_pref),
-                        lambda lp, b=block: render_diagram(b, lp, preference=diagram_pref),
+                        render_diagram(block, palette, preference=diagram_pref, surface=default_surface),
+                        lambda lp, b=block: render_diagram(b, lp, preference=diagram_pref, surface=default_surface),
                     )
             elif btype == "callout":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_variant("callout", block) != "native":
                     fname = f"callout-{bid}.svg"
                     emit_pair(
                         fname,
-                        render_callout(block, palette, auto_wrap=bwrap),
-                        lambda lp, b=block, bw=bwrap: render_callout(b, lp, auto_wrap=bw),
+                        render_callout(block, palette, auto_wrap=bwrap, surface=default_surface),
+                        lambda lp, b=block, bw=bwrap: render_callout(b, lp, auto_wrap=bw, surface=default_surface),
                     )
             elif btype == "table":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_variant("table", block) != "native":
                     fname = f"table-{bid}.svg"
-                    emit_pair(fname, render_table(block, palette), lambda lp, b=block: render_table(b, lp))
+                    emit_pair(
+                        fname,
+                        render_table(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_table(b, lp, surface=default_surface),
+                    )
             elif btype == "code":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
                 if resolve_variant("code", block) != "native":
                     fname = f"code-{bid}.svg"
-                    emit_pair(fname, render_code(block, palette), lambda lp, b=block: render_code(b, lp))
+                    emit_pair(
+                        fname,
+                        render_code(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_code(b, lp, surface=default_surface),
+                    )
             elif btype == "feature":
                 if resolve_variant("feature", block) != "native":
                     fname = f"feature-{bid}.svg"
@@ -4456,7 +4546,8 @@ def _render_preview_body(
             return img
         return (
             "<picture>"
-            f'<source media="(prefers-color-scheme: light)" srcset="{light_uri}"/>'
+            f'<source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="{dark_uri}"/>'
+            f'<source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="{light_uri}"/>'
             f"{img}"
             "</picture>"
         )
@@ -4801,8 +4892,11 @@ function applyTheme(mode) {{
   }});
   document.body.setAttribute('data-theme', mode);
   document.querySelectorAll('picture').forEach((pic) => {{
-    const src = pic.querySelector('source');
-    if (src) src.setAttribute('media', mode === 'light' ? 'all' : 'not all');
+    pic.querySelectorAll('source').forEach((src) => {{
+      const theme = src.dataset.mfTheme;
+      if (theme === 'light') src.setAttribute('media', mode === 'light' ? 'all' : 'not all');
+      else if (theme === 'dark') src.setAttribute('media', mode === 'light' ? 'not all' : 'all');
+    }});
   }});
   try {{ sessionStorage.setItem('mfTheme', mode); }} catch (_) {{}}
 }}

@@ -1,8 +1,8 @@
 """Markdown-outwards diagram component for markframe with deterministic auto-routing and Mermaid interactivity.
 
 Variants:
-- schematic : Transparent 820px monograph flow (2-5 linear stages, booktabs rules, cyan tick, optional status + caption).
-- layers    : Transparent 820px recessed architectural stack (2-4 tiers, component chips, flow arrows, right hairline tags).
+- schematic : Editorial 820px-inner monograph flow (2-5 linear stages, booktabs rules, cyan tick, optional status + caption).
+- layers    : Recessed 820px-inner architectural stack (2-4 tiers, component chips, flow arrows, right hairline tags).
 - boxed     : Existing 860px framed dark/light diagram band (preserved for backwards compatibility).
 - auto      : Deterministic router picking schematic/layers for compact structures and native Mermaid for dense/branching/typed graphs.
 - native    : Pure GitHub-Flavored Markdown interactive Mermaid block (zero SVGs emitted; also powers interactive=true drawers).
@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 
 from markframe.native import _escape_sub_text, _flatten_single_line, _md_link
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 DIAGRAM_WIDTH = 820
 DIAGRAM_VARIANTS = get_component("diagram").variants
@@ -289,6 +290,10 @@ def validate_diagram_layout(
         if not isinstance(diag["kind"], str) or diag["kind"].strip().lower() not in DIAGRAM_KINDS:
             valid = ", ".join(DIAGRAM_KINDS)
             errors.append(f"{prefix}.kind {diag['kind']!r} invalid; expected one of: {valid}")
+    try:
+        validate_surface(diag.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     _check_optional_color(diag.get("accent"), f"{prefix}.accent", errors)
     _check_optional_color(diag.get("status_accent"), f"{prefix}.status_accent", errors)
@@ -584,8 +589,10 @@ def render_diagram_schematic_svg(
     measure_fn: MeasureFn,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render transparent 820px Markdown-outwards schematic flow (booktabs/listing sibling)."""
+    """Render an 820px/860px Markdown-outwards schematic flow (booktabs/listing sibling)."""
+    effective_surface = resolve_surface(diagram, default_surface=surface, field="diagram.surface")
     nodes = diagram.get("nodes")
     if not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 5 or not all(isinstance(n, dict) for n in nodes):
         raise ValueError("schematic diagram requires 2 to 5 node objects")
@@ -704,10 +711,7 @@ def render_diagram_schematic_svg(
     else:
         total_h = y_bot + 4
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{DIAGRAM_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {DIAGRAM_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, DIAGRAM_WIDTH, total_h, p, surface=effective_surface)
 
 
 def render_diagram_layers_svg(
@@ -719,8 +723,10 @@ def render_diagram_layers_svg(
     measure_fn: MeasureFn,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render transparent 820px recessed architectural layer stack (spec/terminal sibling)."""
+    """Render an 820px/860px recessed architectural layer stack (spec/terminal sibling)."""
+    effective_surface = resolve_surface(diagram, default_surface=surface, field="diagram.surface")
     layers = _normalize_layers(diagram.get("layers"))
     if layers is None or len(layers) < 2 or len(layers) > 4:
         raise ValueError("layers diagram requires 2 to 4 valid layer objects")
@@ -834,7 +840,4 @@ def render_diagram_layers_svg(
     else:
         total_h = y_bot + 4
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{DIAGRAM_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {DIAGRAM_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, DIAGRAM_WIDTH, total_h, p, surface=effective_surface)

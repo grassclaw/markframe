@@ -1,9 +1,9 @@
 """Markdown-outwards section divider component for markframe.
 
 Variants:
-- monograph : Transparent 820px booktabs top chapter rule + accent tick + mono kicker/meta + serif heading (open bottom).
-- ledger    : Transparent 820px ultra-compact inline rule (index + sans title ---- hairline ---- meta).
-- strip     : Transparent 820px calm recessed 44-52px band + inset accent bar + hairline meta pill (spec/terminal/layers sibling).
+- monograph : Booktabs 820px-inner top chapter rule + accent tick + mono kicker/meta + serif heading (open bottom).
+- ledger    : Compact 820px-inner inline rule (index + sans title ---- hairline ---- meta).
+- strip     : Recessed 820px-inner calm 44-52px band + inset accent bar + hairline meta pill (spec/terminal/layers sibling).
 - boxed     : Existing 860x62 framed section ribbon (preserved as default for backwards compatibility).
 - native    : Pure GitHub-Flavored Markdown ## heading with optional <sub> kicker/meta (zero SVGs emitted).
 """
@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 
 from markframe.native import _escape_md_label, _escape_sub_text, _flatten_single_line, _safe_md_url
 from markframe.registry import get_component, resolve_variant
+from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
 SECTION_WIDTH = 820
 SECTION_VARIANTS = get_component("section").variants
@@ -103,6 +104,10 @@ def validate_section_layout(
         errors.append(f"{prefix}.alt must be a string")
     if "slug" in sec and sec["slug"] is not None and not isinstance(sec["slug"], str):
         errors.append(f"{prefix}.slug must be a string")
+    try:
+        validate_surface(sec.get("surface"), field=f"{prefix}.surface")
+    except ValueError as exc:
+        errors.append(str(exc))
 
     _check_optional_color(sec.get("accent"), f"{prefix}.accent", errors)
     for field in ("title", "index", "eyebrow", "meta", "alt", "slug", "url"):
@@ -244,13 +249,15 @@ def render_section_svg(
     measure_fn: MeasureFn,
     color_fn: ColorFn,
     esc_fn: EscFn,
+    surface: Optional[str] = None,
 ) -> str:
-    """Render a transparent 820px Markdown-outwards section divider (monograph, ledger, or strip)."""
+    """Render an 820px/860px Markdown-outwards section divider (monograph, ledger, or strip)."""
     if not isinstance(section, dict):
         raise ValueError("section must be an object")
     variant = resolve_variant("section", section)
     if variant not in ("monograph", "ledger", "strip"):
         raise ValueError(f"render_section_svg supports monograph, ledger, or strip, got {variant!r}")
+    effective_surface = resolve_surface(section, default_surface=surface, field="section.surface")
     for field in ("title", "index", "eyebrow", "meta"):
         if _has_xml_illegal_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
@@ -385,7 +392,4 @@ def render_section_svg(
             )
 
     inner = "\n".join(parts)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{SECTION_WIDTH}" height="{total_h}" '
-        f'viewBox="0 0 {SECTION_WIDTH} {total_h}" fill="none">\n{inner}\n</svg>\n'
-    )
+    return wrap_svg_surface(inner, SECTION_WIDTH, total_h, p, surface=effective_surface, pad_y=14)
