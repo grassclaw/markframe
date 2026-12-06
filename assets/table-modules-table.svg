@@ -1,46 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="320" viewBox="0 0 820 320" fill="none">
-  <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#f1f5fb" stroke-opacity="0.72" stroke-width="1.5"/>
-  <rect x="0" y="0" width="32" height="2" fill="#5bc8ff"/>
-  <text x="0.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">COMPONENT</text>
-  <text x="87.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">PURPOSE</text>
-  <text x="449.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">VARIANTS</text>
-  <text x="820.0" y="24" text-anchor="end" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">STATUS</text>
-  <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#304470" stroke-width="1"/>
-  <text x="0.0" y="62" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">table</text>
-  <text x="87.0" y="62" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Transparent booktabs, spec sheet &amp; benchmark matrix</text>
-  <text x="449.0" y="62" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">booktabs, spec, matrix, native</text>
-  <circle cx="753.0" cy="58.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="62" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="78.5" x2="820" y2="78.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="0.0" y="104" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">code</text>
-  <text x="87.0" y="104" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Monograph listing, quiet terminal, diff &amp; split</text>
-  <text x="449.0" y="104" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">listing, terminal, diff, split, native</text>
-  <circle cx="753.0" cy="100.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="104" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="120.5" x2="820" y2="120.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="0.0" y="146" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">stats</text>
-  <text x="87.0" y="146" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Editorial monograph KPIs, ticker &amp; recessed tiles</text>
-  <text x="449.0" y="146" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">monograph, ticker, tiles, boxed, native</text>
-  <circle cx="753.0" cy="142.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="146" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="162.5" x2="820" y2="162.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="0.0" y="188" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">section</text>
-  <text x="87.0" y="188" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Monograph rule, inline ledger &amp; recessed strip</text>
-  <text x="449.0" y="188" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">monograph, ledger, strip, boxed, native</text>
-  <circle cx="753.0" cy="184.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="188" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="204.5" x2="820" y2="204.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="0.0" y="230" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">diagram</text>
-  <text x="87.0" y="230" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Schematic flow, layer stack, auto router &amp; Mermaid</text>
-  <text x="449.0" y="230" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">schematic, layers, boxed, auto, native</text>
-  <circle cx="753.0" cy="226.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="230" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="246.5" x2="820" y2="246.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="0.0" y="272" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">callout</text>
-  <text x="87.0" y="272" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Quiet rule, monograph rail, notice &amp; GFM alert</text>
-  <text x="449.0" y="272" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">rule, monograph, notice, boxed, native</text>
-  <circle cx="753.0" cy="268.5" r="3" fill="#38d9c0"/>
-  <text x="820.0" y="272" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
-  <line x1="0" y1="288.75" x2="820" y2="288.75" stroke="#f1f5fb" stroke-opacity="0.72" stroke-width="1.5"/>
-  <text x="0" y="310" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="352" viewBox="0 0 860 352" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="351" rx="10" fill="#070d1d" stroke="#243356" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#f1f5fb" stroke-opacity="0.72" stroke-width="1.5"/>
+    <rect x="0" y="0" width="32" height="2" fill="#5bc8ff"/>
+    <text x="0.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">COMPONENT</text>
+    <text x="94.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">PURPOSE</text>
+    <text x="438.0" y="24" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">VARIANTS</text>
+    <text x="820.0" y="24" text-anchor="end" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">STATUS</text>
+    <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#304470" stroke-width="1"/>
+    <text x="0.0" y="62" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">table</text>
+    <text x="94.0" y="62" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Booktabs, spec sheet &amp; benchmark matrix</text>
+    <text x="438.0" y="62" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">booktabs, spec, matrix, native</text>
+    <circle cx="753.0" cy="58.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="62" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="78.5" x2="820" y2="78.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="104" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">code</text>
+    <text x="94.0" y="104" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Monograph listing, quiet terminal, diff &amp; split</text>
+    <text x="438.0" y="104" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">listing, terminal, diff, split, native</text>
+    <circle cx="753.0" cy="100.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="104" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="120.5" x2="820" y2="120.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="146" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">stats</text>
+    <text x="94.0" y="146" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Editorial monograph KPIs, ticker &amp; recessed tiles</text>
+    <text x="438.0" y="146" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">monograph, ticker, tiles, boxed, native</text>
+    <circle cx="753.0" cy="142.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="146" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="162.5" x2="820" y2="162.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="188" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">section</text>
+    <text x="94.0" y="188" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Monograph rule, inline ledger &amp; recessed strip</text>
+    <text x="438.0" y="188" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">monograph, ledger, strip, boxed, native</text>
+    <circle cx="753.0" cy="184.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="188" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="204.5" x2="820" y2="204.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="230" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">diagram</text>
+    <text x="94.0" y="230" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Schematic flow, layer stack, auto router &amp; Mermaid</text>
+    <text x="438.0" y="230" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">schematic, layers, boxed, auto, native</text>
+    <circle cx="753.0" cy="226.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="230" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="246.5" x2="820" y2="246.5" stroke="#243356" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="272" text-anchor="start" fill="#f1f5fb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">callout</text>
+    <text x="94.0" y="272" text-anchor="start" fill="#f1f5fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Quiet rule, monograph rail, notice &amp; GFM alert</text>
+    <text x="438.0" y="272" text-anchor="start" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">rule, monograph, notice, boxed, native</text>
+    <circle cx="753.0" cy="268.5" r="3" fill="#38d9c0"/>
+    <text x="820.0" y="272" text-anchor="end" fill="#38d9c0" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">verified</text>
+    <line x1="0" y1="288.75" x2="820" y2="288.75" stroke="#f1f5fb" stroke-opacity="0.72" stroke-width="1.5"/>
+    <text x="0" y="310" fill="#6d7fa3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'</text>
+  </g>
 </svg>
