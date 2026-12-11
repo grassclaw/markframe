@@ -1,0 +1,2089 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-viewport="desktop">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>markframe — Before &amp; After GitHub README Showcase</title>
+  <meta name="description" content="Zero-dependency Python renderer for webpage-grade, GitHub-safe dark and light SVG README modules. Interactive before-and-after demos for curl, jq, ripgrep, and OpenSSL."/>
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0e1422;
+      --surface-2: #141c2f;
+      --border: #22304d;
+      --fg: #eef3fc;
+      --muted: #9eb0cc;
+      --dim: #7386a6;
+      --accent: #5bc8ff;
+      --accent-2: #34d399;
+      --gh-bg: #0d1117;
+      --gh-fg: #e6edf3;
+      --gh-muted: #8b949e;
+      --gh-border: #30363d;
+      --gh-code: #161b22;
+      --gh-link: #58a6ff;
+    }
+    html[data-theme="light"] {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-2: #f0ece4;
+      --border: #d9d2c5;
+      --fg: #181a24;
+      --muted: #4b5264;
+      --dim: #666d80;
+      --accent: #0284c7;
+      --accent-2: #0f766e;
+      --gh-bg: #ffffff;
+      --gh-fg: #1f2328;
+      --gh-muted: #59636e;
+      --gh-border: #d0d7de;
+      --gh-code: #f6f8fa;
+      --gh-link: #0969da;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 0 24px; }
+
+    /* Top hero */
+    header.site-hero {
+      border-bottom: 1px solid var(--border);
+      padding: 40px 0 32px;
+      background: radial-gradient(60% 90% at 50% 0%, rgba(91, 200, 255, 0.10), transparent 70%);
+    }
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .eyebrow {
+      font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 3.8vw, 44px);
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+    }
+    .lead {
+      margin: 0;
+      max-width: 68ch;
+      color: var(--muted);
+      font-size: 16px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 20px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--accent);
+      color: #06131f;
+      border-color: var(--accent);
+    }
+    html[data-theme="light"] .btn.primary { color: #ffffff; }
+    .install-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font: 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--fg);
+    }
+    .copy-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--fg); border-color: var(--accent); }
+
+    /* Sticky toolbar */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 0;
+    }
+    .toolbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      text-align: left;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      color: var(--fg);
+    }
+    .tab-name { font-weight: 700; font-size: 14px; }
+    .tab-sub { font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface-2);
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--accent);
+      color: #06131f;
+    }
+    html[data-theme="light"] .seg button.active { color: #ffffff; }
+
+    /* Showcase panels */
+    main { padding: 28px 0 64px; }
+    .showcase-panel { display: none; }
+    .showcase-panel.active { display: block; }
+    .panel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .badge-demo {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(91, 200, 255, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(91, 200, 255, 0.35);
+      margin-right: 10px;
+    }
+    .meta-text { color: var(--muted); font-size: 14px; }
+    .upstream-link { font-size: 13px; font-weight: 600; }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .compare-grid[data-view="after"] { grid-template-columns: 1fr; max-width: 960px; margin: 0 auto; }
+    .compare-grid[data-view="after"] .pane-before { display: none; }
+    .compare-grid[data-view="before"] { grid-template-columns: 1fr; max-width: 960px; margin: 0 auto; }
+    .compare-grid[data-view="before"] .pane-after { display: none; }
+    html[data-viewport="mobile"] .compare-grid {
+      grid-template-columns: 390px 390px;
+      justify-content: center;
+      overflow-x: auto;
+    }
+    html[data-viewport="mobile"] .compare-grid[data-view="after"],
+    html[data-viewport="mobile"] .compare-grid[data-view="before"] {
+      grid-template-columns: 390px;
+    }
+    @media (max-width: 1040px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    .pane {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--gh-bg);
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--gh-border);
+      background: var(--surface-2);
+      font-size: 13px;
+    }
+    .pane-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .pane-dot.before { background: var(--dim); }
+    .pane-dot.after { background: var(--accent-2); }
+    .pane-sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+    /* Simulated GitHub README canvas */
+    .gh-canvas {
+      padding: 24px;
+      background: var(--gh-bg);
+      color: var(--gh-fg);
+    }
+    html[data-viewport="mobile"] .gh-canvas { padding: 14px; }
+    .markdown-body { font-size: 15px; line-height: 1.6; }
+    .markdown-body h1 {
+      font-size: 26px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--gh-border);
+      margin: 18px 0 12px;
+    }
+    .markdown-body h2 {
+      font-size: 20px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--gh-border);
+      margin: 22px 0 12px;
+    }
+    .markdown-body p { margin: 0 0 14px; }
+    .markdown-body ul { margin: 0 0 14px; padding-left: 22px; }
+    .markdown-body li { margin: 4px 0; }
+    .markdown-body hr { border: 0; border-top: 1px solid var(--gh-border); margin: 20px 0; }
+    .markdown-body a { color: var(--gh-link); }
+    .markdown-body code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 85%;
+      background: var(--gh-code);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .markdown-body pre {
+      background: var(--gh-code);
+      border: 1px solid var(--gh-border);
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      margin: 0 0 14px;
+    }
+    .markdown-body pre code { background: transparent; padding: 0; font-size: 13px; }
+    .markdown-body img { max-width: 100%; height: auto; vertical-align: middle; }
+    .markdown-body details {
+      border: 1px solid var(--gh-border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 0 0 14px;
+      background: var(--gh-code);
+    }
+    .markdown-body summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--gh-muted); }
+
+    .spec-drawer {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 10px 14px;
+    }
+    .spec-drawer summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }
+    .spec-drawer pre {
+      margin: 12px 0 0;
+      padding: 14px;
+      border-radius: 8px;
+      background: var(--gh-bg);
+      color: var(--gh-fg);
+      overflow-x: auto;
+      font-size: 12px;
+      max-height: 420px;
+    }
+
+    /* Lower sections */
+    section.lower {
+      margin-top: 56px;
+      padding-top: 36px;
+      border-top: 1px solid var(--border);
+    }
+    section.lower h2 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+    }
+    section.lower .sub { margin: 0 0 22px; color: var(--muted); }
+    .wild-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .wild-card {
+      display: block;
+      padding: 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      transition: border-color 0.15s ease;
+    }
+    .wild-card:hover { border-color: var(--accent); text-decoration: none; }
+    .wild-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .wild-arrow { color: var(--accent); font-weight: 700; }
+    .wild-kind {
+      font: 600 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent-2);
+      margin-bottom: 8px;
+    }
+    .wild-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    .cta-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 900px) { .cta-grid { grid-template-columns: 1fr; } }
+    .cta-box {
+      padding: 22px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .cta-box h3 { margin: 0 0 8px; font-size: 18px; }
+    .cta-box p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+    .cta-box pre {
+      margin: 0;
+      padding: 14px;
+      border-radius: 8px;
+      background: var(--gh-bg);
+      color: var(--gh-fg);
+      border: 1px solid var(--gh-border);
+      overflow-x: auto;
+      font-size: 12.5px;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-hero">
+    <div class="wrap">
+      <div class="eyebrow">MARKFRAME v0.2.0 &middot; ZERO-DEPENDENCY GITHUB README ENGINE</div>
+      <h1>Before &amp; After: Iconic OSS READMEs in Markframe</h1>
+      <p class="lead">
+        One small JSON spec compiles into self-hosted, GitHub-safe dark and light SVG modules &mdash;
+        zero third-party badge outages, pixel-bounds verified, readable on GitHub Desktop and Mobile.
+      </p>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://github.com/grassclaw/markframe" target="_blank" rel="noopener noreferrer">View on GitHub &nearr;</a>
+        <a class="btn" href="https://github.com/grassclaw/markframe/discussions" target="_blank" rel="noopener noreferrer">Request a README Remake &nearr;</a>
+        <span class="install-chip">
+          <code id="install-cmd">pip install git+https://github.com/grassclaw/markframe.git</code>
+          <button type="button" class="copy-btn" data-copy="install-cmd">Copy</button>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="wrap toolbar-inner">
+      <div class="tabs" role="tablist" aria-label="Showcase projects">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="curl"><span class="tab-name">curl</span><span class="tab-sub">curl/curl</span></button><button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="jq"><span class="tab-name">jq</span><span class="tab-sub">jqlang/jq</span></button><button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ripgrep"><span class="tab-name">ripgrep</span><span class="tab-sub">BurntSushi/ripgrep</span></button><button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="openssl"><span class="tab-name">OpenSSL</span><span class="tab-sub">openssl/openssl</span></button>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="View mode">
+          <button type="button" class="active" data-set-view="split">Split</button>
+          <button type="button" data-set-view="after">After</button>
+          <button type="button" data-set-view="before">Before</button>
+        </div>
+        <div class="seg" role="group" aria-label="Color theme">
+          <button type="button" class="active" data-set-theme="dark">Dark</button>
+          <button type="button" data-set-theme="light">Light</button>
+        </div>
+        <div class="seg" role="group" aria-label="Viewport width">
+          <button type="button" class="active" data-set-viewport="desktop">Desktop</button>
+          <button type="button" data-set-viewport="mobile">Mobile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    
+    <section class="showcase-panel active" data-panel="curl">
+      <div class="panel-meta">
+        <div>
+          <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
+          <span class="meta-text">URL transfer CLI &amp; libcurl C library &middot; 22 dark+light SVGs &middot; Ocean Slate + Crisp Paper</span>
+        </div>
+        <a class="upstream-link" href="https://curl.se/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
+      </div>
+
+      <div class="compare-grid" data-view="split">
+        <div class="pane pane-before">
+          <div class="pane-head">
+            <span class="pane-dot before"></span>
+            <strong>Before</strong>
+            <span class="pane-sub">Plain GitHub Markdown</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><h1 id="curl">curl</h1>
+<p>curl is a command-line tool and library for transferring data with URLs.</p>
+<h2 id="pipeline">Pipeline</h2>
+<p>curl parses a URL across 25+ schemes, resolves DNS and transport (TCP/QUIC/TLS/proxies), runs the negotiated protocol (HTTP/1.1, HTTP/2, HTTP/3, FTP, FTPS, SFTP, SMTP, IMAP, POP3), and streams output to stdout or a file.</p>
+<h2 id="protocols">Protocols</h2>
+<ul>
+<li>HTTP / HTTPS / HTTP3: Redirects, cookies, auth, compression, multipart, QUIC</li>
+<li>FTP / FTPS / SFTP / SCP: Resume, passive/active mode, directory listings, SSH</li>
+<li>SMTP / IMAP / POP3: TLS mail submission, retrieval, and SASL auth</li>
+<li>libcurl Easy &amp; Multi: Blocking single-handle or event-driven parallel I/O</li>
+</ul>
+<h2 id="quick-start">Quick Start</h2>
+<pre><code class="lang-sh">curl -sSLI https://example.com
+curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer}s\n&quot; https://example.com</code></pre>
+<p>Official site: <a href="https://curl.se/" target="_blank" rel="noopener noreferrer">https://curl.se/</a></p></article>
+          </div>
+        </div>
+        <div class="pane pane-after">
+          <div class="pane-head">
+            <span class="pane-dot after"></span>
+            <strong>After</strong>
+            <span class="pane-sub">Markframe (dark + light SVG)</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/hero.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/hero-light.svg"/><img src="./showcase/curl/hero.svg" width="100%" alt="curl -- Transfer data anywhere. Every URL protocol."/></picture>
+</p>
+<p align="center">
+  <a href="#pipeline"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/nav-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/nav-pipeline-light.svg"/><img src="./showcase/curl/nav-pipeline.svg" alt="Pipeline"/></picture></a>&nbsp;
+  <a href="#protocols"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/nav-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/nav-protocols-light.svg"/><img src="./showcase/curl/nav-protocols.svg" alt="Protocols"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/nav-quick-start.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/nav-quick-start-light.svg"/><img src="./showcase/curl/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="https://curl.se/"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/nav-curl-se.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/nav-curl-se-light.svg"/><img src="./showcase/curl/nav-curl-se.svg" alt="curl.se"/></picture></a>
+</p>
+<p align="center">
+  <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/card-scriptable-transfers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/card-scriptable-transfers-light.svg"/><img src="./showcase/curl/card-scriptable-transfers.svg" width="48.8%" alt="Scriptable Transfers"/></picture></a>&nbsp;
+  <a href="#protocols"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/card-libcurl-c-api.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/card-libcurl-c-api-light.svg"/><img src="./showcase/curl/card-libcurl-c-api.svg" width="48.8%" alt="libcurl C API"/></picture></a>
+</p>
+<hr/>
+<h1 id="curl">curl</h1>
+<p>Command-line tool and C library (<code>libcurl</code>) for transferring data with URL syntax across 25+ protocols.</p>
+<h2 id="pipeline">Pipeline</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/diagram-curl-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/diagram-curl-pipeline-light.svg"/><img src="./showcase/curl/diagram-curl-pipeline.svg" width="100%" alt="REQUEST-TO-STREAM TRANSFER PIPELINE -- URL PARSE → TRANSPORT → PROTOCOL → SINK"/></picture>
+</p>
+<h2 id="protocols">Protocols</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/table-curl-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/table-curl-protocols-light.svg"/><img src="./showcase/curl/table-curl-protocols.svg" width="100%" alt="TABLE 1 — CORE TRANSFER SURFACES SUPPORTED BY CURL AND LIBCURL"/></picture>
+</p>
+<h2 id="quick-start">Quick Start</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/code-curl-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/code-curl-cli-light.svg"/><img src="./showcase/curl/code-curl-cli.svg" width="100%" alt="SESSION 1 — INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER"/></picture>
+</p>
+<details>
+<summary>Copy runnable commands</summary>
+<pre><code class="lang-bash">curl -sSLI https://example.com
+curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer}s\n&quot; https://example.com</code></pre>
+</details>
+<p align="center">
+  <a href="https://curl.se/">
+    <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/callout-curl-notice.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/callout-curl-notice-light.svg"/><img src="./showcase/curl/callout-curl-notice.svg" width="100%" alt="UNOFFICIAL SHOWCASE · CURL.SE: Rendered by markframe as a before-and-after demonstration"/></picture>
+  </a>
+</p></article>
+          </div>
+        </div>
+      </div>
+
+      <details class="spec-drawer">
+        <summary>Inspect <code>showcase/curl/spec.json</code> (273 lines &rarr; 22 SVGs)</summary>
+        <pre><code>{
+  &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
+  &quot;palette&quot;: &quot;spectral-navy&quot;,
+  &quot;palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#071522&quot;,
+    &quot;card&quot;: &quot;#0c2033&quot;,
+    &quot;subcard&quot;: &quot;#112b44&quot;,
+    &quot;chip&quot;: &quot;#153554&quot;,
+    &quot;border&quot;: &quot;#1e4266&quot;,
+    &quot;border_light&quot;: &quot;#2d5f8f&quot;,
+    &quot;fg&quot;: &quot;#eef6fc&quot;,
+    &quot;muted&quot;: &quot;#a6c2d9&quot;,
+    &quot;dim&quot;: &quot;#7597b5&quot;,
+    &quot;cyan&quot;: &quot;#38bdf8&quot;,
+    &quot;blue&quot;: &quot;#60a5fa&quot;,
+    &quot;violet&quot;: &quot;#818cf8&quot;,
+    &quot;teal&quot;: &quot;#34d399&quot;,
+    &quot;amber&quot;: &quot;#fbbf24&quot;,
+    &quot;coral&quot;: &quot;#f87171&quot;
+  },
+  &quot;light_palette&quot;: &quot;warm-paper&quot;,
+  &quot;light_palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#f6f9fc&quot;,
+    &quot;card&quot;: &quot;#ffffff&quot;,
+    &quot;subcard&quot;: &quot;#ebf2f8&quot;,
+    &quot;chip&quot;: &quot;#e1ecf5&quot;,
+    &quot;border&quot;: &quot;#cddce8&quot;,
+    &quot;border_light&quot;: &quot;#aec6db&quot;,
+    &quot;fg&quot;: &quot;#0f2233&quot;,
+    &quot;muted&quot;: &quot;#3d556b&quot;,
+    &quot;dim&quot;: &quot;#526c85&quot;,
+    &quot;cyan&quot;: &quot;#0369a1&quot;,
+    &quot;blue&quot;: &quot;#1d4ed8&quot;,
+    &quot;violet&quot;: &quot;#4f46e5&quot;,
+    &quot;teal&quot;: &quot;#0f766e&quot;,
+    &quot;amber&quot;: &quot;#9a5b04&quot;,
+    &quot;coral&quot;: &quot;#b91c1c&quot;
+  },
+  &quot;attribution&quot;: false,
+  &quot;divider&quot;: true,
+  &quot;hero&quot;: {
+    &quot;wordmark&quot;: &quot;curl&quot;,
+    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  COMMAND LINE + LIBCURL&quot;,
+    &quot;headline&quot;: [
+      &quot;Transfer data anywhere.&quot;,
+      &quot;Every URL protocol.&quot;
+    ],
+    &quot;headline_second_accent&quot;: &quot;cyan&quot;,
+    &quot;subtitle&quot;: [
+      &quot;Command-line tool and portable C library for URL transfers.&quot;,
+      &quot;HTTP/1.1, HTTP/2, HTTP/3, TLS, proxies, and 25+ protocols.&quot;
+    ],
+    &quot;chips&quot;: [
+      {
+        &quot;label&quot;: &quot;curl + libcurl&quot;,
+        &quot;accent&quot;: &quot;cyan&quot;
+      },
+      {
+        &quot;label&quot;: &quot;HTTP/3 &amp; QUIC&quot;,
+        &quot;accent&quot;: &quot;teal&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Portable C&quot;,
+        &quot;accent&quot;: &quot;blue&quot;
+      }
+    ],
+    &quot;schematic&quot;: {
+      &quot;title&quot;: &quot;TRANSFER ENGINE&quot;,
+      &quot;left&quot;: {
+        &quot;title&quot;: &quot;URL&quot;,
+        &quot;sub&quot;: &quot;25+ schemes&quot;
+      },
+      &quot;center&quot;: {
+        &quot;title&quot;: &quot;LIBCURL&quot;,
+        &quot;sub1&quot;: &quot;TLS \u00b7 HTTP/3&quot;,
+        &quot;sub2&quot;: &quot;proxies&quot;
+      },
+      &quot;right&quot;: {
+        &quot;title&quot;: &quot;STREAM&quot;,
+        &quot;sub&quot;: &quot;stdout/file&quot;
+      },
+      &quot;status&quot;: &quot;unofficial showcase \u00b7 curl.se&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    }
+  },
+  &quot;nav&quot;: [
+    {
+      &quot;label&quot;: &quot;Pipeline&quot;,
+      &quot;url&quot;: &quot;#pipeline&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Protocols&quot;,
+      &quot;url&quot;: &quot;#protocols&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Quick Start&quot;,
+      &quot;url&quot;: &quot;#quick-start&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
+    {
+      &quot;label&quot;: &quot;curl.se&quot;,
+      &quot;url&quot;: &quot;https://curl.se/&quot;,
+      &quot;accent&quot;: &quot;amber&quot;
+    }
+  ],
+  &quot;cards&quot;: [
+    {
+      &quot;eyebrow&quot;: &quot;CLI  \u00b7  UBIQUITOUS&quot;,
+      &quot;title&quot;: &quot;Scriptable Transfers&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;,
+      &quot;url&quot;: &quot;#quick-start&quot;,
+      &quot;lines&quot;: [
+        &quot;Follow redirects, inspect headers, resume downloads,&quot;,
+        &quot;and print exact timing metrics with -w.&quot;
+      ],
+      &quot;footer&quot;: &quot;CURL(1)  \u00b7  NO INTERACTIVE PROMPTS&quot;
+    },
+    {
+      &quot;eyebrow&quot;: &quot;LIBRARY  \u00b7  EMBEDDABLE&quot;,
+      &quot;title&quot;: &quot;libcurl C API&quot;,
+      &quot;accent&quot;: &quot;teal&quot;,
+      &quot;url&quot;: &quot;#protocols&quot;,
+      &quot;lines&quot;: [
+        &quot;Thread-safe easy and multi interfaces powering&quot;,
+        &quot;language bindings, cars, routers, and browsers.&quot;
+      ],
+      &quot;footer&quot;: &quot;MULTI-PLATFORM  \u00b7  IPV6 READY&quot;
+    }
+  ],
+  &quot;blocks&quot;: {
+    &quot;curl-pipeline&quot;: {
+      &quot;type&quot;: &quot;diagram&quot;,
+      &quot;variant&quot;: &quot;schematic&quot;,
+      &quot;title&quot;: &quot;REQUEST-TO-STREAM TRANSFER PIPELINE&quot;,
+      &quot;caption&quot;: &quot;FIG 1 \u2014 HOW CURL RESOLVES A URL, NEGOTIATES TRANSPORT, AND STREAMS PAYLOADS&quot;,
+      &quot;nodes&quot;: [
+        {
+          &quot;title&quot;: &quot;URL PARSE&quot;,
+          &quot;sub1&quot;: &quot;25+ schemes&quot;,
+          &quot;sub2&quot;: &quot;host + auth&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;arrow_label&quot;: &quot;RESOLVE&quot;
+        },
+        {
+          &quot;title&quot;: &quot;TRANSPORT&quot;,
+          &quot;sub1&quot;: &quot;TCP \u00b7 QUIC&quot;,
+          &quot;sub2&quot;: &quot;TLS / proxy&quot;,
+          &quot;accent&quot;: &quot;blue&quot;,
+          &quot;arrow_label&quot;: &quot;CONNECT&quot;
+        },
+        {
+          &quot;title&quot;: &quot;PROTOCOL&quot;,
+          &quot;sub1&quot;: &quot;HTTP/1-3 \u00b7 SFTP&quot;,
+          &quot;sub2&quot;: &quot;FTP \u00b7 SMTP&quot;,
+          &quot;accent&quot;: &quot;violet&quot;,
+          &quot;highlight&quot;: true,
+          &quot;arrow_label&quot;: &quot;TRANSFER&quot;
+        },
+        {
+          &quot;title&quot;: &quot;SINK&quot;,
+          &quot;sub1&quot;: &quot;stdout \u00b7 file&quot;,
+          &quot;sub2&quot;: &quot;-w metrics&quot;,
+          &quot;accent&quot;: &quot;teal&quot;
+        }
+      ],
+      &quot;status&quot;: &quot;supports OpenSSL, wolfSSL, GnuTLS, rustls, SecureTransport, Schannel&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    },
+    &quot;curl-protocols&quot;: {
+      &quot;type&quot;: &quot;table&quot;,
+      &quot;variant&quot;: &quot;booktabs&quot;,
+      &quot;caption&quot;: &quot;TABLE 1 \u2014 CORE TRANSFER SURFACES SUPPORTED BY CURL AND LIBCURL&quot;,
+      &quot;columns&quot;: [
+        {
+          &quot;label&quot;: &quot;Surface&quot;,
+          &quot;style&quot;: &quot;mono&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Capabilities&quot;,
+          &quot;style&quot;: &quot;sans&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Scope&quot;,
+          &quot;align&quot;: &quot;right&quot;,
+          &quot;style&quot;: &quot;status&quot;
+        }
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;HTTP / HTTPS / HTTP3&quot;,
+          &quot;Redirects, cookies, auth, compression, multipart, QUIC&quot;,
+          {
+            &quot;text&quot;: &quot;WEB &amp; APIS&quot;,
+            &quot;accent&quot;: &quot;cyan&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;FTP / FTPS / SFTP / SCP&quot;,
+          &quot;Resume, passive/active mode, directory listings, SSH&quot;,
+          {
+            &quot;text&quot;: &quot;FILE TRANSFER&quot;,
+            &quot;accent&quot;: &quot;teal&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;SMTP / IMAP / POP3&quot;,
+          &quot;TLS mail submission, retrieval, and SASL auth&quot;,
+          {
+            &quot;text&quot;: &quot;MAIL&quot;,
+            &quot;accent&quot;: &quot;blue&quot;
+          }
+        ],
+        [
+          &quot;libcurl Easy &amp; Multi&quot;,
+          &quot;Blocking single-handle or event-driven parallel I/O&quot;,
+          {
+            &quot;text&quot;: &quot;C LIBRARY&quot;,
+            &quot;accent&quot;: &quot;amber&quot;,
+            &quot;badge&quot;: true
+          }
+        ]
+      ]
+    },
+    &quot;curl-cli&quot;: {
+      &quot;type&quot;: &quot;code&quot;,
+      &quot;variant&quot;: &quot;terminal&quot;,
+      &quot;title&quot;: &quot;sh \u00b7 everyday curl inspection &amp; timing&quot;,
+      &quot;status&quot;: &quot;CURL(1) \u00b7 EXAMPLES&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;,
+      &quot;caption&quot;: &quot;SESSION 1 \u2014 INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER&quot;,
+      &quot;copy_fallback&quot;: true,
+      &quot;entries&quot;: [
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;curl -sSLI https://example.com&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u2713&quot;,
+          &quot;accent&quot;: &quot;teal&quot;,
+          &quot;text&quot;: &quot;HTTP/2 200 \u00b7 content-type: text/html; charset=UTF-8&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;sep&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;curl -sS -o /dev/null -w \&quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer}s\\n\&quot; https://example.com&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u00b7&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;text&quot;: &quot;dns=0.012s ttfb=0.084s&quot;
+        }
+      ]
+    },
+    &quot;curl-notice&quot;: {
+      &quot;type&quot;: &quot;callout&quot;,
+      &quot;variant&quot;: &quot;rule&quot;,
+      &quot;kind&quot;: &quot;note&quot;,
+      &quot;badge&quot;: &quot;UNOFFICIAL SHOWCASE \u00b7 CURL.SE&quot;,
+      &quot;title&quot;: &quot;Rendered by markframe as a before-and-after demonstration&quot;,
+      &quot;lines&quot;: &quot;Independent showcase not affiliated with or endorsed by the curl project. Visit curl.se for official documentation, releases, and security advisories.&quot;,
+      &quot;cta&quot;: &quot;OFFICIAL SITE \u2197&quot;,
+      &quot;url&quot;: &quot;https://curl.se/&quot;
+    }
+  }
+}</code></pre>
+      </details>
+    </section>
+    <section class="showcase-panel" data-panel="jq">
+      <div class="panel-meta">
+        <div>
+          <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
+          <span class="meta-text">Lightweight portable C JSON processor &middot; 22 dark+light SVGs &middot; Slate Amber + Warm Paper</span>
+        </div>
+        <a class="upstream-link" href="https://jqlang.org/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
+      </div>
+
+      <div class="compare-grid" data-view="split">
+        <div class="pane pane-before">
+          <div class="pane-head">
+            <span class="pane-dot before"></span>
+            <strong>Before</strong>
+            <span class="pane-sub">Plain GitHub Markdown</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><h1 id="jq">jq</h1>
+<p>jq is a lightweight and flexible command-line JSON processor.</p>
+<h2 id="pipeline">Pipeline</h2>
+<p>jq parses a UTF-8 JSON stream from stdin, compiles filter expressions into bytecode, evaluates them in a portable C virtual machine with zero runtime dependencies, and prints pretty or raw output.</p>
+<h2 id="filters">Filters</h2>
+<ul>
+<li><code>.foo.bar</code> - Extract nested key (null if absent)</li>
+<li><code>.[] | select(.ok)</code> - Iterate elements and keep matching items</li>
+<li><code>map({id, name})</code> - Reshape every object in an array</li>
+<li><code>group_by(.type)</code> - Partition an array by key value</li>
+<li><code>@tsv / @csv</code> - Emit tab- or comma-separated rows with <code>-r</code></li>
+</ul>
+<h2 id="quick-start">Quick Start</h2>
+<pre><code class="lang-sh">echo &#x27;[{&quot;name&quot;:&quot;api&quot;,&quot;ok&quot;:true},{&quot;name&quot;:&quot;worker&quot;,&quot;ok&quot;:false}]&#x27; | jq -r &#x27;.[] | select(.ok) | .name&#x27;
+jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
+<p>Official manual: <a href="https://jqlang.org/manual/" target="_blank" rel="noopener noreferrer">https://jqlang.org/manual/</a></p></article>
+          </div>
+        </div>
+        <div class="pane pane-after">
+          <div class="pane-head">
+            <span class="pane-dot after"></span>
+            <strong>After</strong>
+            <span class="pane-sub">Markframe (dark + light SVG)</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/hero.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/hero-light.svg"/><img src="./showcase/jq/hero.svg" width="100%" alt="jq -- Slice, filter, transform. Like sed for JSON."/></picture>
+</p>
+<p align="center">
+  <a href="#pipeline"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/nav-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/nav-pipeline-light.svg"/><img src="./showcase/jq/nav-pipeline.svg" alt="Pipeline"/></picture></a>&nbsp;
+  <a href="#filters"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/nav-filters.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/nav-filters-light.svg"/><img src="./showcase/jq/nav-filters.svg" alt="Filters"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/nav-quick-start.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/nav-quick-start-light.svg"/><img src="./showcase/jq/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="https://jqlang.org/"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/nav-jqlang-org.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/nav-jqlang-org-light.svg"/><img src="./showcase/jq/nav-jqlang-org.svg" alt="jqlang.org"/></picture></a>
+</p>
+<p align="center">
+  <a href="#filters"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/card-unix-style-pipes-inside-filters.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/card-unix-style-pipes-inside-filters-light.svg"/><img src="./showcase/jq/card-unix-style-pipes-inside-filters.svg" width="48.8%" alt="Unix-Style Pipes Inside Filters"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/card-zero-runtime-dependencies.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/card-zero-runtime-dependencies-light.svg"/><img src="./showcase/jq/card-zero-runtime-dependencies.svg" width="48.8%" alt="Zero Runtime Dependencies"/></picture></a>
+</p>
+<hr/>
+<h1 id="jq">jq</h1>
+<p>Lightweight, zero-dependency command-line JSON processor written in portable C.</p>
+<h2 id="pipeline">Pipeline</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/diagram-jq-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/diagram-jq-pipeline-light.svg"/><img src="./showcase/jq/diagram-jq-pipeline.svg" width="100%" alt="STREAMING JSON FILTER PIPELINE -- JSON INPUT → FILTER AST → BYTECODE VM → STDOUT"/></picture>
+</p>
+<h2 id="filters">Filters</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/table-jq-cheatsheet.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/table-jq-cheatsheet-light.svg"/><img src="./showcase/jq/table-jq-cheatsheet.svg" width="100%" alt="TABLE 1 — ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK"/></picture>
+</p>
+<h2 id="quick-start">Quick Start</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/code-jq-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/code-jq-cli-light.svg"/><img src="./showcase/jq/code-jq-cli.svg" width="100%" alt="SESSION 1 — EXTRACT FIELDS, FILTER OBJECTS, AND EMIT RAW STRINGS"/></picture>
+</p>
+<details>
+<summary>Copy runnable commands</summary>
+<pre><code class="lang-bash">echo &#x27;[{&quot;name&quot;:&quot;api&quot;,&quot;ok&quot;:true},{&quot;name&quot;:&quot;worker&quot;,&quot;ok&quot;:false}]&#x27; | jq -r &#x27;.[] | select(.ok) | .name&#x27;
+jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
+</details>
+<p align="center">
+  <a href="https://jqlang.org/manual/">
+    <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/callout-jq-notice.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/callout-jq-notice-light.svg"/><img src="./showcase/jq/callout-jq-notice.svg" width="100%" alt="UNOFFICIAL SHOWCASE · JQLANG.ORG: Rendered by markframe as a before-and-after demonstration"/></picture>
+  </a>
+</p></article>
+          </div>
+        </div>
+      </div>
+
+      <details class="spec-drawer">
+        <summary>Inspect <code>showcase/jq/spec.json</code> (295 lines &rarr; 22 SVGs)</summary>
+        <pre><code>{
+  &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
+  &quot;palette&quot;: &quot;github-slate&quot;,
+  &quot;palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#0d1117&quot;,
+    &quot;card&quot;: &quot;#161b22&quot;,
+    &quot;subcard&quot;: &quot;#1c222b&quot;,
+    &quot;chip&quot;: &quot;#212832&quot;,
+    &quot;border&quot;: &quot;#30363d&quot;,
+    &quot;border_light&quot;: &quot;#484f58&quot;,
+    &quot;fg&quot;: &quot;#f0f6fc&quot;,
+    &quot;muted&quot;: &quot;#b1bac4&quot;,
+    &quot;dim&quot;: &quot;#8b949e&quot;,
+    &quot;cyan&quot;: &quot;#f59e0b&quot;,
+    &quot;blue&quot;: &quot;#58a6ff&quot;,
+    &quot;violet&quot;: &quot;#c084fc&quot;,
+    &quot;teal&quot;: &quot;#3fb950&quot;,
+    &quot;amber&quot;: &quot;#fbbf24&quot;,
+    &quot;coral&quot;: &quot;#f85149&quot;
+  },
+  &quot;light_palette&quot;: &quot;warm-paper&quot;,
+  &quot;light_palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#faf8f5&quot;,
+    &quot;card&quot;: &quot;#ffffff&quot;,
+    &quot;subcard&quot;: &quot;#f3efe8&quot;,
+    &quot;chip&quot;: &quot;#ebe5db&quot;,
+    &quot;border&quot;: &quot;#dcd4c7&quot;,
+    &quot;border_light&quot;: &quot;#c4b9a8&quot;,
+    &quot;fg&quot;: &quot;#1c1917&quot;,
+    &quot;muted&quot;: &quot;#4a453f&quot;,
+    &quot;dim&quot;: &quot;#635c54&quot;,
+    &quot;cyan&quot;: &quot;#9a5b04&quot;,
+    &quot;blue&quot;: &quot;#1d4ed8&quot;,
+    &quot;violet&quot;: &quot;#6d28d9&quot;,
+    &quot;teal&quot;: &quot;#0f766e&quot;,
+    &quot;amber&quot;: &quot;#854d0e&quot;,
+    &quot;coral&quot;: &quot;#b91c1c&quot;
+  },
+  &quot;attribution&quot;: false,
+  &quot;divider&quot;: true,
+  &quot;hero&quot;: {
+    &quot;wordmark&quot;: &quot;jq&quot;,
+    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  JSON PROCESSOR&quot;,
+    &quot;headline&quot;: [
+      &quot;Slice, filter, transform.&quot;,
+      &quot;Like sed for JSON.&quot;
+    ],
+    &quot;headline_second_accent&quot;: &quot;cyan&quot;,
+    &quot;subtitle&quot;: [
+      &quot;Lightweight and flexible command-line JSON processor written in portable C.&quot;,
+      &quot;Zero runtime dependencies; pipe, map, select, and reshape streams.&quot;
+    ],
+    &quot;chips&quot;: [
+      {
+        &quot;label&quot;: &quot;Portable C&quot;,
+        &quot;accent&quot;: &quot;cyan&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Zero Runtime Deps&quot;,
+        &quot;accent&quot;: &quot;teal&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Streaming Mode&quot;,
+        &quot;accent&quot;: &quot;blue&quot;
+      }
+    ],
+    &quot;schematic&quot;: {
+      &quot;title&quot;: &quot;FILTER ENGINE&quot;,
+      &quot;left&quot;: {
+        &quot;title&quot;: &quot;STDIN&quot;,
+        &quot;sub&quot;: &quot;json stream&quot;
+      },
+      &quot;center&quot;: {
+        &quot;title&quot;: &quot;JQ VM&quot;,
+        &quot;sub1&quot;: &quot;compiled ast&quot;,
+        &quot;sub2&quot;: &quot;0 runtime dep&quot;
+      },
+      &quot;right&quot;: {
+        &quot;title&quot;: &quot;STDOUT&quot;,
+        &quot;sub&quot;: &quot;json / raw&quot;
+      },
+      &quot;status&quot;: &quot;unofficial showcase \u00b7 jqlang.org&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    }
+  },
+  &quot;nav&quot;: [
+    {
+      &quot;label&quot;: &quot;Pipeline&quot;,
+      &quot;url&quot;: &quot;#pipeline&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Filters&quot;,
+      &quot;url&quot;: &quot;#filters&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Quick Start&quot;,
+      &quot;url&quot;: &quot;#quick-start&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
+    {
+      &quot;label&quot;: &quot;jqlang.org&quot;,
+      &quot;url&quot;: &quot;https://jqlang.org/&quot;,
+      &quot;accent&quot;: &quot;amber&quot;
+    }
+  ],
+  &quot;cards&quot;: [
+    {
+      &quot;eyebrow&quot;: &quot;LANGUAGE  \u00b7  COMPOSABLE&quot;,
+      &quot;title&quot;: &quot;Unix-Style Pipes Inside Filters&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;,
+      &quot;url&quot;: &quot;#filters&quot;,
+      &quot;lines&quot;: [
+        &quot;Chain select, map, group_by, and object builders&quot;,
+        &quot;with a concise functional filter grammar.&quot;
+      ],
+      &quot;footer&quot;: &quot;EXPRESSIVE  \u00b7  DETERMINISTIC&quot;
+    },
+    {
+      &quot;eyebrow&quot;: &quot;PORTABILITY  \u00b7  SINGLE BINARY&quot;,
+      &quot;title&quot;: &quot;Zero Runtime Dependencies&quot;,
+      &quot;accent&quot;: &quot;teal&quot;,
+      &quot;url&quot;: &quot;#quick-start&quot;,
+      &quot;lines&quot;: [
+        &quot;Ships as a standalone C binary that runs identically&quot;,
+        &quot;in CI containers, laptops, and shell scripts.&quot;
+      ],
+      &quot;footer&quot;: &quot;MIT LICENSE  \u00b7  LIBJQ C API&quot;
+    }
+  ],
+  &quot;blocks&quot;: {
+    &quot;jq-pipeline&quot;: {
+      &quot;type&quot;: &quot;diagram&quot;,
+      &quot;variant&quot;: &quot;schematic&quot;,
+      &quot;title&quot;: &quot;STREAMING JSON FILTER PIPELINE&quot;,
+      &quot;caption&quot;: &quot;FIG 1 \u2014 FROM RAW JSON INPUT TO COMPILED BYTECODE EVALUATION AND FORMATTED OUTPUT&quot;,
+      &quot;nodes&quot;: [
+        {
+          &quot;title&quot;: &quot;JSON INPUT&quot;,
+          &quot;sub1&quot;: &quot;UTF-8 stream&quot;,
+          &quot;sub2&quot;: &quot;-s slurp / -R raw&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;arrow_label&quot;: &quot;PARSE&quot;
+        },
+        {
+          &quot;title&quot;: &quot;FILTER AST&quot;,
+          &quot;sub1&quot;: &quot;pipes &amp; select&quot;,
+          &quot;sub2&quot;: &quot;map &amp; reduce&quot;,
+          &quot;accent&quot;: &quot;violet&quot;,
+          &quot;highlight&quot;: true,
+          &quot;arrow_label&quot;: &quot;COMPILE&quot;
+        },
+        {
+          &quot;title&quot;: &quot;BYTECODE VM&quot;,
+          &quot;sub1&quot;: &quot;portable C&quot;,
+          &quot;sub2&quot;: &quot;--stream mode&quot;,
+          &quot;accent&quot;: &quot;blue&quot;,
+          &quot;arrow_label&quot;: &quot;EMIT&quot;
+        },
+        {
+          &quot;title&quot;: &quot;STDOUT&quot;,
+          &quot;sub1&quot;: &quot;colored JSON&quot;,
+          &quot;sub2&quot;: &quot;-r raw \u00b7 -c compact&quot;,
+          &quot;accent&quot;: &quot;teal&quot;
+        }
+      ],
+      &quot;status&quot;: &quot;exit status flags (-e) make jq scripts fail-closed in CI pipelines&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    },
+    &quot;jq-cheatsheet&quot;: {
+      &quot;type&quot;: &quot;table&quot;,
+      &quot;variant&quot;: &quot;spec&quot;,
+      &quot;caption&quot;: &quot;TABLE 1 \u2014 ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK&quot;,
+      &quot;columns&quot;: [
+        {
+          &quot;label&quot;: &quot;Filter&quot;,
+          &quot;style&quot;: &quot;mono&quot;
+        },
+        {
+          &quot;label&quot;: &quot;What It Does&quot;,
+          &quot;style&quot;: &quot;sans&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Output&quot;,
+          &quot;align&quot;: &quot;right&quot;,
+          &quot;style&quot;: &quot;status&quot;
+        }
+      ],
+      &quot;rows&quot;: [
+        [
+          {
+            &quot;text&quot;: &quot;.foo.bar&quot;,
+            &quot;sub&quot;: &quot;field access&quot;
+          },
+          &quot;Extract nested key (null if absent)&quot;,
+          {
+            &quot;text&quot;: &quot;VALUE&quot;,
+            &quot;accent&quot;: &quot;cyan&quot;
+          }
+        ],
+        [
+          {
+            &quot;text&quot;: &quot;.[] | select(.ok)&quot;,
+            &quot;sub&quot;: &quot;array filter&quot;
+          },
+          &quot;Iterate elements and keep matching items&quot;,
+          {
+            &quot;text&quot;: &quot;STREAM&quot;,
+            &quot;accent&quot;: &quot;teal&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          {
+            &quot;text&quot;: &quot;map({id, name})&quot;,
+            &quot;sub&quot;: &quot;projection&quot;
+          },
+          &quot;Reshape every object in an array&quot;,
+          {
+            &quot;text&quot;: &quot;ARRAY&quot;,
+            &quot;accent&quot;: &quot;blue&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          {
+            &quot;text&quot;: &quot;group_by(.type)&quot;,
+            &quot;sub&quot;: &quot;aggregation&quot;
+          },
+          &quot;Partition an array by key value&quot;,
+          {
+            &quot;text&quot;: &quot;GROUPS&quot;,
+            &quot;accent&quot;: &quot;amber&quot;
+          }
+        ],
+        [
+          {
+            &quot;text&quot;: &quot;@tsv / @csv&quot;,
+            &quot;sub&quot;: &quot;formatters&quot;
+          },
+          &quot;Emit tab- or comma-separated rows with -r&quot;,
+          {
+            &quot;text&quot;: &quot;PLAIN TEXT&quot;,
+            &quot;accent&quot;: &quot;teal&quot;
+          }
+        ]
+      ]
+    },
+    &quot;jq-cli&quot;: {
+      &quot;type&quot;: &quot;code&quot;,
+      &quot;variant&quot;: &quot;terminal&quot;,
+      &quot;title&quot;: &quot;sh \u00b7 query and reshape JSON in one pipe&quot;,
+      &quot;status&quot;: &quot;JQ \u00b7 ZERO DEPS&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;,
+      &quot;caption&quot;: &quot;SESSION 1 \u2014 EXTRACT FIELDS, FILTER OBJECTS, AND EMIT RAW STRINGS&quot;,
+      &quot;copy_fallback&quot;: true,
+      &quot;entries&quot;: [
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;echo &#x27;[{\&quot;name\&quot;:\&quot;api\&quot;,\&quot;ok\&quot;:true},{\&quot;name\&quot;:\&quot;worker\&quot;,\&quot;ok\&quot;:false}]&#x27; | jq -r &#x27;.[] | select(.ok) | .name&#x27;&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u2713&quot;,
+          &quot;accent&quot;: &quot;teal&quot;,
+          &quot;text&quot;: &quot;api&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;sep&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u00b7&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;text&quot;: &quot;{\&quot;count\&quot;:2,\&quot;names\&quot;:[\&quot;api\&quot;,\&quot;worker\&quot;]}&quot;
+        }
+      ]
+    },
+    &quot;jq-notice&quot;: {
+      &quot;type&quot;: &quot;callout&quot;,
+      &quot;variant&quot;: &quot;rule&quot;,
+      &quot;kind&quot;: &quot;tip&quot;,
+      &quot;badge&quot;: &quot;UNOFFICIAL SHOWCASE \u00b7 JQLANG.ORG&quot;,
+      &quot;title&quot;: &quot;Rendered by markframe as a before-and-after demonstration&quot;,
+      &quot;lines&quot;: &quot;Independent showcase not affiliated with or endorsed by the jqlang project. Visit jqlang.org for the official jq manual, playground, and releases.&quot;,
+      &quot;cta&quot;: &quot;OFFICIAL MANUAL \u2197&quot;,
+      &quot;url&quot;: &quot;https://jqlang.org/manual/&quot;
+    }
+  }
+}</code></pre>
+      </details>
+    </section>
+    <section class="showcase-panel" data-panel="ripgrep">
+      <div class="panel-meta">
+        <div>
+          <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
+          <span class="meta-text">SIMD recursive regex search in Rust &middot; 22 dark+light SVGs &middot; Charcoal Rust + Warm Paper</span>
+        </div>
+        <a class="upstream-link" href="https://github.com/BurntSushi/ripgrep" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
+      </div>
+
+      <div class="compare-grid" data-view="split">
+        <div class="pane pane-before">
+          <div class="pane-head">
+            <span class="pane-dot before"></span>
+            <strong>Before</strong>
+            <span class="pane-sub">Plain GitHub Markdown</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><h1 id="ripgrep-rg">ripgrep (rg)</h1>
+<p>ripgrep is a line-oriented search tool that recursively searches the current directory for a regex pattern.</p>
+<h2 id="architecture">Architecture</h2>
+<p>ripgrep walks directories in parallel, filters ignored/hidden/binary files using <code>.gitignore</code>, scans matching files using Rust&#x27;s finite-automata regex engine with SIMD literal optimizations, and prints <code>file:line:col</code> matches.</p>
+<h2 id="defaults">Defaults</h2>
+<ul>
+<li>Ignore files: Respects <code>.gitignore</code>, <code>.ignore</code>, and <code>.rgignore</code> (override: <code>--no-ignore</code>)</li>
+<li>Hidden &amp; binary: Skips dotfiles and binary files automatically (override: <code>--hidden</code> / <code>-a</code>)</li>
+<li>File types: Built-in language globs like <code>-t rust</code> or <code>-T json</code> (<code>--type-list</code>)</li>
+<li>Regex engine: Linear-time Rust regex (<code>-P</code> enables optional PCRE2)</li>
+</ul>
+<h2 id="quick-start">Quick Start</h2>
+<pre><code class="lang-sh">rg &quot;fn main&quot; -t rust
+rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
+<p>Repository: <a href="https://github.com/BurntSushi/ripgrep" target="_blank" rel="noopener noreferrer">https://github.com/BurntSushi/ripgrep</a></p></article>
+          </div>
+        </div>
+        <div class="pane pane-after">
+          <div class="pane-head">
+            <span class="pane-dot after"></span>
+            <strong>After</strong>
+            <span class="pane-sub">Markframe (dark + light SVG)</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/hero.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/hero-light.svg"/><img src="./showcase/ripgrep/hero.svg" width="100%" alt="ripgrep -- Line-oriented search. Respects your .gitignore."/></picture>
+</p>
+<p align="center">
+  <a href="#architecture"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/nav-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/nav-architecture-light.svg"/><img src="./showcase/ripgrep/nav-architecture.svg" alt="Architecture"/></picture></a>&nbsp;
+  <a href="#defaults"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/nav-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/nav-defaults-light.svg"/><img src="./showcase/ripgrep/nav-defaults.svg" alt="Defaults"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/nav-quick-start.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/nav-quick-start-light.svg"/><img src="./showcase/ripgrep/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="https://github.com/BurntSushi/ripgrep"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/nav-repository.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/nav-repository-light.svg"/><img src="./showcase/ripgrep/nav-repository.svg" alt="Repository"/></picture></a>
+</p>
+<p align="center">
+  <a href="#architecture"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/card-linear-time-regex-literal-fast-paths.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/card-linear-time-regex-literal-fast-paths-light.svg"/><img src="./showcase/ripgrep/card-linear-time-regex-literal-fast-paths.svg" width="48.8%" alt="Linear-Time Regex &amp; Literal Fast Paths"/></picture></a>&nbsp;
+  <a href="#defaults"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box-light.svg"/><img src="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg" width="48.8%" alt="Zero Noise Out of the Box"/></picture></a>
+</p>
+<hr/>
+<h1 id="ripgrep-rg">ripgrep (<code>rg</code>)</h1>
+<p>Line-oriented recursive regex search written in Rust that respects <code>.gitignore</code> by default.</p>
+<h2 id="architecture">Architecture</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/diagram-rg-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/diagram-rg-pipeline-light.svg"/><img src="./showcase/ripgrep/diagram-rg-pipeline.svg" width="100%" alt="PARALLEL WALK AND REGEX MATCH PIPELINE -- DIR WALK → FILTER → REGEX DFA → OUTPUT"/></picture>
+</p>
+<h2 id="defaults">Defaults</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/table-rg-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/table-rg-defaults-light.svg"/><img src="./showcase/ripgrep/table-rg-defaults.svg" width="100%" alt="TABLE 1 — SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS"/></picture>
+</p>
+<h2 id="quick-start">Quick Start</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/code-rg-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/code-rg-cli-light.svg"/><img src="./showcase/ripgrep/code-rg-cli.svg" width="100%" alt="SESSION 1 — FILTER BY FILE TYPE OR INCLUDE HIDDEN CONFIG FILES"/></picture>
+</p>
+<details>
+<summary>Copy runnable commands</summary>
+<pre><code class="lang-bash">rg &quot;fn main&quot; -t rust
+rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
+</details>
+<p align="center">
+  <a href="https://github.com/BurntSushi/ripgrep">
+    <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/callout-rg-notice.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/callout-rg-notice-light.svg"/><img src="./showcase/ripgrep/callout-rg-notice.svg" width="100%" alt="UNOFFICIAL SHOWCASE · BURNTSUSHI/RIPGREP: Rendered by markframe as a before-and-after demonstration"/></picture>
+  </a>
+</p></article>
+          </div>
+        </div>
+      </div>
+
+      <details class="spec-drawer">
+        <summary>Inspect <code>showcase/ripgrep/spec.json</code> (272 lines &rarr; 22 SVGs)</summary>
+        <pre><code>{
+  &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
+  &quot;palette&quot;: &quot;github-slate&quot;,
+  &quot;palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#0f1115&quot;,
+    &quot;card&quot;: &quot;#171a21&quot;,
+    &quot;subcard&quot;: &quot;#1e222b&quot;,
+    &quot;chip&quot;: &quot;#252a35&quot;,
+    &quot;border&quot;: &quot;#303642&quot;,
+    &quot;border_light&quot;: &quot;#475061&quot;,
+    &quot;fg&quot;: &quot;#f3f4f6&quot;,
+    &quot;muted&quot;: &quot;#b4bcc8&quot;,
+    &quot;dim&quot;: &quot;#8892a2&quot;,
+    &quot;cyan&quot;: &quot;#f97316&quot;,
+    &quot;blue&quot;: &quot;#60a5fa&quot;,
+    &quot;violet&quot;: &quot;#c084fc&quot;,
+    &quot;teal&quot;: &quot;#2dd4bf&quot;,
+    &quot;amber&quot;: &quot;#fbbf24&quot;,
+    &quot;coral&quot;: &quot;#fb7185&quot;
+  },
+  &quot;light_palette&quot;: &quot;warm-paper&quot;,
+  &quot;light_palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#faf8f5&quot;,
+    &quot;card&quot;: &quot;#ffffff&quot;,
+    &quot;subcard&quot;: &quot;#f3efe9&quot;,
+    &quot;chip&quot;: &quot;#ebe4dc&quot;,
+    &quot;border&quot;: &quot;#dbd2c6&quot;,
+    &quot;border_light&quot;: &quot;#c2b6a6&quot;,
+    &quot;fg&quot;: &quot;#18181b&quot;,
+    &quot;muted&quot;: &quot;#4b4a48&quot;,
+    &quot;dim&quot;: &quot;#63605b&quot;,
+    &quot;cyan&quot;: &quot;#b45309&quot;,
+    &quot;blue&quot;: &quot;#1d4ed8&quot;,
+    &quot;violet&quot;: &quot;#6d28d9&quot;,
+    &quot;teal&quot;: &quot;#0f766e&quot;,
+    &quot;amber&quot;: &quot;#92400e&quot;,
+    &quot;coral&quot;: &quot;#be123c&quot;
+  },
+  &quot;attribution&quot;: false,
+  &quot;divider&quot;: true,
+  &quot;hero&quot;: {
+    &quot;wordmark&quot;: &quot;ripgrep&quot;,
+    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  RUST SEARCH CLI&quot;,
+    &quot;headline&quot;: [
+      &quot;Line-oriented search.&quot;,
+      &quot;Respects your .gitignore.&quot;
+    ],
+    &quot;headline_second_accent&quot;: &quot;cyan&quot;,
+    &quot;subtitle&quot;: [
+      &quot;Recursively searches directories for regex patterns at SIMD speed.&quot;,
+      &quot;Skips ignored, hidden, and binary files automatically by default.&quot;
+    ],
+    &quot;chips&quot;: [
+      {
+        &quot;label&quot;: &quot;Rust + SIMD&quot;,
+        &quot;accent&quot;: &quot;cyan&quot;
+      },
+      {
+        &quot;label&quot;: &quot;.gitignore Aware&quot;,
+        &quot;accent&quot;: &quot;teal&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Unicode Ready&quot;,
+        &quot;accent&quot;: &quot;blue&quot;
+      }
+    ],
+    &quot;schematic&quot;: {
+      &quot;title&quot;: &quot;SEARCH ENGINE&quot;,
+      &quot;left&quot;: {
+        &quot;title&quot;: &quot;TREE&quot;,
+        &quot;sub&quot;: &quot;.gitignore&quot;
+      },
+      &quot;center&quot;: {
+        &quot;title&quot;: &quot;SIMD DFA&quot;,
+        &quot;sub1&quot;: &quot;parallel walk&quot;,
+        &quot;sub2&quot;: &quot;rust regex&quot;
+      },
+      &quot;right&quot;: {
+        &quot;title&quot;: &quot;MATCHES&quot;,
+        &quot;sub&quot;: &quot;file:line&quot;
+      },
+      &quot;status&quot;: &quot;unofficial showcase \u00b7 rg(1)&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    }
+  },
+  &quot;nav&quot;: [
+    {
+      &quot;label&quot;: &quot;Architecture&quot;,
+      &quot;url&quot;: &quot;#architecture&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Defaults&quot;,
+      &quot;url&quot;: &quot;#defaults&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Quick Start&quot;,
+      &quot;url&quot;: &quot;#quick-start&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Repository&quot;,
+      &quot;url&quot;: &quot;https://github.com/BurntSushi/ripgrep&quot;,
+      &quot;accent&quot;: &quot;amber&quot;
+    }
+  ],
+  &quot;cards&quot;: [
+    {
+      &quot;eyebrow&quot;: &quot;PERFORMANCE  \u00b7  FINITE AUTOMATA&quot;,
+      &quot;title&quot;: &quot;Linear-Time Regex &amp; Literal Fast Paths&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;,
+      &quot;url&quot;: &quot;#architecture&quot;,
+      &quot;lines&quot;: [
+        &quot;Uses Rust&#x27;s regex engine with SIMD literal search&quot;,
+        &quot;and parallel directory traversal across CPU cores.&quot;
+      ],
+      &quot;footer&quot;: &quot;OPTIONAL PCRE2  \u00b7  -P FLAG&quot;
+    },
+    {
+      &quot;eyebrow&quot;: &quot;ERGONOMICS  \u00b7  SMART DEFAULTS&quot;,
+      &quot;title&quot;: &quot;Zero Noise Out of the Box&quot;,
+      &quot;accent&quot;: &quot;teal&quot;,
+      &quot;url&quot;: &quot;#defaults&quot;,
+      &quot;lines&quot;: [
+        &quot;Automatically obeys .gitignore, .ignore, and .rgignore&quot;,
+        &quot;while filtering by language type (-t rust, -t py).&quot;
+      ],
+      &quot;footer&quot;: &quot;MIT / UNLICENSE  \u00b7  RG(1)&quot;
+    }
+  ],
+  &quot;blocks&quot;: {
+    &quot;rg-pipeline&quot;: {
+      &quot;type&quot;: &quot;diagram&quot;,
+      &quot;variant&quot;: &quot;schematic&quot;,
+      &quot;title&quot;: &quot;PARALLEL WALK AND REGEX MATCH PIPELINE&quot;,
+      &quot;caption&quot;: &quot;FIG 1 \u2014 HOW RIPGREP PRUNES IGNORED SUBTREES BEFORE TOUCHING FILE BYTES&quot;,
+      &quot;nodes&quot;: [
+        {
+          &quot;title&quot;: &quot;DIR WALK&quot;,
+          &quot;sub1&quot;: &quot;parallel threads&quot;,
+          &quot;sub2&quot;: &quot;ignore crate&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;arrow_label&quot;: &quot;PRUNE&quot;
+        },
+        {
+          &quot;title&quot;: &quot;FILTER&quot;,
+          &quot;sub1&quot;: &quot;.gitignore rules&quot;,
+          &quot;sub2&quot;: &quot;skip binary&quot;,
+          &quot;accent&quot;: &quot;blue&quot;,
+          &quot;arrow_label&quot;: &quot;SCAN&quot;
+        },
+        {
+          &quot;title&quot;: &quot;REGEX DFA&quot;,
+          &quot;sub1&quot;: &quot;finite automata&quot;,
+          &quot;sub2&quot;: &quot;SIMD literals&quot;,
+          &quot;accent&quot;: &quot;violet&quot;,
+          &quot;highlight&quot;: true,
+          &quot;arrow_label&quot;: &quot;FORMAT&quot;
+        },
+        {
+          &quot;title&quot;: &quot;OUTPUT&quot;,
+          &quot;sub1&quot;: &quot;file:line:col&quot;,
+          &quot;sub2&quot;: &quot;--json / -l&quot;,
+          &quot;accent&quot;: &quot;teal&quot;
+        }
+      ],
+      &quot;status&quot;: &quot;pass -uuu to disable all ignore, hidden, and binary filters&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    },
+    &quot;rg-defaults&quot;: {
+      &quot;type&quot;: &quot;table&quot;,
+      &quot;variant&quot;: &quot;booktabs&quot;,
+      &quot;caption&quot;: &quot;TABLE 1 \u2014 SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS&quot;,
+      &quot;columns&quot;: [
+        {
+          &quot;label&quot;: &quot;Behavior&quot;,
+          &quot;style&quot;: &quot;mono&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Default in rg&quot;,
+          &quot;style&quot;: &quot;sans&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Override&quot;,
+          &quot;align&quot;: &quot;right&quot;,
+          &quot;style&quot;: &quot;status&quot;
+        }
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;Ignore files&quot;,
+          &quot;Respects .gitignore, .ignore, and .rgignore&quot;,
+          {
+            &quot;text&quot;: &quot;--no-ignore&quot;,
+            &quot;accent&quot;: &quot;cyan&quot;
+          }
+        ],
+        [
+          &quot;Hidden &amp; binary&quot;,
+          &quot;Skips dotfiles and binary files automatically&quot;,
+          {
+            &quot;text&quot;: &quot;--hidden / -a&quot;,
+            &quot;accent&quot;: &quot;teal&quot;
+          }
+        ],
+        [
+          &quot;File types&quot;,
+          &quot;Built-in language globs (-t rust, -T json)&quot;,
+          {
+            &quot;text&quot;: &quot;--type-list&quot;,
+            &quot;accent&quot;: &quot;blue&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;Regex engine&quot;,
+          &quot;Linear-time Rust regex (UTF-8 &amp; Unicode)&quot;,
+          {
+            &quot;text&quot;: &quot;-P (PCRE2)&quot;,
+            &quot;accent&quot;: &quot;amber&quot;,
+            &quot;badge&quot;: true
+          }
+        ]
+      ]
+    },
+    &quot;rg-cli&quot;: {
+      &quot;type&quot;: &quot;code&quot;,
+      &quot;variant&quot;: &quot;terminal&quot;,
+      &quot;title&quot;: &quot;sh \u00b7 fast scoped searches with rg&quot;,
+      &quot;status&quot;: &quot;RG(1) \u00b7 EXAMPLES&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;,
+      &quot;caption&quot;: &quot;SESSION 1 \u2014 FILTER BY FILE TYPE OR INCLUDE HIDDEN CONFIG FILES&quot;,
+      &quot;copy_fallback&quot;: true,
+      &quot;entries&quot;: [
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;rg \&quot;fn main\&quot; -t rust&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u00b7&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;text&quot;: &quot;src/main.rs:14:fn main() -&gt; ExitCode {&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;sep&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;rg -n --hidden --glob &#x27;!.git&#x27; \&quot;TODO\&quot;&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u2713&quot;,
+          &quot;accent&quot;: &quot;teal&quot;,
+          &quot;text&quot;: &quot;.github/workflows/ci.yml:18:# TODO: pin runner image&quot;
+        }
+      ]
+    },
+    &quot;rg-notice&quot;: {
+      &quot;type&quot;: &quot;callout&quot;,
+      &quot;variant&quot;: &quot;rule&quot;,
+      &quot;kind&quot;: &quot;note&quot;,
+      &quot;badge&quot;: &quot;UNOFFICIAL SHOWCASE \u00b7 BURNTSUSHI/RIPGREP&quot;,
+      &quot;title&quot;: &quot;Rendered by markframe as a before-and-after demonstration&quot;,
+      &quot;lines&quot;: &quot;Independent showcase not affiliated with or endorsed by the ripgrep project. Visit github.com/BurntSushi/ripgrep for official releases, benchmarks, and user guide.&quot;,
+      &quot;cta&quot;: &quot;OFFICIAL REPO \u2197&quot;,
+      &quot;url&quot;: &quot;https://github.com/BurntSushi/ripgrep&quot;
+    }
+  }
+}</code></pre>
+      </details>
+    </section>
+    <section class="showcase-panel" data-panel="openssl">
+      <div class="panel-meta">
+        <div>
+          <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
+          <span class="meta-text">TLS, DTLS, QUIC &amp; provider cryptography &middot; 22 dark+light SVGs &middot; Archival Indigo + Warm Paper</span>
+        </div>
+        <a class="upstream-link" href="https://openssl-library.org/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
+      </div>
+
+      <div class="compare-grid" data-view="split">
+        <div class="pane pane-before">
+          <div class="pane-head">
+            <span class="pane-dot before"></span>
+            <strong>Before</strong>
+            <span class="pane-sub">Plain GitHub Markdown</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><h1 id="openssl">OpenSSL</h1>
+<p>OpenSSL is a robust, commercial-grade, full-featured open-source toolkit for the TLS, DTLS, and QUIC protocols and a general-purpose cryptography library.</p>
+<h2 id="architecture">Architecture</h2>
+<p>Applications and the <code>openssl(1)</code> CLI call into <code>libssl</code> for TLS/DTLS/QUIC and X.509 verification, and into <code>libcrypto</code> EVP APIs backed by pluggable providers (<code>default</code>, <code>fips</code>, <code>base</code>, <code>legacy</code>).</p>
+<h2 id="components">Components</h2>
+<ul>
+<li><code>libssl</code>: TLS, DTLS, and QUIC protocol state machines and handshakes</li>
+<li><code>libcrypto</code>: EVP symmetric/asymmetric crypto, digests, KDFs, ASN.1, X.509</li>
+<li><code>providers/</code>: Dynamically loaded algorithm sets (<code>default</code>, <code>fips</code>, <code>legacy</code>)</li>
+<li><code>openssl(1)</code>: Command-line utility for certs, chains, keys, and TLS probes</li>
+</ul>
+<h2 id="cli-examples">CLI Examples</h2>
+<pre><code class="lang-sh">openssl version -a
+openssl x509 -in cert.pem -noout -subject -dates
+openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null</code></pre>
+<p>Official docs: <a href="https://docs.openssl.org/" target="_blank" rel="noopener noreferrer">https://docs.openssl.org/</a></p>
+<p>Security reports: openssl-security@openssl.org</p></article>
+          </div>
+        </div>
+        <div class="pane pane-after">
+          <div class="pane-head">
+            <span class="pane-dot after"></span>
+            <strong>After</strong>
+            <span class="pane-sub">Markframe (dark + light SVG)</span>
+          </div>
+          <div class="gh-canvas">
+            <article class="markdown-body"><p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/hero.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/hero-light.svg"/><img src="./showcase/openssl/hero.svg" width="100%" alt="OpenSSL -- TLS, DTLS, and QUIC. Provider-based crypto."/></picture>
+</p>
+<p align="center">
+  <a href="#architecture"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/nav-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/nav-architecture-light.svg"/><img src="./showcase/openssl/nav-architecture.svg" alt="Architecture"/></picture></a>&nbsp;
+  <a href="#components"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/nav-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/nav-components-light.svg"/><img src="./showcase/openssl/nav-components.svg" alt="Components"/></picture></a>&nbsp;
+  <a href="#cli-examples"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/nav-cli-examples.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/nav-cli-examples-light.svg"/><img src="./showcase/openssl/nav-cli-examples.svg" alt="CLI Examples"/></picture></a>&nbsp;
+  <a href="https://docs.openssl.org/"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/nav-official-docs.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/nav-official-docs-light.svg"/><img src="./showcase/openssl/nav-official-docs.svg" alt="Official Docs"/></picture></a>
+</p>
+<p align="center">
+  <a href="#architecture"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/card-tls-dtls-quic-transport.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/card-tls-dtls-quic-transport-light.svg"/><img src="./showcase/openssl/card-tls-dtls-quic-transport.svg" width="48.8%" alt="TLS, DTLS &amp; QUIC Transport"/></picture></a>&nbsp;
+  <a href="#components"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/card-evp-api-pluggable-providers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/card-evp-api-pluggable-providers-light.svg"/><img src="./showcase/openssl/card-evp-api-pluggable-providers.svg" width="48.8%" alt="EVP API &amp; Pluggable Providers"/></picture></a>
+</p>
+<hr/>
+<h1 id="openssl">OpenSSL</h1>
+<p>Commercial-grade open-source toolkit for TLS, DTLS, QUIC, and provider-based cryptography.</p>
+<h2 id="architecture">Architecture</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/diagram-openssl-layers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/diagram-openssl-layers-light.svg"/><img src="./showcase/openssl/diagram-openssl-layers.svg" width="100%" alt="OPENSSL ARCHITECTURE OVERVIEW -- APPLICATIONS &amp; CLI / PROTOCOL &amp; PKI / CRYPTO PROVIDERS"/></picture>
+</p>
+<h2 id="components">Components</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/table-openssl-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/table-openssl-components-light.svg"/><img src="./showcase/openssl/table-openssl-components.svg" width="100%" alt="TABLE 1 — CORE LIBRARIES AND RUNTIME SURFACES IN OPENSSL"/></picture>
+</p>
+<h2 id="cli-examples">CLI Examples</h2>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/code-openssl-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/code-openssl-cli-light.svg"/><img src="./showcase/openssl/code-openssl-cli.svg" width="100%" alt="SESSION 1 — COMMON READ-ONLY OPENSSL DIAGNOSTIC COMMANDS"/></picture>
+</p>
+<details>
+<summary>Copy runnable commands</summary>
+<pre><code class="lang-bash">openssl version -a
+openssl x509 -in cert.pem -noout -subject -dates
+openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null</code></pre>
+</details>
+<p align="center">
+  <a href="https://docs.openssl.org/">
+    <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/callout-openssl-notice.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/callout-openssl-notice-light.svg"/><img src="./showcase/openssl/callout-openssl-notice.svg" width="100%" alt="UNOFFICIAL SHOWCASE · SECURITY POLICY: Unofficial Markframe demo — report OpenSSL vulnerabilities privately"/></picture>
+  </a>
+</p></article>
+          </div>
+        </div>
+      </div>
+
+      <details class="spec-drawer">
+        <summary>Inspect <code>showcase/openssl/spec.json</code> (290 lines &rarr; 22 SVGs)</summary>
+        <pre><code>{
+  &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
+  &quot;palette&quot;: &quot;spectral-navy&quot;,
+  &quot;palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#0c0d1f&quot;,
+    &quot;card&quot;: &quot;#141630&quot;,
+    &quot;subcard&quot;: &quot;#1c1f42&quot;,
+    &quot;chip&quot;: &quot;#232752&quot;,
+    &quot;border&quot;: &quot;#2f356b&quot;,
+    &quot;border_light&quot;: &quot;#485094&quot;,
+    &quot;fg&quot;: &quot;#f4f5fb&quot;,
+    &quot;muted&quot;: &quot;#b8bdd9&quot;,
+    &quot;dim&quot;: &quot;#8990b5&quot;,
+    &quot;cyan&quot;: &quot;#ebae45&quot;,
+    &quot;blue&quot;: &quot;#93a5f7&quot;,
+    &quot;violet&quot;: &quot;#a78bfa&quot;,
+    &quot;teal&quot;: &quot;#4ade80&quot;,
+    &quot;amber&quot;: &quot;#facc15&quot;,
+    &quot;coral&quot;: &quot;#f87171&quot;
+  },
+  &quot;light_palette&quot;: &quot;warm-paper&quot;,
+  &quot;light_palette_overrides&quot;: {
+    &quot;bg&quot;: &quot;#faf8f5&quot;,
+    &quot;card&quot;: &quot;#ffffff&quot;,
+    &quot;subcard&quot;: &quot;#f3f0eb&quot;,
+    &quot;chip&quot;: &quot;#ece7df&quot;,
+    &quot;border&quot;: &quot;#dcd5ca&quot;,
+    &quot;border_light&quot;: &quot;#c4bbb0&quot;,
+    &quot;fg&quot;: &quot;#1a1930&quot;,
+    &quot;muted&quot;: &quot;#4b4a66&quot;,
+    &quot;dim&quot;: &quot;#636280&quot;,
+    &quot;cyan&quot;: &quot;#8f5605&quot;,
+    &quot;blue&quot;: &quot;#3730a3&quot;,
+    &quot;violet&quot;: &quot;#6d28d9&quot;,
+    &quot;teal&quot;: &quot;#0f766e&quot;,
+    &quot;amber&quot;: &quot;#854d0e&quot;,
+    &quot;coral&quot;: &quot;#b91c1c&quot;
+  },
+  &quot;attribution&quot;: false,
+  &quot;divider&quot;: true,
+  &quot;hero&quot;: {
+    &quot;wordmark&quot;: &quot;OpenSSL&quot;,
+    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  TLS \u00b7 QUIC \u00b7 CRYPTO&quot;,
+    &quot;headline&quot;: [
+      &quot;TLS, DTLS, and QUIC.&quot;,
+      &quot;Provider-based crypto.&quot;
+    ],
+    &quot;headline_second_accent&quot;: &quot;cyan&quot;,
+    &quot;subtitle&quot;: [
+      &quot;Commercial-grade toolkit for transport security and general cryptography.&quot;,
+      &quot;Combines libssl, libcrypto EVP APIs, pluggable providers, and openssl(1).&quot;
+    ],
+    &quot;chips&quot;: [
+      {
+        &quot;label&quot;: &quot;TLS 1.3 &amp; QUIC&quot;,
+        &quot;accent&quot;: &quot;cyan&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Provider Model&quot;,
+        &quot;accent&quot;: &quot;blue&quot;
+      },
+      {
+        &quot;label&quot;: &quot;Apache-2.0&quot;,
+        &quot;accent&quot;: &quot;teal&quot;
+      }
+    ],
+    &quot;schematic&quot;: {
+      &quot;title&quot;: &quot;TOOLKIT LAYERS&quot;,
+      &quot;left&quot;: {
+        &quot;title&quot;: &quot;APP / CLI&quot;,
+        &quot;sub&quot;: &quot;openssl(1)&quot;
+      },
+      &quot;center&quot;: {
+        &quot;title&quot;: &quot;LIBSSL&quot;,
+        &quot;sub1&quot;: &quot;TLS \u00b7 QUIC&quot;,
+        &quot;sub2&quot;: &quot;X.509 PKI&quot;
+      },
+      &quot;right&quot;: {
+        &quot;title&quot;: &quot;CRYPTO&quot;,
+        &quot;sub&quot;: &quot;providers&quot;
+      },
+      &quot;status&quot;: &quot;unofficial showcase \u00b7 openssl.org&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;
+    }
+  },
+  &quot;nav&quot;: [
+    {
+      &quot;label&quot;: &quot;Architecture&quot;,
+      &quot;url&quot;: &quot;#architecture&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Components&quot;,
+      &quot;url&quot;: &quot;#components&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
+    {
+      &quot;label&quot;: &quot;CLI Examples&quot;,
+      &quot;url&quot;: &quot;#cli-examples&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    {
+      &quot;label&quot;: &quot;Official Docs&quot;,
+      &quot;url&quot;: &quot;https://docs.openssl.org/&quot;,
+      &quot;accent&quot;: &quot;amber&quot;
+    }
+  ],
+  &quot;cards&quot;: [
+    {
+      &quot;eyebrow&quot;: &quot;PROTOCOLS  \u00b7  LIBSSL&quot;,
+      &quot;title&quot;: &quot;TLS, DTLS &amp; QUIC Transport&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;,
+      &quot;url&quot;: &quot;#architecture&quot;,
+      &quot;lines&quot;: [
+        &quot;Implements TLS 1.3, DTLS, and QUIC client/server&quot;,
+        &quot;stacks with X.509 chain verification and ALPN.&quot;
+      ],
+      &quot;footer&quot;: &quot;RFC-COMPLIANT  \u00b7  C LIBRARY&quot;
+    },
+    {
+      &quot;eyebrow&quot;: &quot;CRYPTOGRAPHY  \u00b7  LIBCRYPTO&quot;,
+      &quot;title&quot;: &quot;EVP API &amp; Pluggable Providers&quot;,
+      &quot;accent&quot;: &quot;blue&quot;,
+      &quot;url&quot;: &quot;#components&quot;,
+      &quot;lines&quot;: [
+        &quot;Algorithm implementations load through default,&quot;,
+        &quot;fips, base, and legacy providers via EVP fetches.&quot;
+      ],
+      &quot;footer&quot;: &quot;APACHE-2.0  \u00b7  OPENSSL-LIBRARY.ORG&quot;
+    }
+  ],
+  &quot;blocks&quot;: {
+    &quot;openssl-layers&quot;: {
+      &quot;type&quot;: &quot;diagram&quot;,
+      &quot;variant&quot;: &quot;layers&quot;,
+      &quot;title&quot;: &quot;OPENSSL ARCHITECTURE OVERVIEW&quot;,
+      &quot;meta&quot;: &quot;3 LAYERS \u00b7 PROVIDER MODEL&quot;,
+      &quot;caption&quot;: &quot;FIG 1 \u2014 HIGH-LEVEL SEPARATION BETWEEN CLI, PROTOCOL LAYER, AND CRYPTO PROVIDERS&quot;,
+      &quot;layers&quot;: [
+        {
+          &quot;label&quot;: &quot;APPLICATIONS &amp; CLI&quot;,
+          &quot;sub&quot;: &quot;Callers &amp; operators&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;items&quot;: [
+            &quot;openssl(1) CLI&quot;,
+            &quot;TLS Clients &amp; Servers&quot;,
+            &quot;Language Bindings&quot;
+          ],
+          &quot;tag&quot;: &quot;USER SPACE&quot;
+        },
+        {
+          &quot;label&quot;: &quot;PROTOCOL &amp; PKI&quot;,
+          &quot;sub&quot;: &quot;libssl &amp; X.509&quot;,
+          &quot;accent&quot;: &quot;blue&quot;,
+          &quot;items&quot;: [
+            &quot;TLS 1.3 / DTLS / QUIC&quot;,
+            &quot;X.509 Verification&quot;,
+            &quot;CMS &amp; PKCS&quot;
+          ],
+          &quot;tag&quot;: &quot;LIBSSL&quot;
+        },
+        {
+          &quot;label&quot;: &quot;CRYPTO PROVIDERS&quot;,
+          &quot;sub&quot;: &quot;libcrypto EVP fetch&quot;,
+          &quot;accent&quot;: &quot;teal&quot;,
+          &quot;items&quot;: [
+            &quot;default provider&quot;,
+            &quot;fips provider&quot;,
+            &quot;base &amp; legacy&quot;
+          ],
+          &quot;tag&quot;: &quot;LIBCRYPTO&quot;
+        }
+      ]
+    },
+    &quot;openssl-components&quot;: {
+      &quot;type&quot;: &quot;table&quot;,
+      &quot;variant&quot;: &quot;booktabs&quot;,
+      &quot;caption&quot;: &quot;TABLE 1 \u2014 CORE LIBRARIES AND RUNTIME SURFACES IN OPENSSL&quot;,
+      &quot;columns&quot;: [
+        {
+          &quot;label&quot;: &quot;Component&quot;,
+          &quot;style&quot;: &quot;mono&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Responsibility&quot;,
+          &quot;style&quot;: &quot;sans&quot;
+        },
+        {
+          &quot;label&quot;: &quot;Surface&quot;,
+          &quot;align&quot;: &quot;right&quot;,
+          &quot;style&quot;: &quot;status&quot;
+        }
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;libssl&quot;,
+          &quot;TLS, DTLS, and QUIC protocol state machines &amp; handshakes&quot;,
+          {
+            &quot;text&quot;: &quot;TRANSPORT&quot;,
+            &quot;accent&quot;: &quot;cyan&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;libcrypto&quot;,
+          &quot;EVP symmetric/asymmetric crypto, digests, KDFs, ASN.1, X.509&quot;,
+          {
+            &quot;text&quot;: &quot;CORE API&quot;,
+            &quot;accent&quot;: &quot;blue&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;providers/&quot;,
+          &quot;Dynamically loaded algorithm sets (default, fips, legacy)&quot;,
+          {
+            &quot;text&quot;: &quot;PLUGGABLE&quot;,
+            &quot;accent&quot;: &quot;teal&quot;,
+            &quot;badge&quot;: true
+          }
+        ],
+        [
+          &quot;openssl(1)&quot;,
+          &quot;Command-line utility for certs, chains, keys, and TLS probes&quot;,
+          {
+            &quot;text&quot;: &quot;CLI TOOL&quot;,
+            &quot;accent&quot;: &quot;amber&quot;
+          }
+        ]
+      ]
+    },
+    &quot;openssl-cli&quot;: {
+      &quot;type&quot;: &quot;code&quot;,
+      &quot;variant&quot;: &quot;terminal&quot;,
+      &quot;title&quot;: &quot;sh \u00b7 inspect build, certificate dates &amp; live TLS&quot;,
+      &quot;status&quot;: &quot;OPENSSL(1) \u00b7 READ-ONLY&quot;,
+      &quot;status_accent&quot;: &quot;teal&quot;,
+      &quot;caption&quot;: &quot;SESSION 1 \u2014 COMMON READ-ONLY OPENSSL DIAGNOSTIC COMMANDS&quot;,
+      &quot;copy_fallback&quot;: true,
+      &quot;entries&quot;: [
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;openssl version -a&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u00b7&quot;,
+          &quot;accent&quot;: &quot;cyan&quot;,
+          &quot;text&quot;: &quot;prints release version, build date, platform, and OPENSSLDIR&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;sep&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;openssl x509 -in cert.pem -noout -subject -dates&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u2713&quot;,
+          &quot;accent&quot;: &quot;teal&quot;,
+          &quot;text&quot;: &quot;subject=CN=example.com \u00b7 notBefore / notAfter validity window&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;sep&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;cmd&quot;,
+          &quot;text&quot;: &quot;openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null&quot;
+        },
+        {
+          &quot;kind&quot;: &quot;out&quot;,
+          &quot;marker&quot;: &quot;\u00b7&quot;,
+          &quot;accent&quot;: &quot;blue&quot;,
+          &quot;text&quot;: &quot;prints negotiated TLS 1.3 cipher, peer chain, and verify return code&quot;
+        }
+      ]
+    },
+    &quot;openssl-notice&quot;: {
+      &quot;type&quot;: &quot;callout&quot;,
+      &quot;variant&quot;: &quot;notice&quot;,
+      &quot;kind&quot;: &quot;caution&quot;,
+      &quot;badge&quot;: &quot;UNOFFICIAL SHOWCASE \u00b7 SECURITY POLICY&quot;,
+      &quot;title&quot;: &quot;Unofficial Markframe demo \u2014 report OpenSSL vulnerabilities privately&quot;,
+      &quot;lines&quot;: &quot;Not affiliated with or endorsed by the OpenSSL Foundation. Official source and docs live at openssl-library.org; report security issues privately to openssl-security@openssl.org.&quot;,
+      &quot;cta&quot;: &quot;DOCS.OPENSSL.ORG \u2197&quot;,
+      &quot;url&quot;: &quot;https://docs.openssl.org/&quot;
+    }
+  }
+}</code></pre>
+      </details>
+    </section>
+
+    <section class="lower" id="live-in-the-wild">
+      <h2>Live in the Wild</h2>
+      <p class="sub">Real repositories running self-hosted Markframe dark + light modules today.</p>
+      <div class="wild-grid">
+        
+        <a class="wild-card" href="https://github.com/cipherTLS-io" target="_blank" rel="noopener noreferrer">
+          <div class="wild-top">
+            <strong>cipherTLS-io</strong>
+            <span class="wild-arrow">&nearr;</span>
+          </div>
+          <div class="wild-kind">4 repositories · Indigo &amp; Gold + Warm Paper</div>
+          <p>Verifiable OpenSSL companion engine, CLI, and workshop labs with schematic flows, terminal captures, and booktabs phase matrices.</p>
+        </a>
+        <a class="wild-card" href="https://github.com/Oakfall" target="_blank" rel="noopener noreferrer">
+          <div class="wild-top">
+            <strong>Oakfall</strong>
+            <span class="wild-arrow">&nearr;</span>
+          </div>
+          <div class="wild-kind">Public org · Forest Dark + Moss Paper</div>
+          <p>Plain-Markdown writing studio plugin, static site, and Scrivener 3 importer pairing custom CSS-matched Moss light SVGs with forest dark mode.</p>
+        </a>
+        <a class="wild-card" href="https://github.com/tided-io" target="_blank" rel="noopener noreferrer">
+          <div class="wild-top">
+            <strong>tided-io</strong>
+            <span class="wild-arrow">&nearr;</span>
+          </div>
+          <div class="wild-kind">Public org · Dual-Mode Dark + Light</div>
+          <p>Self-hosted dual-mode Markframe headers and structured documentation modules synced with --verify.</p>
+        </a>
+        <a class="wild-card" href="https://github.com/grassclaw/markframe" target="_blank" rel="noopener noreferrer">
+          <div class="wild-top">
+            <strong>grassclaw/markframe</strong>
+            <span class="wild-arrow">&nearr;</span>
+          </div>
+          <div class="wild-kind">Dogfooded · Spectral Navy + Warm Paper</div>
+          <p>markframe renders its own README.md on every commit and validates every SVG under make check.</p>
+        </a>
+      </div>
+    </section>
+
+    <section class="lower" id="adopt">
+      <h2>Zero-Friction Maintainer Adoption</h2>
+      <p class="sub">Keep SVGs byte-for-byte synced in CI, or invite a dark + light PR for your repo.</p>
+      <div class="cta-grid">
+        <div class="cta-box">
+          <h3>Reusable GitHub Action (CI Drift Gate)</h3>
+          <p>Drop this workflow into any repository to verify layout bounds, XML safety, and local links on every PR:</p>
+          <pre><code>name: README Gate
+on: [push, pull_request]
+jobs:
+  markframe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grassclaw/markframe@main
+        with:
+          spec: spec.json
+          out: ./assets
+          readme: README.md
+          mode: verify</code></pre>
+        </div>
+        <div class="cta-box">
+          <h3>Want a Markframe README for your repo?</h3>
+          <p>
+            We never spam unsolicited README redesign PRs. Drop your repository link in Discussions
+            and we will build an opt-in dark + light <code>spec.json</code> preview for you to review first.
+          </p>
+          <p>
+            Or scaffold your own starter spec in 5 seconds locally with zero third-party dependencies:
+          </p>
+          <pre><code>markframe init /path/to/repo --render
+markframe preview spec.json</code></pre>
+          <div style="margin-top: 16px;">
+            <a class="btn primary" href="https://github.com/grassclaw/markframe/discussions" target="_blank" rel="noopener noreferrer">Drop Your Repo in Discussions &nearr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      Unofficial visual showcase demos for curl, jq, ripgrep, and OpenSSL are independent demonstrations of Markframe and are not affiliated with or endorsed by those projects. Built with MIT-licensed <a href="https://github.com/grassclaw/markframe">markframe</a>.
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function applyTheme(theme) {
+        root.setAttribute("data-theme", theme);
+        document.querySelectorAll("[data-set-theme]").forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-set-theme") === theme);
+        });
+        document.querySelectorAll("source[data-mf-theme]").forEach(function (src) {
+          var kind = src.getAttribute("data-mf-theme");
+          src.media = kind === theme ? "all" : "not all";
+        });
+      }
+      function applyView(view) {
+        document.querySelectorAll("[data-set-view]").forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-set-view") === view);
+        });
+        document.querySelectorAll(".compare-grid").forEach(function (grid) {
+          grid.setAttribute("data-view", view);
+        });
+      }
+      function applyViewport(vp) {
+        root.setAttribute("data-viewport", vp);
+        document.querySelectorAll("[data-set-viewport]").forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-set-viewport") === vp);
+        });
+      }
+      function applyTab(slug) {
+        document.querySelectorAll(".tab-btn").forEach(function (btn) {
+          var on = btn.getAttribute("data-tab") === slug;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        document.querySelectorAll(".showcase-panel").forEach(function (panel) {
+          panel.classList.toggle("active", panel.getAttribute("data-panel") === slug);
+        });
+      }
+      document.querySelectorAll("[data-set-theme]").forEach(function (btn) {
+        btn.addEventListener("click", function () { applyTheme(btn.getAttribute("data-set-theme")); });
+      });
+      document.querySelectorAll("[data-set-view]").forEach(function (btn) {
+        btn.addEventListener("click", function () { applyView(btn.getAttribute("data-set-view")); });
+      });
+      document.querySelectorAll("[data-set-viewport]").forEach(function (btn) {
+        btn.addEventListener("click", function () { applyViewport(btn.getAttribute("data-set-viewport")); });
+      });
+      document.querySelectorAll(".tab-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () { applyTab(btn.getAttribute("data-tab")); });
+      });
+      document.querySelectorAll("[data-copy]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var el = document.getElementById(btn.getAttribute("data-copy"));
+          if (!el || !navigator.clipboard) return;
+          navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+            var prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(function () { btn.textContent = prev; }, 1200);
+          });
+        });
+      });
+      applyTheme("dark");
+    })();
+  </script>
+</body>
+</html>

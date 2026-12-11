@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="392" viewBox="0 0 860 392" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="391" rx="10" fill="#0d1117" stroke="#30363d" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#1c222b" stroke="#30363d"/>
+    <text x="14.0" y="21" text-anchor="start" fill="#b1bac4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">FILTER</text>
+    <text x="280.0" y="21" text-anchor="start" fill="#b1bac4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">WHAT IT DOES</text>
+    <text x="806.0" y="21" text-anchor="end" fill="#b1bac4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">OUTPUT</text>
+    <text x="14.0" y="62" text-anchor="start" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">.foo.bar</text>
+    <text x="14.0" y="81" text-anchor="start" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">field access</text>
+    <text x="280.0" y="72" text-anchor="start" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Extract nested key (null if absent)</text>
+    <circle cx="760.4" cy="68.5" r="3" fill="#f59e0b"/>
+    <text x="806.0" y="72" text-anchor="end" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">VALUE</text>
+    <line x1="0" y1="96.5" x2="820" y2="96.5" stroke="#30363d" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14.0" y="120" text-anchor="start" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">.[] | select(.ok)</text>
+    <text x="14.0" y="139" text-anchor="start" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">array filter</text>
+    <text x="280.0" y="130" text-anchor="start" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Iterate elements and keep matching items</text>
+    <rect x="738.5" y="115.5" width="67" height="21" rx="10.5" fill="#1c222b" stroke="#30363d"/>
+    <text x="772.0" y="130" text-anchor="middle" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">STREAM</text>
+    <line x1="0" y1="154.5" x2="820" y2="154.5" stroke="#30363d" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14.0" y="178" text-anchor="start" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">map({id, name})</text>
+    <text x="14.0" y="197" text-anchor="start" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">projection</text>
+    <text x="280.0" y="188" text-anchor="start" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Reshape every object in an array</text>
+    <rect x="738.5" y="173.5" width="67" height="21" rx="10.5" fill="#1c222b" stroke="#30363d"/>
+    <text x="772.0" y="188" text-anchor="middle" fill="#58a6ff" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">ARRAY</text>
+    <line x1="0" y1="212.5" x2="820" y2="212.5" stroke="#30363d" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14.0" y="236" text-anchor="start" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">group_by(.type)</text>
+    <text x="14.0" y="255" text-anchor="start" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">aggregation</text>
+    <text x="280.0" y="246" text-anchor="start" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Partition an array by key value</text>
+    <circle cx="753.2" cy="242.5" r="3" fill="#fbbf24"/>
+    <text x="806.0" y="246" text-anchor="end" fill="#fbbf24" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">GROUPS</text>
+    <line x1="0" y1="270.5" x2="820" y2="270.5" stroke="#30363d" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14.0" y="294" text-anchor="start" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">@tsv / @csv</text>
+    <text x="14.0" y="313" text-anchor="start" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">formatters</text>
+    <text x="280.0" y="304" text-anchor="start" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Emit tab- or comma-separated rows with -r</text>
+    <circle cx="724.7" cy="300.5" r="3" fill="#3fb950"/>
+    <text x="806.0" y="304" text-anchor="end" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">PLAIN TEXT</text>
+    <line x1="0" y1="328.5" x2="820" y2="328.5" stroke="#30363d" stroke-width="1"/>
+    <text x="14" y="350" fill="#8b949e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">TABLE 1 — ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK</text>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="278" viewBox="0 0 860 278" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="277" rx="10" fill="#faf8f5" stroke="#dcd5ca" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="14" y="21" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
+    <text x="28" y="21" fill="#4b4a66" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">SH · INSPECT BUILD, CERTIFICATE DATES &amp; LIVE TLS</text>
+    <rect x="648.5" y="6.5" width="159" height="21" rx="10.5" fill="#ffffff" stroke="#dcd5ca"/>
+    <text x="728.0" y="20.5" text-anchor="middle" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">OPENSSL(1) · READ-ONLY</text>
+    <text x="14" y="61" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="61" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#1a1930" font-weight="600">openssl</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">version</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-a</tspan></text>
+    <text x="14" y="85" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="85" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">prints&#160;release&#160;version,&#160;build&#160;date,&#160;platform,&#160;and&#160;OPENSSLDIR</text>
+    <line x1="14" y1="94.5" x2="806" y2="94.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14" y="119" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="119" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#1a1930" font-weight="600">openssl</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">x509</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-in</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">cert.pem</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-noout</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-subject</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-dates</tspan></text>
+    <text x="14" y="143" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
+    <text x="30" y="143" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">subject=CN=example.com&#160;·&#160;notBefore&#160;/&#160;notAfter&#160;validity&#160;window</text>
+    <line x1="14" y1="152.5" x2="806" y2="152.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14" y="177" fill="#8f5605" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="177" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#1a1930" font-weight="600">openssl</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">s_client</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-connect</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">example.com:443</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#3730a3">-servername</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#1a1930">example.com</tspan><tspan fill="#1a1930">&#160;</tspan><tspan fill="#8f5605">&lt;/dev/null</tspan></text>
+    <text x="14" y="201" fill="#3730a3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="201" fill="#3730a3" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">prints&#160;negotiated&#160;TLS&#160;1.3&#160;cipher,&#160;peer&#160;chain,&#160;and&#160;verify&#160;return&#160;code</text>
+    <line x1="0" y1="214.5" x2="820" y2="214.5" stroke="#dcd5ca" stroke-width="1"/>
+    <text x="14" y="236" fill="#636280" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">SESSION 1 — COMMON READ-ONLY OPENSSL DIAGNOSTIC COMMANDS</text>
+  </g>
+</svg>
