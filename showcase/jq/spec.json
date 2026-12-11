@@ -1,0 +1,156 @@
+{
+  "$schema": "../../spec.schema.json",
+  "palette": "github-slate",
+  "palette_overrides": {
+    "bg": "#0d1117",
+    "card": "#161b22",
+    "subcard": "#1c222b",
+    "chip": "#212832",
+    "border": "#30363d",
+    "border_light": "#484f58",
+    "fg": "#f0f6fc",
+    "muted": "#b1bac4",
+    "dim": "#8b949e",
+    "cyan": "#f59e0b",
+    "blue": "#58a6ff",
+    "violet": "#c084fc",
+    "teal": "#3fb950",
+    "amber": "#fbbf24",
+    "coral": "#f85149"
+  },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#faf8f5",
+    "card": "#ffffff",
+    "subcard": "#f3efe8",
+    "chip": "#ebe5db",
+    "border": "#dcd4c7",
+    "border_light": "#c4b9a8",
+    "fg": "#1c1917",
+    "muted": "#4a453f",
+    "dim": "#635c54",
+    "cyan": "#9a5b04",
+    "blue": "#1d4ed8",
+    "violet": "#6d28d9",
+    "teal": "#0f766e",
+    "amber": "#854d0e",
+    "coral": "#b91c1c"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "jq",
+    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  JSON PROCESSOR",
+    "headline": [
+      "Slice, filter, transform.",
+      "Like sed for JSON."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Lightweight and flexible command-line JSON processor written in portable C.",
+      "Zero runtime dependencies; pipe, map, select, and reshape streams."
+    ],
+    "chips": [
+      { "label": "Portable C", "accent": "cyan" },
+      { "label": "Zero Runtime Deps", "accent": "teal" },
+      { "label": "Streaming Mode", "accent": "blue" }
+    ],
+    "schematic": {
+      "title": "FILTER ENGINE",
+      "left": { "title": "STDIN", "sub": "json stream" },
+      "center": { "title": "JQ VM", "sub1": "compiled ast", "sub2": "0 runtime dep" },
+      "right": { "title": "STDOUT", "sub": "json / raw" },
+      "status": "unofficial showcase · jqlang.org",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Pipeline", "url": "#pipeline", "accent": "cyan" },
+    { "label": "Filters", "url": "#filters", "accent": "teal" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "blue" },
+    { "label": "jqlang.org", "url": "https://jqlang.org/", "accent": "amber" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "LANGUAGE  ·  COMPOSABLE",
+      "title": "Unix-Style Pipes Inside Filters",
+      "accent": "cyan",
+      "url": "#filters",
+      "lines": [
+        "Chain select, map, group_by, and object builders",
+        "with a concise functional filter grammar."
+      ],
+      "footer": "EXPRESSIVE  ·  DETERMINISTIC"
+    },
+    {
+      "eyebrow": "PORTABILITY  ·  SINGLE BINARY",
+      "title": "Zero Runtime Dependencies",
+      "accent": "teal",
+      "url": "#quick-start",
+      "lines": [
+        "Ships as a standalone C binary that runs identically",
+        "in CI containers, laptops, and shell scripts."
+      ],
+      "footer": "MIT LICENSE  ·  LIBJQ C API"
+    }
+  ],
+  "blocks": {
+    "jq-pipeline": {
+      "type": "diagram",
+      "variant": "schematic",
+      "title": "STREAMING JSON FILTER PIPELINE",
+      "caption": "FIG 1 — FROM RAW JSON INPUT TO COMPILED BYTECODE EVALUATION AND FORMATTED OUTPUT",
+      "nodes": [
+        { "title": "JSON INPUT", "sub1": "UTF-8 stream", "sub2": "-s slurp / -R raw", "accent": "cyan", "arrow_label": "PARSE" },
+        { "title": "FILTER AST", "sub1": "pipes & select", "sub2": "map & reduce", "accent": "violet", "highlight": true, "arrow_label": "COMPILE" },
+        { "title": "BYTECODE VM", "sub1": "portable C", "sub2": "--stream mode", "accent": "blue", "arrow_label": "EMIT" },
+        { "title": "STDOUT", "sub1": "colored JSON", "sub2": "-r raw · -c compact", "accent": "teal" }
+      ],
+      "status": "exit status flags (-e) make jq scripts fail-closed in CI pipelines",
+      "status_accent": "teal"
+    },
+    "jq-cheatsheet": {
+      "type": "table",
+      "variant": "spec",
+      "caption": "TABLE 1 — ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK",
+      "columns": [
+        { "label": "Filter", "style": "mono" },
+        { "label": "What It Does", "style": "sans" },
+        { "label": "Output", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        [{ "text": ".foo.bar", "sub": "field access" }, "Extract nested key (null if absent)", { "text": "VALUE", "accent": "cyan" }],
+        [{ "text": ".[] | select(.ok)", "sub": "array filter" }, "Iterate elements and keep matching items", { "text": "STREAM", "accent": "teal", "badge": true }],
+        [{ "text": "map({id, name})", "sub": "projection" }, "Reshape every object in an array", { "text": "ARRAY", "accent": "blue", "badge": true }],
+        [{ "text": "group_by(.type)", "sub": "aggregation" }, "Partition an array by key value", { "text": "GROUPS", "accent": "amber" }],
+        [{ "text": "@tsv / @csv", "sub": "formatters" }, "Emit tab- or comma-separated rows with -r", { "text": "PLAIN TEXT", "accent": "teal" }]
+      ]
+    },
+    "jq-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "sh · query and reshape JSON in one pipe",
+      "status": "JQ · ZERO DEPS",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — EXTRACT FIELDS, FILTER OBJECTS, AND EMIT RAW STRINGS",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "echo '[{\"name\":\"api\",\"ok\":true},{\"name\":\"worker\",\"ok\":false}]' | jq -r '.[] | select(.ok) | .name'" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "api" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "jq -c '{count: length, names: map(.name)}' services.json" },
+        { "kind": "out", "marker": "·", "accent": "cyan", "text": "{\"count\":2,\"names\":[\"api\",\"worker\"]}" }
+      ]
+    },
+    "jq-notice": {
+      "type": "callout",
+      "variant": "rule",
+      "kind": "tip",
+      "badge": "UNOFFICIAL SHOWCASE · JQLANG.ORG",
+      "title": "Rendered by markframe as a before-and-after demonstration",
+      "lines": "Independent showcase not affiliated with or endorsed by the jqlang project. Visit jqlang.org for the official jq manual, playground, and releases.",
+      "cta": "OFFICIAL MANUAL ↗",
+      "url": "https://jqlang.org/manual/"
+    }
+  }
+}

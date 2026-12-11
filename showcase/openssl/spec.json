@@ -1,0 +1,174 @@
+{
+  "$schema": "../../spec.schema.json",
+  "palette": "spectral-navy",
+  "palette_overrides": {
+    "bg": "#0c0d1f",
+    "card": "#141630",
+    "subcard": "#1c1f42",
+    "chip": "#232752",
+    "border": "#2f356b",
+    "border_light": "#485094",
+    "fg": "#f4f5fb",
+    "muted": "#b8bdd9",
+    "dim": "#8990b5",
+    "cyan": "#ebae45",
+    "blue": "#93a5f7",
+    "violet": "#a78bfa",
+    "teal": "#4ade80",
+    "amber": "#facc15",
+    "coral": "#f87171"
+  },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#faf8f5",
+    "card": "#ffffff",
+    "subcard": "#f3f0eb",
+    "chip": "#ece7df",
+    "border": "#dcd5ca",
+    "border_light": "#c4bbb0",
+    "fg": "#1a1930",
+    "muted": "#4b4a66",
+    "dim": "#636280",
+    "cyan": "#8f5605",
+    "blue": "#3730a3",
+    "violet": "#6d28d9",
+    "teal": "#0f766e",
+    "amber": "#854d0e",
+    "coral": "#b91c1c"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "OpenSSL",
+    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  TLS · QUIC · CRYPTO",
+    "headline": [
+      "TLS, DTLS, and QUIC.",
+      "Provider-based crypto."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Commercial-grade toolkit for transport security and general cryptography.",
+      "Combines libssl, libcrypto EVP APIs, pluggable providers, and openssl(1)."
+    ],
+    "chips": [
+      { "label": "TLS 1.3 & QUIC", "accent": "cyan" },
+      { "label": "Provider Model", "accent": "blue" },
+      { "label": "Apache-2.0", "accent": "teal" }
+    ],
+    "schematic": {
+      "title": "TOOLKIT LAYERS",
+      "left": { "title": "APP / CLI", "sub": "openssl(1)" },
+      "center": { "title": "LIBSSL", "sub1": "TLS · QUIC", "sub2": "X.509 PKI" },
+      "right": { "title": "CRYPTO", "sub": "providers" },
+      "status": "unofficial showcase · openssl.org",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Architecture", "url": "#architecture", "accent": "cyan" },
+    { "label": "Components", "url": "#components", "accent": "blue" },
+    { "label": "CLI Examples", "url": "#cli-examples", "accent": "teal" },
+    { "label": "Official Docs", "url": "https://docs.openssl.org/", "accent": "amber" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "PROTOCOLS  ·  LIBSSL",
+      "title": "TLS, DTLS & QUIC Transport",
+      "accent": "cyan",
+      "url": "#architecture",
+      "lines": [
+        "Implements TLS 1.3, DTLS, and QUIC client/server",
+        "stacks with X.509 chain verification and ALPN."
+      ],
+      "footer": "RFC-COMPLIANT  ·  C LIBRARY"
+    },
+    {
+      "eyebrow": "CRYPTOGRAPHY  ·  LIBCRYPTO",
+      "title": "EVP API & Pluggable Providers",
+      "accent": "blue",
+      "url": "#components",
+      "lines": [
+        "Algorithm implementations load through default,",
+        "fips, base, and legacy providers via EVP fetches."
+      ],
+      "footer": "APACHE-2.0  ·  OPENSSL-LIBRARY.ORG"
+    }
+  ],
+  "blocks": {
+    "openssl-layers": {
+      "type": "diagram",
+      "variant": "layers",
+      "title": "OPENSSL ARCHITECTURE OVERVIEW",
+      "meta": "3 LAYERS · PROVIDER MODEL",
+      "caption": "FIG 1 — HIGH-LEVEL SEPARATION BETWEEN CLI, PROTOCOL LAYER, AND CRYPTO PROVIDERS",
+      "layers": [
+        {
+          "label": "APPLICATIONS & CLI",
+          "sub": "Callers & operators",
+          "accent": "cyan",
+          "items": ["openssl(1) CLI", "TLS Clients & Servers", "Language Bindings"],
+          "tag": "USER SPACE"
+        },
+        {
+          "label": "PROTOCOL & PKI",
+          "sub": "libssl & X.509",
+          "accent": "blue",
+          "items": ["TLS 1.3 / DTLS / QUIC", "X.509 Verification", "CMS & PKCS"],
+          "tag": "LIBSSL"
+        },
+        {
+          "label": "CRYPTO PROVIDERS",
+          "sub": "libcrypto EVP fetch",
+          "accent": "teal",
+          "items": ["default provider", "fips provider", "base & legacy"],
+          "tag": "LIBCRYPTO"
+        }
+      ]
+    },
+    "openssl-components": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — CORE LIBRARIES AND RUNTIME SURFACES IN OPENSSL",
+      "columns": [
+        { "label": "Component", "style": "mono" },
+        { "label": "Responsibility", "style": "sans" },
+        { "label": "Surface", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        ["libssl", "TLS, DTLS, and QUIC protocol state machines & handshakes", { "text": "TRANSPORT", "accent": "cyan", "badge": true }],
+        ["libcrypto", "EVP symmetric/asymmetric crypto, digests, KDFs, ASN.1, X.509", { "text": "CORE API", "accent": "blue", "badge": true }],
+        ["providers/", "Dynamically loaded algorithm sets (default, fips, legacy)", { "text": "PLUGGABLE", "accent": "teal", "badge": true }],
+        ["openssl(1)", "Command-line utility for certs, chains, keys, and TLS probes", { "text": "CLI TOOL", "accent": "amber" }]
+      ]
+    },
+    "openssl-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "sh · inspect build, certificate dates & live TLS",
+      "status": "OPENSSL(1) · READ-ONLY",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — COMMON READ-ONLY OPENSSL DIAGNOSTIC COMMANDS",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "openssl version -a" },
+        { "kind": "out", "marker": "·", "accent": "cyan", "text": "prints release version, build date, platform, and OPENSSLDIR" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "openssl x509 -in cert.pem -noout -subject -dates" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "subject=CN=example.com · notBefore / notAfter validity window" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "openssl s_client -connect example.com:443 -servername example.com </dev/null" },
+        { "kind": "out", "marker": "·", "accent": "blue", "text": "prints negotiated TLS 1.3 cipher, peer chain, and verify return code" }
+      ]
+    },
+    "openssl-notice": {
+      "type": "callout",
+      "variant": "notice",
+      "kind": "caution",
+      "badge": "UNOFFICIAL SHOWCASE · SECURITY POLICY",
+      "title": "Unofficial Markframe demo — report OpenSSL vulnerabilities privately",
+      "lines": "Not affiliated with or endorsed by the OpenSSL Foundation. Official source and docs live at openssl-library.org; report security issues privately to openssl-security@openssl.org.",
+      "cta": "DOCS.OPENSSL.ORG ↗",
+      "url": "https://docs.openssl.org/"
+    }
+  }
+}

@@ -1,0 +1,155 @@
+{
+  "$schema": "../../spec.schema.json",
+  "palette": "spectral-navy",
+  "palette_overrides": {
+    "bg": "#071522",
+    "card": "#0c2033",
+    "subcard": "#112b44",
+    "chip": "#153554",
+    "border": "#1e4266",
+    "border_light": "#2d5f8f",
+    "fg": "#eef6fc",
+    "muted": "#a6c2d9",
+    "dim": "#7597b5",
+    "cyan": "#38bdf8",
+    "blue": "#60a5fa",
+    "violet": "#818cf8",
+    "teal": "#34d399",
+    "amber": "#fbbf24",
+    "coral": "#f87171"
+  },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#f6f9fc",
+    "card": "#ffffff",
+    "subcard": "#ebf2f8",
+    "chip": "#e1ecf5",
+    "border": "#cddce8",
+    "border_light": "#aec6db",
+    "fg": "#0f2233",
+    "muted": "#3d556b",
+    "dim": "#526c85",
+    "cyan": "#0369a1",
+    "blue": "#1d4ed8",
+    "violet": "#4f46e5",
+    "teal": "#0f766e",
+    "amber": "#9a5b04",
+    "coral": "#b91c1c"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "curl",
+    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  COMMAND LINE + LIBCURL",
+    "headline": [
+      "Transfer data anywhere.",
+      "Every URL protocol."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Command-line tool and portable C library for URL transfers.",
+      "HTTP/1.1, HTTP/2, HTTP/3, TLS, proxies, and 25+ protocols."
+    ],
+    "chips": [
+      { "label": "curl + libcurl", "accent": "cyan" },
+      { "label": "HTTP/3 & QUIC", "accent": "teal" },
+      { "label": "Portable C", "accent": "blue" }
+    ],
+    "schematic": {
+      "title": "TRANSFER ENGINE",
+      "left": { "title": "URL", "sub": "25+ schemes" },
+      "center": { "title": "LIBCURL", "sub1": "TLS · HTTP/3", "sub2": "proxies" },
+      "right": { "title": "STREAM", "sub": "stdout/file" },
+      "status": "unofficial showcase · curl.se",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Pipeline", "url": "#pipeline", "accent": "cyan" },
+    { "label": "Protocols", "url": "#protocols", "accent": "teal" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "blue" },
+    { "label": "curl.se", "url": "https://curl.se/", "accent": "amber" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "CLI  ·  UBIQUITOUS",
+      "title": "Scriptable Transfers",
+      "accent": "cyan",
+      "url": "#quick-start",
+      "lines": [
+        "Follow redirects, inspect headers, resume downloads,",
+        "and print exact timing metrics with -w."
+      ],
+      "footer": "CURL(1)  ·  NO INTERACTIVE PROMPTS"
+    },
+    {
+      "eyebrow": "LIBRARY  ·  EMBEDDABLE",
+      "title": "libcurl C API",
+      "accent": "teal",
+      "url": "#protocols",
+      "lines": [
+        "Thread-safe easy and multi interfaces powering",
+        "language bindings, cars, routers, and browsers."
+      ],
+      "footer": "MULTI-PLATFORM  ·  IPV6 READY"
+    }
+  ],
+  "blocks": {
+    "curl-pipeline": {
+      "type": "diagram",
+      "variant": "schematic",
+      "title": "REQUEST-TO-STREAM TRANSFER PIPELINE",
+      "caption": "FIG 1 — HOW CURL RESOLVES A URL, NEGOTIATES TRANSPORT, AND STREAMS PAYLOADS",
+      "nodes": [
+        { "title": "URL PARSE", "sub1": "25+ schemes", "sub2": "host + auth", "accent": "cyan", "arrow_label": "RESOLVE" },
+        { "title": "TRANSPORT", "sub1": "TCP · QUIC", "sub2": "TLS / proxy", "accent": "blue", "arrow_label": "CONNECT" },
+        { "title": "PROTOCOL", "sub1": "HTTP/1-3 · SFTP", "sub2": "FTP · SMTP", "accent": "violet", "highlight": true, "arrow_label": "TRANSFER" },
+        { "title": "SINK", "sub1": "stdout · file", "sub2": "-w metrics", "accent": "teal" }
+      ],
+      "status": "supports OpenSSL, wolfSSL, GnuTLS, rustls, SecureTransport, Schannel",
+      "status_accent": "teal"
+    },
+    "curl-protocols": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — CORE TRANSFER SURFACES SUPPORTED BY CURL AND LIBCURL",
+      "columns": [
+        { "label": "Surface", "style": "mono" },
+        { "label": "Capabilities", "style": "sans" },
+        { "label": "Scope", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        ["HTTP / HTTPS / HTTP3", "Redirects, cookies, auth, compression, multipart, QUIC", { "text": "WEB & APIS", "accent": "cyan", "badge": true }],
+        ["FTP / FTPS / SFTP / SCP", "Resume, passive/active mode, directory listings, SSH", { "text": "FILE TRANSFER", "accent": "teal", "badge": true }],
+        ["SMTP / IMAP / POP3", "TLS mail submission, retrieval, and SASL auth", { "text": "MAIL", "accent": "blue" }],
+        ["libcurl Easy & Multi", "Blocking single-handle or event-driven parallel I/O", { "text": "C LIBRARY", "accent": "amber", "badge": true }]
+      ]
+    },
+    "curl-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "sh · everyday curl inspection & timing",
+      "status": "CURL(1) · EXAMPLES",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "curl -sSLI https://example.com" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "HTTP/2 200 · content-type: text/html; charset=UTF-8" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "curl -sS -o /dev/null -w \"dns=%{time_namelookup}s ttfb=%{time_starttransfer}s\\n\" https://example.com" },
+        { "kind": "out", "marker": "·", "accent": "cyan", "text": "dns=0.012s ttfb=0.084s" }
+      ]
+    },
+    "curl-notice": {
+      "type": "callout",
+      "variant": "rule",
+      "kind": "note",
+      "badge": "UNOFFICIAL SHOWCASE · CURL.SE",
+      "title": "Rendered by markframe as a before-and-after demonstration",
+      "lines": "Independent showcase not affiliated with or endorsed by the curl project. Visit curl.se for official documentation, releases, and security advisories.",
+      "cta": "OFFICIAL SITE ↗",
+      "url": "https://curl.se/"
+    }
+  }
+}

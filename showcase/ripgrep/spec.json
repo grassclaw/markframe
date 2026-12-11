@@ -1,0 +1,155 @@
+{
+  "$schema": "../../spec.schema.json",
+  "palette": "github-slate",
+  "palette_overrides": {
+    "bg": "#0f1115",
+    "card": "#171a21",
+    "subcard": "#1e222b",
+    "chip": "#252a35",
+    "border": "#303642",
+    "border_light": "#475061",
+    "fg": "#f3f4f6",
+    "muted": "#b4bcc8",
+    "dim": "#8892a2",
+    "cyan": "#f97316",
+    "blue": "#60a5fa",
+    "violet": "#c084fc",
+    "teal": "#2dd4bf",
+    "amber": "#fbbf24",
+    "coral": "#fb7185"
+  },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#faf8f5",
+    "card": "#ffffff",
+    "subcard": "#f3efe9",
+    "chip": "#ebe4dc",
+    "border": "#dbd2c6",
+    "border_light": "#c2b6a6",
+    "fg": "#18181b",
+    "muted": "#4b4a48",
+    "dim": "#63605b",
+    "cyan": "#b45309",
+    "blue": "#1d4ed8",
+    "violet": "#6d28d9",
+    "teal": "#0f766e",
+    "amber": "#92400e",
+    "coral": "#be123c"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "ripgrep",
+    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  RUST SEARCH CLI",
+    "headline": [
+      "Line-oriented search.",
+      "Respects your .gitignore."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Recursively searches directories for regex patterns at SIMD speed.",
+      "Skips ignored, hidden, and binary files automatically by default."
+    ],
+    "chips": [
+      { "label": "Rust + SIMD", "accent": "cyan" },
+      { "label": ".gitignore Aware", "accent": "teal" },
+      { "label": "Unicode Ready", "accent": "blue" }
+    ],
+    "schematic": {
+      "title": "SEARCH ENGINE",
+      "left": { "title": "TREE", "sub": ".gitignore" },
+      "center": { "title": "SIMD DFA", "sub1": "parallel walk", "sub2": "rust regex" },
+      "right": { "title": "MATCHES", "sub": "file:line" },
+      "status": "unofficial showcase · rg(1)",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Architecture", "url": "#architecture", "accent": "cyan" },
+    { "label": "Defaults", "url": "#defaults", "accent": "teal" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "blue" },
+    { "label": "Repository", "url": "https://github.com/BurntSushi/ripgrep", "accent": "amber" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "PERFORMANCE  ·  FINITE AUTOMATA",
+      "title": "Linear-Time Regex & Literal Fast Paths",
+      "accent": "cyan",
+      "url": "#architecture",
+      "lines": [
+        "Uses Rust's regex engine with SIMD literal search",
+        "and parallel directory traversal across CPU cores."
+      ],
+      "footer": "OPTIONAL PCRE2  ·  -P FLAG"
+    },
+    {
+      "eyebrow": "ERGONOMICS  ·  SMART DEFAULTS",
+      "title": "Zero Noise Out of the Box",
+      "accent": "teal",
+      "url": "#defaults",
+      "lines": [
+        "Automatically obeys .gitignore, .ignore, and .rgignore",
+        "while filtering by language type (-t rust, -t py)."
+      ],
+      "footer": "MIT / UNLICENSE  ·  RG(1)"
+    }
+  ],
+  "blocks": {
+    "rg-pipeline": {
+      "type": "diagram",
+      "variant": "schematic",
+      "title": "PARALLEL WALK AND REGEX MATCH PIPELINE",
+      "caption": "FIG 1 — HOW RIPGREP PRUNES IGNORED SUBTREES BEFORE TOUCHING FILE BYTES",
+      "nodes": [
+        { "title": "DIR WALK", "sub1": "parallel threads", "sub2": "ignore crate", "accent": "cyan", "arrow_label": "PRUNE" },
+        { "title": "FILTER", "sub1": ".gitignore rules", "sub2": "skip binary", "accent": "blue", "arrow_label": "SCAN" },
+        { "title": "REGEX DFA", "sub1": "finite automata", "sub2": "SIMD literals", "accent": "violet", "highlight": true, "arrow_label": "FORMAT" },
+        { "title": "OUTPUT", "sub1": "file:line:col", "sub2": "--json / -l", "accent": "teal" }
+      ],
+      "status": "pass -uuu to disable all ignore, hidden, and binary filters",
+      "status_accent": "teal"
+    },
+    "rg-defaults": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS",
+      "columns": [
+        { "label": "Behavior", "style": "mono" },
+        { "label": "Default in rg", "style": "sans" },
+        { "label": "Override", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        ["Ignore files", "Respects .gitignore, .ignore, and .rgignore", { "text": "--no-ignore", "accent": "cyan" }],
+        ["Hidden & binary", "Skips dotfiles and binary files automatically", { "text": "--hidden / -a", "accent": "teal" }],
+        ["File types", "Built-in language globs (-t rust, -T json)", { "text": "--type-list", "accent": "blue", "badge": true }],
+        ["Regex engine", "Linear-time Rust regex (UTF-8 & Unicode)", { "text": "-P (PCRE2)", "accent": "amber", "badge": true }]
+      ]
+    },
+    "rg-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "sh · fast scoped searches with rg",
+      "status": "RG(1) · EXAMPLES",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — FILTER BY FILE TYPE OR INCLUDE HIDDEN CONFIG FILES",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "rg \"fn main\" -t rust" },
+        { "kind": "out", "marker": "·", "accent": "cyan", "text": "src/main.rs:14:fn main() -> ExitCode {" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "rg -n --hidden --glob '!.git' \"TODO\"" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": ".github/workflows/ci.yml:18:# TODO: pin runner image" }
+      ]
+    },
+    "rg-notice": {
+      "type": "callout",
+      "variant": "rule",
+      "kind": "note",
+      "badge": "UNOFFICIAL SHOWCASE · BURNTSUSHI/RIPGREP",
+      "title": "Rendered by markframe as a before-and-after demonstration",
+      "lines": "Independent showcase not affiliated with or endorsed by the ripgrep project. Visit github.com/BurntSushi/ripgrep for official releases, benchmarks, and user guide.",
+      "cta": "OFFICIAL REPO ↗",
+      "url": "https://github.com/BurntSushi/ripgrep"
+    }
+  }
+}
