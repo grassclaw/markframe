@@ -111,7 +111,7 @@ markframe spec.json -o ./assets --update-readme README.md --verify --check-links
 Optional shared org theme extraction from CSS tokens:
 
 ```bash
-markframe theme --from-css ./site/tokens.css -o ./theme.json
+markframe theme --from-css ./site/tokens.css --dual -o ./theme.json
 ```
 
 Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.

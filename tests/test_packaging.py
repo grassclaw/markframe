@@ -165,6 +165,27 @@ class TestPackagingActionShowcase(unittest.TestCase):
         self.assertIn("#093754", curl_spec)
         self.assertIn("#0f564d", curl_spec)
 
+        # Every showcase dark and light palette must clear WCAG AA (>= 4.5:1) across bg, card, and subcard.
+        import json
+        from markframe.cli import _hex_luminance, resolve_palette
+
+        for slug in ("curl", "jq", "ripgrep", "openssl"):
+            spec_obj = json.loads((ROOT / "showcase" / slug / "spec.json").read_text(encoding="utf-8"))
+            for mode, p_key, ov_key in (
+                ("dark", "palette", "palette_overrides"),
+                ("light", "light_palette", "light_palette_overrides"),
+            ):
+                pal = resolve_palette(spec_obj, palette_key=p_key, overrides_key=ov_key)
+                for fg_tok in ("fg", "muted", "dim", "cyan", "blue", "violet", "teal", "amber", "coral"):
+                    for bg_tok in ("bg", "card", "subcard"):
+                        la, lb = sorted([_hex_luminance(pal[fg_tok]), _hex_luminance(pal[bg_tok])], reverse=True)
+                        ratio = (la + 0.05) / (lb + 0.05)
+                        self.assertGreaterEqual(
+                            ratio,
+                            4.5,
+                            f"showcase/{slug} {mode} {fg_tok} on {bg_tok} contrast {ratio:.2f} < 4.5",
+                        )
+
 
 if __name__ == "__main__":
     unittest.main()
