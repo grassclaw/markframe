@@ -140,9 +140,17 @@ jobs:
 
 Set `mode: render` to regenerate SVGs and splice `README.md` in automation workflows.
 
+## Brand Fidelity & AI Authoring
+
+`markframe` ships with [AGENTS.md](AGENTS.md) and [SKILL.md](SKILL.md) so AI coding agents (Cursor, Claude Code, Codex, Antigravity) style a repository **according to its real brand** instead of inventing an arbitrary color scheme:
+
+- **Automatic brand detection:** `markframe init /path/to/repo` discovers local brand SVG marks (`brand/`, `assets/`), shared `brand/theme.json` files, and project CSS custom-property stylesheets (`tokens.css`, `theme.css`, `globals.css`, `docs/theme.css`, etc.), or accepts `--from-css <file>` explicitly.
+- **Dual-mode CSS extraction:** `markframe theme --from-css tokens.css --dual -o theme.json` extracts both dark and light custom properties without leaking light backgrounds into dark SVGs.
+- **Strict brand priority & trademark guardrails:** use in-repo tokens/marks first, official project brand colors second, tool-native visual conventions third, and neutral presets (`github-slate` + `warm-paper`) only when a repo has no visual identity yet. Never copy or alter third-party trademarked logos without permission -- use `hero.wordmark` for a clean typographic top lockup instead.
+
 ## Showcase
 
-Explore the interactive **Before & After Showcase** (generated in [docs/index.html](docs/index.html) and published to [grassclaw.github.io/markframe](https://grassclaw.github.io/markframe/) when GitHub Pages is enabled on `docs/`), featuring unofficial dual-mode dark/light visual demos for `curl`, `jq`, `ripgrep`, and `OpenSSL` alongside real repositories running `markframe` in production:
+Explore the interactive **Before & After Showcase** (generated in [docs/index.html](docs/index.html) and published to [grassclaw.github.io/markframe](https://grassclaw.github.io/markframe/)), featuring unofficial dual-mode dark/light demos styled to each project's real visual identity (`curl` `#093754`/`#0F564D`, `jq` monochrome + `JQ_COLORS`, `ripgrep` `rg` terminal colors, and `OpenSSL` `#721412` crimson) alongside real repositories running `markframe` in production:
 
 - **Unofficial Before/After Demos:** [showcase/curl](showcase/curl/spec.json), [showcase/jq](showcase/jq/spec.json), [showcase/ripgrep](showcase/ripgrep/spec.json), [showcase/openssl](showcase/openssl/spec.json) (rebuild locally with `make build-showcase`).
 - **Live in the Wild:** [cipherTLS-io](https://github.com/cipherTLS-io), [Oakfall](https://github.com/Oakfall), [tided-io](https://github.com/tided-io), and [grassclaw/markframe](https://github.com/grassclaw/markframe).
