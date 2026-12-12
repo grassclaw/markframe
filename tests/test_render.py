@@ -3786,18 +3786,46 @@ class TestMarkframe(unittest.TestCase):
         self.assertIn('y="148"', svgs_plain["hero.svg"])
         self.assertIn('y="167"', svgs_plain["hero.svg"])
 
-        # Overflowing wordmark without mark fails layout validation.
-        overflow_spec = {
+        # Overflowing wordmark without mark fails layout validation (both with and without eyebrow),
+        # plus null wordmark/eyebrow must not render literal "None", and control chars must be rejected.
+        null_hero = {
             "palette": "spectral-navy",
             "hero": {
-                "wordmark": "W" * 40,
-                "eyebrow": "SHORT",
-                "headline": ["Fits."],
-                "schematic": {"title": "LAYERS"},
+                "wordmark": None,
+                "eyebrow": None,
+                "headline": ["Clean null.", "No literal None."],
             },
+            "attribution": False,
         }
-        errs = "\n".join(render.validate_layout(overflow_spec))
-        self.assertIn("hero.wordmark overflows left column", errs)
+        self.assertEqual(render.validate_layout(null_hero), [])
+        svgs_null, md_null = render.render_bundle(null_hero, check=True)
+        self.assertIn('height="220"', svgs_null["hero.svg"])
+        self.assertNotIn(">None<", svgs_null["hero.svg"])
+        self.assertNotIn("None --", md_null)
+
+        # XML special chars escape cleanly in wordmark lockup.
+        esc_hero = {
+            "palette": "spectral-navy",
+            "hero": {"wordmark": "A & <B>", "eyebrow": "C & D", "headline": ["Safe."]},
+            "attribution": False,
+        }
+        svgs_esc, _ = render.render_bundle(esc_hero, check=True)
+        self.assertIn(">A &amp; &lt;B&gt;<", svgs_esc["hero.svg"])
+
+        for bad_hero, needle in (
+            ({"wordmark": "W" * 40, "eyebrow": "SHORT", "headline": ["Fits."], "schematic": {"title": "LAYERS"}}, "hero.wordmark overflows left column"),
+            ({"wordmark": "W" * 55, "headline": ["Fits."]}, "hero.wordmark overflows left column"),
+            ({"wordmark": "OpenSSL", "eyebrow": "E" * 90, "headline": ["Fits."], "schematic": {"title": "LAYERS"}}, "hero.eyebrow overflows left column"),
+            ({"wordmark": "Bad\x00Name", "headline": ["Fits."]}, "hero.wordmark contains XML-illegal"),
+            ({"wordmark": "Bad\x7fName", "headline": ["Fits."]}, "hero.wordmark contains XML-illegal"),
+            ({"eyebrow": "Bad\x07Eyebrow", "headline": ["Fits."]}, "hero.eyebrow contains XML-illegal"),
+            ({"wordmark": 123, "headline": ["Fits."]}, "hero.wordmark must be a string"),
+        ):
+            errs = "\n".join(render.validate_layout({"palette": "spectral-navy", "hero": bad_hero}))
+            self.assertIn(needle, errs, f"bad_hero={bad_hero!r} got {errs!r}")
+            if "contains XML-illegal" in needle or "must be a string" in needle:
+                with self.assertRaises(ValueError):
+                    render.render_hero(bad_hero, render.PALETTES["spectral-navy"])
 
     def test_section_levels_h1_h2_h3_and_html_anchors(self) -> None:
         # Verify H1/H2/H3 visual hierarchy across all 4 SVG section variants and native Markdown.
@@ -3839,29 +3867,78 @@ class TestMarkframe(unittest.TestCase):
             '<a id="custom-sub"></a>\n\n### Anchored',
         )
 
-        # Invalid level and anchor values fail validation and direct renderers.
-        for bad_level in (0, 4, "1", True):
-            errs = "\n".join(
-                render.validate_layout({"sections": [{"variant": "monograph", "title": "Bad", "level": bad_level}]})
-            )
-            self.assertIn("level must be 1, 2, or 3", errs)
-            with self.assertRaises(ValueError):
-                render.render_section(
-                    {"variant": "monograph", "title": "Bad", "level": bad_level}, render.PALETTES["spectral-navy"]
+        # Invalid level and anchor values fail validation and direct renderers across all variants.
+        for variant in ("monograph", "ledger", "strip", "boxed", "native"):
+            for bad_level in (0, 4, "1", True):
+                errs = "\n".join(
+                    render.validate_layout({"sections": [{"variant": variant, "title": "Bad", "level": bad_level}]})
                 )
+                self.assertIn("level must be 1, 2, or 3", errs, f"{variant} level={bad_level!r}")
+                if variant == "native":
+                    with self.assertRaises(ValueError):
+                        render.render_section_native({"title": "Bad", "level": bad_level})
+                else:
+                    with self.assertRaises(ValueError):
+                        render.render_section(
+                            {"variant": variant, "title": "Bad", "level": bad_level}, render.PALETTES["spectral-navy"]
+                        )
+        # H1 font scale triggers overflow earlier than H2 on the same long title.
+        h1_borderline = "M" * 36
+        self.assertEqual(
+            render.validate_layout({"sections": [{"variant": "monograph", "level": 2, "title": h1_borderline}]}),
+            [],
+        )
+        self.assertIn(
+            "title overflows 820px",
+            "\n".join(render.validate_layout({"sections": [{"variant": "monograph", "level": 1, "title": h1_borderline}]})),
+        )
         for bad_anchor in ("", "BadUpper", "has space", "../escape", 42):
             errs = "\n".join(
                 render.validate_layout({"sections": [{"variant": "monograph", "title": "Bad", "anchor": bad_anchor}]})
             )
             self.assertIn("anchor must match", errs)
 
-        # Anchor extraction ignores fenced code blocks and resolves #anchor links to styled SVG sections.
+        # Anchor extraction ignores fenced code, indented code, inline backticks, HTML comments,
+        # and hyphenated data-id/aria-name attributes, while resolving real HTML anchors & headings.
         extracted = render.extract_markdown_anchors(
-            '```html\n<a id="inside-fence"></a>\n```\n<a id="real-svg-heading"></a>\n## Markdown Heading\n'
+            '```html\n<a id="inside-fence"></a>\n```\n'
+            '    <a id="indented-code"></a>\n'
+            'Inline `<a id="in-code"></a>` text.\n'
+            '<!-- <a id="in-comment"></a> -->\n'
+            '<!--\n<a id="multiline-comment"></a>\n-->\n'
+            '<a data-id="not-an-id" aria-name="not-a-name" href="#x">link</a>\n'
+            '<a id="real-svg-heading"></a>\n'
+            '## Markdown Heading\n'
         )
         self.assertIn("real-svg-heading", extracted)
         self.assertIn("markdown-heading", extracted)
-        self.assertNotIn("inside-fence", extracted)
+        for false_pos in ("inside-fence", "indented-code", "in-code", "in-comment", "multiline-comment", "not-an-id", "not-a-name"):
+            self.assertNotIn(false_pos, extracted)
+
+        # build_preview_html preserves real <a id="..."></a> anchors for both SVG and native sections without escaping them.
+        with tempfile.TemporaryDirectory() as prev_tmp:
+            prev_spec_path = Path(prev_tmp) / "spec.json"
+            prev_spec_path.write_text(
+                json.dumps(
+                    {
+                        "palette": "spectral-navy",
+                        "sections": [
+                            {"variant": "monograph", "level": 1, "anchor": "svg-top", "title": "SVG Top"},
+                            {"variant": "native", "level": 2, "anchor": "native-mid", "title": "Native Mid"},
+                        ],
+                        "blocks": {
+                            "blk-sec": {"type": "section", "variant": "ledger", "level": 3, "anchor": "svg-blk", "title": "SVG Block"}
+                        },
+                        "attribution": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            prev_html, _ = render.build_preview_html(prev_spec_path, standalone=True)
+            self.assertIn('<a id="svg-top"></a>', prev_html)
+            self.assertIn('<a id="native-mid"></a>', prev_html)
+            self.assertIn('<a id="svg-blk"></a>', prev_html)
+            self.assertNotIn("&lt;a id=", prev_html)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

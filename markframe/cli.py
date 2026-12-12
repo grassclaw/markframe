@@ -22,11 +22,7 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 from xml.sax.saxutils import escape
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
-from markframe import __version__  # noqa: E402
+from markframe import __version__
 from markframe.components.callout import (  # noqa: E402
     CALLOUT_PRESETS,
     CALLOUT_VARIANTS,
@@ -646,6 +642,10 @@ def _opt_str(val: Any) -> str:
     return "" if val is None else str(val).strip()
 
 
+def _single_line_opt(val: Any) -> str:
+    return "" if val is None else re.sub(r"[\r\n\t]+", " ", str(val)).strip()
+
+
 def diagram_arrow_gap(nodes: list[Any]) -> int:
     has_edge_label = any(
         isinstance(node, dict) and bool(_opt_str(node.get("arrow_label")))
@@ -655,10 +655,10 @@ def diagram_arrow_gap(nodes: list[Any]) -> int:
 
 
 def derive_hero_alt(hero: dict[str, Any]) -> str:
-    explicit = (hero.get("alt") or "").strip()
+    explicit = _single_line_opt(hero.get("alt"))
     if explicit:
         return explicit
-    wordmark = str(hero.get("wordmark", "")).strip()
+    wordmark = _single_line_opt(hero.get("wordmark"))
     raw_hl = hero.get("headline", [])
     if isinstance(raw_hl, str):
         hl_text = raw_hl.strip()
@@ -691,7 +691,34 @@ def github_heading_slug(heading: str) -> str:
     return "".join(out)
 
 
-_HTML_ANCHOR_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_HTML_ANCHOR_RE = re.compile(r"""<a\b[^>]*\s(?:id|name)\s*=\s*(?P<q>["'])(?P<val>[^"']+)(?P=q)""", re.IGNORECASE)
+
+
+def _strip_inline_code_spans(line: str) -> str:
+    """Replace CommonMark §6.1 backtick code spans with spaces so HTML scanning ignores them."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
+    spans: list[tuple[int, int]] = []
+    idx = 0
+    while idx < len(runs):
+        start_pos, run_len = runs[idx]
+        close_idx = idx + 1
+        while close_idx < len(runs) and runs[close_idx][1] != run_len:
+            close_idx += 1
+        if close_idx < len(runs):
+            spans.append((start_pos, runs[close_idx][0] + runs[close_idx][1]))
+            idx = close_idx + 1
+        else:
+            idx += 1
+    if not spans:
+        return line
+    parts: list[str] = []
+    cur = 0
+    for s, e in spans:
+        parts.append(line[cur:s])
+        parts.append(" ")
+        cur = e
+    parts.append(line[cur:])
+    return "".join(parts)
 
 
 def extract_markdown_anchors(md_text: str) -> set[str]:
@@ -699,6 +726,7 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
     counts: dict[str, int] = {}
     fence_char = ""
     fence_len = 0
+    in_html_comment = False
     for line in md_text.splitlines():
         m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
         if m_fence:
@@ -710,8 +738,23 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
             continue
         if fence_char:
             continue
-        for m_anchor in _HTML_ANCHOR_RE.finditer(line):
-            raw_id = m_anchor.group(1).strip().lower()
+        if line.startswith("    ") or line.startswith("\t"):
+            continue
+        scan_line = _strip_inline_code_spans(line)
+        # Strip HTML comments (single-line and multi-line) before scanning for <a id|name>.
+        if in_html_comment:
+            end_idx = scan_line.find("-->")
+            if end_idx == -1:
+                continue
+            scan_line = scan_line[end_idx + 3 :]
+            in_html_comment = False
+        scan_line = re.sub(r"<!--.*?-->", "", scan_line)
+        start_idx = scan_line.find("<!--")
+        if start_idx != -1:
+            scan_line = scan_line[:start_idx]
+            in_html_comment = True
+        for m_anchor in _HTML_ANCHOR_RE.finditer(scan_line):
+            raw_id = m_anchor.group("val").strip().lower()
             if raw_id:
                 anchors.add(raw_id)
         m = re.match(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
@@ -1108,7 +1151,17 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             if hero_variant != "native":
                 hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
                 has_mark = bool(hero.get("mark"))
-                wordmark = str(hero.get("wordmark", "")).strip()
+                raw_wm = hero.get("wordmark")
+                raw_eb = hero.get("eyebrow")
+                if raw_wm is not None and not isinstance(raw_wm, str):
+                    errors.append("hero.wordmark must be a string")
+                elif _has_control_char(raw_wm):
+                    errors.append("hero.wordmark contains XML-illegal control characters")
+                if raw_eb is not None and not isinstance(raw_eb, str):
+                    errors.append("hero.eyebrow must be a string")
+                elif _has_control_char(raw_eb):
+                    errors.append("hero.eyebrow contains XML-illegal control characters")
+                wordmark = _single_line_opt(raw_wm) if isinstance(raw_wm, str) else ""
                 has_wordmark = bool(wordmark)
                 has_lockup = has_mark or has_wordmark
                 has_schematic = bool(hero.get("schematic"))
@@ -1117,7 +1170,7 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 header_x = 86 if has_mark else (49 if has_wordmark else 36)
                 header_max_w = max_x - header_x
 
-                eyebrow = str(hero.get("eyebrow", "")).strip()
+                eyebrow = _single_line_opt(raw_eb) if isinstance(raw_eb, str) else ""
                 if has_mark and has_wordmark:
                     w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
                     if w > header_max_w:
@@ -1657,8 +1710,14 @@ def render_hero(
     base_dir: Path | None = None,
     auto_wrap: bool = False,
 ) -> str:
-    eyebrow_raw = str(hero.get("eyebrow", "")).strip()
-    wordmark_raw = str(hero.get("wordmark", "")).strip()
+    for field in ("wordmark", "eyebrow"):
+        val = hero.get(field)
+        if val is not None and not isinstance(val, str):
+            raise ValueError(f"hero.{field} must be a string")
+        if _has_control_char(val):
+            raise ValueError(f"hero.{field} contains XML-illegal control characters")
+    eyebrow_raw = _single_line_opt(hero.get("eyebrow"))
+    wordmark_raw = _single_line_opt(hero.get("wordmark"))
     eyebrow = esc(eyebrow_raw)
     wordmark = esc(wordmark_raw)
     mark = hero.get("mark")
@@ -4523,6 +4582,11 @@ def _render_preview_native_md(md_text: str) -> str:
             lang_badge = f'<div class="mf-code-lang">{esc(lang)}</div>' if lang else ""
             out.append(f'<div class="mf-code-wrap">{lang_badge}<pre><code>{esc(chr(10).join(code_lines))}</code></pre></div>')
             continue
+        m_anchor = re.fullmatch(r'<a id="([a-z0-9][a-z0-9_-]*)"></a>', stripped)
+        if m_anchor:
+            out.append(f'<a id="{m_anchor.group(1)}"></a>')
+            i += 1
+            continue
         m_sub = re.fullmatch(r"<sub>(.*)</sub>", stripped, flags=re.IGNORECASE)
         if m_sub:
             sub_inner = m_sub.group(1).replace("&lt;", "<").replace("&gt;", ">")
@@ -4769,7 +4833,9 @@ def _render_preview_body(
                 slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else (_opt_str(sec.get("title")) or "section")
                 fname = f"section-{slugify(slug_src)}.svg"
                 img = preview_img(fname, derive_section_alt(sec), width="100%")
-                sections.append(f'<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
+                sec_anchor = resolve_section_anchor(sec)
+                prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
+                sections.append(f'{prefix_anchor}<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
 
     cards = spec.get("cards", [])
     cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
@@ -4795,7 +4861,9 @@ def _render_preview_body(
                     sections.append(_render_preview_native_md(render_section_native(block)))
                 else:
                     img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
-                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
+                    sec_anchor = resolve_section_anchor(block)
+                    prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
+                    sections.append(f'{prefix_anchor}<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
             elif btype == "diagram":
                 sections.append(preview_diagram(block, f"diagram-{bid}.svg"))
             elif btype == "callout":
