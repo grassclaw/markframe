@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="56" viewBox="0 0 860 56" fill="none">
-  <rect x="0.5" y="0.5" width="859" height="55" rx="10" fill="#faf8f5" stroke="#dcd4c7" stroke-opacity="0.55"/>
+  <rect x="0.5" y="0.5" width="859" height="55" rx="10" fill="#fafafa" stroke="#d4d8df" stroke-opacity="0.55"/>
   <g transform="translate(20, 14)">
-    <text x="0" y="19" fill="#1d4ed8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">2.1</text>
-    <text x="33.4" y="19" fill="#1c1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Quick Start Pipes</text>
-    <text x="820" y="18" text-anchor="end" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">STDIN -&gt; STDOUT</text>
-    <line x1="166.6" y1="14.5" x2="706.5" y2="14.5" stroke="#dcd4c7" stroke-width="1"/>
+    <text x="0" y="19" fill="#0969da" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">2.1</text>
+    <text x="33.4" y="19" fill="#111418" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Quick Start Pipes</text>
+    <text x="820" y="18" text-anchor="end" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">STDIN -&gt; STDOUT</text>
+    <line x1="166.6" y1="14.5" x2="706.5" y2="14.5" stroke="#d4d8df" stroke-width="1"/>
   </g>
 </svg>

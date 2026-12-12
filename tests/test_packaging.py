@@ -154,6 +154,17 @@ class TestPackagingActionShowcase(unittest.TestCase):
         self.assertNotIn("ontoggle=\"alert(1)\"", escaped_before)
         self.assertIn("&lt;a id=&quot;x&quot;", escaped_before)
 
+        # Repo ships agent-readable brand-fidelity guidance and showcases stay on official project brands.
+        agents_md = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("Brand Fidelity First", agents_md)
+        skill_md = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("never rebrand it", skill_md)
+        openssl_spec = (ROOT / "showcase" / "openssl" / "spec.json").read_text(encoding="utf-8")
+        self.assertIn("#721412", openssl_spec)
+        curl_spec = (ROOT / "showcase" / "curl" / "spec.json").read_text(encoding="utf-8")
+        self.assertIn("#093754", curl_spec)
+        self.assertIn("#0f564d", curl_spec)
+
 
 if __name__ == "__main__":
     unittest.main()

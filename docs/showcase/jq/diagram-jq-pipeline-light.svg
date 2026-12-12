@@ -1,47 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="234" viewBox="0 0 860 234" fill="none">
-  <rect x="0.5" y="0.5" width="859" height="233" rx="10" fill="#faf8f5" stroke="#dcd4c7" stroke-opacity="0.55"/>
+  <rect x="0.5" y="0.5" width="859" height="233" rx="10" fill="#fafafa" stroke="#d4d8df" stroke-opacity="0.55"/>
   <g transform="translate(20, 16)">
-    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#1c1917" stroke-opacity="0.72" stroke-width="1.5"/>
-    <rect x="0" y="0" width="32" height="2" fill="#9a5b04"/>
-    <text x="0" y="24" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="600">STREAMING JSON FILTER PIPELINE</text>
-    <text x="820" y="24" text-anchor="end" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.0">4 STAGES · SCHEMATIC</text>
-    <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#dcd4c7" stroke-width="1"/>
-    <rect x="0.5" y="54.5" width="156.0" height="73" rx="6" fill="#f3efe8" fill-opacity="0.45" stroke="#dcd4c7" stroke-width="1"/>
-    <rect x="12.0" y="54" width="24" height="2" fill="#9a5b04"/>
-    <text x="12.0" y="72" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">01</text>
-    <text x="78.5" y="90" text-anchor="middle" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">JSON INPUT</text>
-    <text x="78.5" y="107" text-anchor="middle" fill="#4a453f" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">UTF-8 stream</text>
-    <text x="78.5" y="120" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">-s slurp / -R raw</text>
-    <line x1="161.0" y1="91.0" x2="211.0" y2="91.0" stroke="#c4b9a8" stroke-width="1.25"/>
-    <polygon points="211.0,87.5 217.0,91.0 211.0,94.5" fill="#9a5b04"/>
-    <text x="188.0" y="83.0" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">PARSE</text>
-    <rect x="221.5" y="54.5" width="156.0" height="73" rx="6" fill="#6d28d9" fill-opacity="0.07" stroke="#6d28d9" stroke-width="1.5"/>
-    <rect x="233.0" y="54" width="24" height="2" fill="#6d28d9"/>
-    <text x="233.0" y="72" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">02</text>
-    <text x="299.5" y="90" text-anchor="middle" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">FILTER AST</text>
-    <text x="299.5" y="107" text-anchor="middle" fill="#4a453f" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">pipes &amp; select</text>
-    <text x="299.5" y="120" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">map &amp; reduce</text>
-    <line x1="382.0" y1="91.0" x2="432.0" y2="91.0" stroke="#c4b9a8" stroke-width="1.25"/>
-    <polygon points="432.0,87.5 438.0,91.0 432.0,94.5" fill="#6d28d9"/>
-    <text x="409.0" y="83.0" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">COMPILE</text>
-    <rect x="442.5" y="54.5" width="156.0" height="73" rx="6" fill="#f3efe8" fill-opacity="0.45" stroke="#dcd4c7" stroke-width="1"/>
-    <rect x="454.0" y="54" width="24" height="2" fill="#1d4ed8"/>
-    <text x="454.0" y="72" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">03</text>
-    <text x="520.5" y="90" text-anchor="middle" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">BYTECODE VM</text>
-    <text x="520.5" y="107" text-anchor="middle" fill="#4a453f" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">portable C</text>
-    <text x="520.5" y="120" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">--stream mode</text>
-    <line x1="603.0" y1="91.0" x2="653.0" y2="91.0" stroke="#c4b9a8" stroke-width="1.25"/>
-    <polygon points="653.0,87.5 659.0,91.0 653.0,94.5" fill="#1d4ed8"/>
-    <text x="630.0" y="83.0" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">EMIT</text>
-    <rect x="663.5" y="54.5" width="156.0" height="73" rx="6" fill="#f3efe8" fill-opacity="0.45" stroke="#dcd4c7" stroke-width="1"/>
-    <rect x="675.0" y="54" width="24" height="2" fill="#0f766e"/>
-    <text x="675.0" y="72" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">04</text>
-    <text x="741.5" y="90" text-anchor="middle" fill="#1c1917" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">STDOUT</text>
-    <text x="741.5" y="107" text-anchor="middle" fill="#4a453f" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">colored JSON</text>
-    <text x="741.5" y="120" text-anchor="middle" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">-r raw · -c compact</text>
-    <circle cx="5" cy="148" r="3" fill="#0f766e"/>
-    <text x="16" y="152" fill="#4a453f" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11">exit status flags (-e) make jq scripts fail-closed in CI pipelines</text>
-    <line x1="0" y1="170.75" x2="820" y2="170.75" stroke="#1c1917" stroke-opacity="0.72" stroke-width="1.5"/>
-    <text x="0" y="192" fill="#635c54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">FIG 1 — FROM RAW JSON INPUT TO COMPILED BYTECODE EVALUATION AND FORMATTED OUTPUT</text>
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#111418" stroke-opacity="0.72" stroke-width="1.5"/>
+    <rect x="0" y="0" width="32" height="2" fill="#1a7f37"/>
+    <text x="0" y="24" fill="#111418" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="600">STREAMING JSON FILTER PIPELINE</text>
+    <text x="820" y="24" text-anchor="end" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.0">4 STAGES · SCHEMATIC</text>
+    <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#d4d8df" stroke-width="1"/>
+    <rect x="0.5" y="54.5" width="156.0" height="73" rx="6" fill="#f2f3f5" fill-opacity="0.45" stroke="#d4d8df" stroke-width="1"/>
+    <rect x="12.0" y="54" width="24" height="2" fill="#1a7f37"/>
+    <text x="12.0" y="72" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">01</text>
+    <text x="78.5" y="90" text-anchor="middle" fill="#111418" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">JSON INPUT</text>
+    <text x="78.5" y="107" text-anchor="middle" fill="#424a54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">UTF-8 stream</text>
+    <text x="78.5" y="120" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">-s slurp / -R raw</text>
+    <line x1="161.0" y1="91.0" x2="211.0" y2="91.0" stroke="#b7bec9" stroke-width="1.25"/>
+    <polygon points="211.0,87.5 217.0,91.0 211.0,94.5" fill="#1a7f37"/>
+    <text x="188.0" y="83.0" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">PARSE</text>
+    <rect x="221.5" y="54.5" width="156.0" height="73" rx="6" fill="#57606a" fill-opacity="0.07" stroke="#57606a" stroke-width="1.5"/>
+    <rect x="233.0" y="54" width="24" height="2" fill="#57606a"/>
+    <text x="233.0" y="72" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">02</text>
+    <text x="299.5" y="90" text-anchor="middle" fill="#111418" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">FILTER AST</text>
+    <text x="299.5" y="107" text-anchor="middle" fill="#424a54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">pipes &amp; select</text>
+    <text x="299.5" y="120" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">map &amp; reduce</text>
+    <line x1="382.0" y1="91.0" x2="432.0" y2="91.0" stroke="#b7bec9" stroke-width="1.25"/>
+    <polygon points="432.0,87.5 438.0,91.0 432.0,94.5" fill="#57606a"/>
+    <text x="409.0" y="83.0" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">COMPILE</text>
+    <rect x="442.5" y="54.5" width="156.0" height="73" rx="6" fill="#f2f3f5" fill-opacity="0.45" stroke="#d4d8df" stroke-width="1"/>
+    <rect x="454.0" y="54" width="24" height="2" fill="#0969da"/>
+    <text x="454.0" y="72" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">03</text>
+    <text x="520.5" y="90" text-anchor="middle" fill="#111418" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">BYTECODE VM</text>
+    <text x="520.5" y="107" text-anchor="middle" fill="#424a54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">portable C</text>
+    <text x="520.5" y="120" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">--stream mode</text>
+    <line x1="603.0" y1="91.0" x2="653.0" y2="91.0" stroke="#b7bec9" stroke-width="1.25"/>
+    <polygon points="653.0,87.5 659.0,91.0 653.0,94.5" fill="#0969da"/>
+    <text x="630.0" y="83.0" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.4">EMIT</text>
+    <rect x="663.5" y="54.5" width="156.0" height="73" rx="6" fill="#f2f3f5" fill-opacity="0.45" stroke="#d4d8df" stroke-width="1"/>
+    <rect x="675.0" y="54" width="24" height="2" fill="#1a7f37"/>
+    <text x="675.0" y="72" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">04</text>
+    <text x="741.5" y="90" text-anchor="middle" fill="#111418" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">STDOUT</text>
+    <text x="741.5" y="107" text-anchor="middle" fill="#424a54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">colored JSON</text>
+    <text x="741.5" y="120" text-anchor="middle" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10">-r raw · -c compact</text>
+    <circle cx="5" cy="148" r="3" fill="#1a7f37"/>
+    <text x="16" y="152" fill="#424a54" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11">exit status flags (-e) make jq scripts fail-closed in CI pipelines</text>
+    <line x1="0" y1="170.75" x2="820" y2="170.75" stroke="#111418" stroke-opacity="0.72" stroke-width="1.5"/>
+    <text x="0" y="192" fill="#5c6673" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">FIG 1 — FROM RAW JSON INPUT TO COMPILED BYTECODE EVALUATION AND FORMATTED OUTPUT</text>
   </g>
 </svg>

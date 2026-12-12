@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="422" height="158" viewBox="0 0 422 158" fill="none">
-  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#ffffff" stroke="#dbd2c6"/>
-  <circle cx="27" cy="26" r="4" fill="#0f766e"/>
-  <text x="39" y="30" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">ERGONOMICS  ·  SMART DEFAULTS</text>
-  <text x="398" y="31" text-anchor="end" fill="#63605b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
+  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#ffffff" stroke="#d9d4cd"/>
+  <circle cx="27" cy="26" r="4" fill="#147537"/>
+  <text x="39" y="30" fill="#147537" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">ERGONOMICS  ·  SMART DEFAULTS</text>
+  <text x="398" y="31" text-anchor="end" fill="#646875" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
 
-  <text x="22" y="57" fill="#18181b" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">Zero Noise Out of the Box</text>
-  <text x="22" y="80" fill="#4b4a48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Automatically obeys .gitignore, .ignore, and .rgignore</text>
-  <text x="22" y="98" fill="#4b4a48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">while filtering by language type (-t rust, -t py).</text>
+  <text x="22" y="57" fill="#18191f" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">Zero Noise Out of the Box</text>
+  <text x="22" y="80" fill="#4a4d57" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Automatically obeys .gitignore, .ignore, and .rgignore</text>
+  <text x="22" y="98" fill="#4a4d57" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">while filtering by language type (-t rust, -t py).</text>
 
-  <line x1="22" y1="126" x2="400" y2="126" stroke="#dbd2c6" stroke-width="1"/>
-  <text x="22" y="144" fill="#63605b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">MIT / UNLICENSE  ·  RG(1)</text>
+  <line x1="22" y1="126" x2="400" y2="126" stroke="#d9d4cd" stroke-width="1"/>
+  <text x="22" y="144" fill="#646875" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">MIT / UNLICENSE  ·  RG(1)</text>
 </svg>

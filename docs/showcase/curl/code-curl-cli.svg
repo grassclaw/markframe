@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="220" viewBox="0 0 860 220" fill="none">
-  <rect x="0.5" y="0.5" width="859" height="219" rx="10" fill="#071522" stroke="#1e4266" stroke-opacity="0.55"/>
+  <rect x="0.5" y="0.5" width="859" height="219" rx="10" fill="#061d2e" stroke="#1d5370" stroke-opacity="0.55"/>
   <g transform="translate(20, 16)">
-    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#112b44" stroke="#1e4266"/>
-    <text x="14" y="21" fill="#38bdf8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
-    <text x="28" y="21" fill="#a6c2d9" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">SH · EVERYDAY CURL INSPECTION &amp; TIMING</text>
-    <rect x="672.5" y="6.5" width="135" height="21" rx="10.5" fill="#0c2033" stroke="#1e4266"/>
-    <text x="740.0" y="20.5" text-anchor="middle" fill="#34d399" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">CURL(1) · EXAMPLES</text>
-    <text x="14" y="61" fill="#38bdf8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
-    <text x="30" y="61" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#eef6fc" font-weight="600">curl</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#60a5fa">-sSLI</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#38bdf8">https://example.com</tspan></text>
-    <text x="14" y="85" fill="#34d399" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
-    <text x="30" y="85" fill="#34d399" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">HTTP/2&#160;200&#160;·&#160;content-type:&#160;text/html;&#160;charset=UTF-8</text>
-    <line x1="14" y1="94.5" x2="806" y2="94.5" stroke="#1e4266" stroke-opacity="0.55" stroke-width="1"/>
-    <text x="14" y="119" fill="#38bdf8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
-    <text x="30" y="119" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#eef6fc" font-weight="600">curl</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#60a5fa">-sS</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#60a5fa">-o</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#38bdf8">/dev/null</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#60a5fa">-w</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#34d399">&quot;dns=%{time_namelookup}s</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#eef6fc">ttfb=%{time_starttransfer}s\n&quot;</tspan><tspan fill="#eef6fc">&#160;</tspan><tspan fill="#38bdf8">https://example.com</tspan></text>
-    <text x="14" y="143" fill="#38bdf8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
-    <text x="30" y="143" fill="#38bdf8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">dns=0.012s&#160;ttfb=0.084s</text>
-    <line x1="0" y1="156.5" x2="820" y2="156.5" stroke="#1e4266" stroke-width="1"/>
-    <text x="14" y="178" fill="#7597b5" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">SESSION 1 — INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER</text>
+    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#0d3852" stroke="#1d5370"/>
+    <text x="14" y="21" fill="#6ec1e4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
+    <text x="28" y="21" fill="#afc7d4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">SH · EVERYDAY CURL INSPECTION &amp; TIMING</text>
+    <rect x="672.5" y="6.5" width="135" height="21" rx="10.5" fill="#092b42" stroke="#1d5370"/>
+    <text x="740.0" y="20.5" text-anchor="middle" fill="#4ec2a8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">CURL(1) · EXAMPLES</text>
+    <text x="14" y="61" fill="#6ec1e4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="61" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#eef5f8" font-weight="600">curl</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#7cb4d9">-sSLI</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#6ec1e4">https://example.com</tspan></text>
+    <text x="14" y="85" fill="#4ec2a8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
+    <text x="30" y="85" fill="#4ec2a8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">HTTP/2&#160;200&#160;·&#160;content-type:&#160;text/html;&#160;charset=UTF-8</text>
+    <line x1="14" y1="94.5" x2="806" y2="94.5" stroke="#1d5370" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14" y="119" fill="#6ec1e4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="119" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#eef5f8" font-weight="600">curl</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#7cb4d9">-sS</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#7cb4d9">-o</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#6ec1e4">/dev/null</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#7cb4d9">-w</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#4ec2a8">&quot;dns=%{time_namelookup}s</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#eef5f8">ttfb=%{time_starttransfer}s\n&quot;</tspan><tspan fill="#eef5f8">&#160;</tspan><tspan fill="#6ec1e4">https://example.com</tspan></text>
+    <text x="14" y="143" fill="#6ec1e4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="143" fill="#6ec1e4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">dns=0.012s&#160;ttfb=0.084s</text>
+    <line x1="0" y1="156.5" x2="820" y2="156.5" stroke="#1d5370" stroke-width="1"/>
+    <text x="14" y="178" fill="#87a8ba" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">SESSION 1 — INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER</text>
   </g>
 </svg>

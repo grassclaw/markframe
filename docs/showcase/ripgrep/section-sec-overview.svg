@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="102" viewBox="0 0 860 102" fill="none">
-  <rect x="0.5" y="0.5" width="859" height="101" rx="10" fill="#0f1115" stroke="#303642" stroke-opacity="0.55"/>
+  <rect x="0.5" y="0.5" width="859" height="101" rx="10" fill="#111216" stroke="#343946" stroke-opacity="0.55"/>
   <g transform="translate(20, 14)">
-    <line x1="0" y1="1" x2="820" y2="1" stroke="#f3f4f6" stroke-opacity="0.82" stroke-width="2"/>
-    <rect x="0" y="0" width="48" height="3" fill="#f97316"/>
-    <text x="0" y="25" fill="#f97316" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">00</text>
-    <text x="24.4" y="25" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11">/</text>
-    <text x="38.4" y="25" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.2">OVERVIEW · RUST + SIMD</text>
-    <text x="820" y="25" text-anchor="end" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">GITIGNORE AWARE</text>
-    <text x="0" y="61" fill="#f3f4f6" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700">ripgrep (rg)</text>
+    <line x1="0" y1="1" x2="820" y2="1" stroke="#f2f4f8" stroke-opacity="0.82" stroke-width="2"/>
+    <rect x="0" y="0" width="48" height="3" fill="#f06565"/>
+    <text x="0" y="25" fill="#f06565" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">00</text>
+    <text x="24.4" y="25" fill="#8c94a6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11">/</text>
+    <text x="38.4" y="25" fill="#8c94a6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.2">OVERVIEW · RUST + SIMD</text>
+    <text x="820" y="25" text-anchor="end" fill="#8c94a6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">GITIGNORE AWARE</text>
+    <text x="0" y="61" fill="#f2f4f8" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700">ripgrep (rg)</text>
   </g>
 </svg>

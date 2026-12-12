@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="422" height="158" viewBox="0 0 422 158" fill="none">
-  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#161b22" stroke="#30363d"/>
-  <circle cx="27" cy="26" r="4" fill="#f59e0b"/>
-  <text x="39" y="30" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">LANGUAGE  ·  COMPOSABLE</text>
+  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#141920" stroke="#30363d"/>
+  <circle cx="27" cy="26" r="4" fill="#3fb950"/>
+  <text x="39" y="30" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">LANGUAGE  ·  COMPOSABLE</text>
   <text x="398" y="31" text-anchor="end" fill="#8b949e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
 
   <text x="22" y="57" fill="#f0f6fc" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">Unix-Style Pipes Inside Filters</text>

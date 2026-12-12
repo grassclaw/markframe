@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="238" viewBox="0 0 860 238" fill="none">
   <defs>
     <linearGradient id="spec" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="0%" stop-color="#3fb950"/>
       <stop offset="50%" stop-color="#58a6ff"/>
-      <stop offset="100%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#8b949e"/>
     </linearGradient>
     <radialGradient id="glow" cx="82%" cy="35%" r="50%">
       <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.20"/>
-      <stop offset="55%" stop-color="#c084fc" stop-opacity="0.07"/>
+      <stop offset="55%" stop-color="#8b949e" stop-opacity="0.07"/>
       <stop offset="100%" stop-color="#0d1117" stop-opacity="0"/>
     </radialGradient>
     <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -24,46 +24,46 @@
     <rect x="490" y="0" width="370" height="238" fill="url(#dots)"/>
     <rect x="0" y="0" width="860" height="3" fill="url(#spec)"/>
 
-    <rect x="36" y="22" width="3.5" height="38" rx="1.75" fill="#f59e0b"/>
+    <rect x="36" y="22" width="3.5" height="38" rx="1.75" fill="#3fb950"/>
     <text x="49" y="42" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.3">jq</text>
-    <text x="49" y="58" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.3">JSON PROCESSOR  ·  UNOFFICIAL SHOWCASE</text>
+    <text x="49" y="58" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.3">JSON PROCESSOR  ·  UNOFFICIAL SHOWCASE</text>
     <text x="36" y="98" fill="#f0f6fc" font-family="Georgia, 'Times New Roman', serif" font-size="29" font-weight="700">Slice, filter, transform.</text>
-    <text x="36" y="131" fill="#f59e0b" font-family="Georgia, 'Times New Roman', serif" font-size="29" font-weight="700">Like sed for JSON.</text>
+    <text x="36" y="131" fill="#3fb950" font-family="Georgia, 'Times New Roman', serif" font-size="29" font-weight="700">Like sed for JSON.</text>
     <text x="36" y="159" fill="#b1bac4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5">Lightweight and flexible command-line JSON processor written in portable C.</text>
     <text x="36" y="178" fill="#b1bac4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5">Zero runtime dependencies; pipe, map, select, and reshape streams.</text>
 
     <g transform="translate(36, 196)">
-      <rect x="0" y="0" width="95" height="24" rx="12" fill="#212832" stroke="#30363d"/>
-      <circle cx="14" cy="12" r="3.5" fill="#f59e0b"/>
+      <rect x="0" y="0" width="95" height="24" rx="12" fill="#232a35" stroke="#30363d"/>
+      <circle cx="14" cy="12" r="3.5" fill="#3fb950"/>
       <text x="25" y="16" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">Portable C</text>
-      <rect x="105" y="0" width="143" height="24" rx="12" fill="#212832" stroke="#30363d"/>
+      <rect x="105" y="0" width="143" height="24" rx="12" fill="#232a35" stroke="#30363d"/>
       <circle cx="119" cy="12" r="3.5" fill="#3fb950"/>
       <text x="130" y="16" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">Zero Runtime Deps</text>
-      <rect x="258" y="0" width="127" height="24" rx="12" fill="#212832" stroke="#30363d"/>
+      <rect x="258" y="0" width="127" height="24" rx="12" fill="#232a35" stroke="#30363d"/>
       <circle cx="272" cy="12" r="3.5" fill="#58a6ff"/>
       <text x="283" y="16" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">Streaming Mode</text>
     </g>
     <g transform="translate(528, 38)">
-      <rect x="0" y="0" width="296" height="162" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d"/>
+      <rect x="0" y="0" width="296" height="162" rx="12" fill="#141920" fill-opacity="0.92" stroke="#30363d"/>
       <text x="16" y="24" fill="#8b949e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="1.2">FILTER ENGINE</text>
       <line x1="16" y1="34" x2="280" y2="34" stroke="#30363d" stroke-width="1"/>
 
-      <rect x="16" y="54" width="76" height="44" rx="8" fill="#1c222b" stroke="#484f58"/>
-      <text x="54" y="73" text-anchor="middle" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">STDIN</text>
+      <rect x="16" y="54" width="76" height="44" rx="8" fill="#1b212a" stroke="#484f58"/>
+      <text x="54" y="73" text-anchor="middle" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">STDIN</text>
       <text x="54" y="88" text-anchor="middle" fill="#b1bac4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">json stream</text>
 
-      <line x1="92" y1="76" x2="112" y2="76" stroke="#f59e0b" stroke-width="1.5"/>
-      <polygon points="112,72 119,76 112,80" fill="#f59e0b"/>
+      <line x1="92" y1="76" x2="112" y2="76" stroke="#3fb950" stroke-width="1.5"/>
+      <polygon points="112,72 119,76 112,80" fill="#3fb950"/>
 
-      <rect x="120" y="46" width="80" height="60" rx="8" fill="#1c222b" stroke="url(#spec)" stroke-width="1.5"/>
+      <rect x="120" y="46" width="80" height="60" rx="8" fill="#1b212a" stroke="url(#spec)" stroke-width="1.5"/>
       <text x="160" y="70" text-anchor="middle" fill="#f0f6fc" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">JQ VM</text>
       <text x="160" y="85" text-anchor="middle" fill="#58a6ff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">compiled ast</text>
-      <text x="160" y="97" text-anchor="middle" fill="#c084fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">0 runtime dep</text>
+      <text x="160" y="97" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">0 runtime dep</text>
 
-      <line x1="200" y1="76" x2="218" y2="76" stroke="#c084fc" stroke-width="1.5"/>
-      <polygon points="218,72 225,76 218,80" fill="#c084fc"/>
+      <line x1="200" y1="76" x2="218" y2="76" stroke="#8b949e" stroke-width="1.5"/>
+      <polygon points="218,72 225,76 218,80" fill="#8b949e"/>
 
-      <rect x="226" y="54" width="54" height="44" rx="8" fill="#1c222b" stroke="#484f58"/>
+      <rect x="226" y="54" width="54" height="44" rx="8" fill="#1b212a" stroke="#484f58"/>
       <text x="253" y="73" text-anchor="middle" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">STDOUT</text>
       <text x="253" y="88" text-anchor="middle" fill="#b1bac4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">json / raw</text>
 

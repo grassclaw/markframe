@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="422" height="158" viewBox="0 0 422 158" fill="none">
-  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#141630" stroke="#2f356b"/>
-  <circle cx="27" cy="26" r="4" fill="#ebae45"/>
-  <text x="39" y="30" fill="#ebae45" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">PROTOCOLS  ·  LIBSSL</text>
-  <text x="398" y="31" text-anchor="end" fill="#8990b5" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
+  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#1b1315" stroke="#442c31"/>
+  <circle cx="27" cy="26" r="4" fill="#e05a57"/>
+  <text x="39" y="30" fill="#e05a57" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">PROTOCOLS  ·  LIBSSL</text>
+  <text x="398" y="31" text-anchor="end" fill="#9c8a8d" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
 
-  <text x="22" y="57" fill="#f4f5fb" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">TLS, DTLS &amp; QUIC Transport</text>
-  <text x="22" y="80" fill="#b8bdd9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Implements TLS 1.3, DTLS, and QUIC client/server</text>
-  <text x="22" y="98" fill="#b8bdd9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">stacks with X.509 chain verification and ALPN.</text>
+  <text x="22" y="57" fill="#f7f3f3" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">TLS, DTLS &amp; QUIC Transport</text>
+  <text x="22" y="80" fill="#cbbec0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Implements TLS 1.3, DTLS, and QUIC client/server</text>
+  <text x="22" y="98" fill="#cbbec0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">stacks with X.509 chain verification and ALPN.</text>
 
-  <line x1="22" y1="126" x2="400" y2="126" stroke="#2f356b" stroke-width="1"/>
-  <text x="22" y="144" fill="#8990b5" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">RFC-COMPLIANT  ·  C LIBRARY</text>
+  <line x1="22" y1="126" x2="400" y2="126" stroke="#442c31" stroke-width="1"/>
+  <text x="22" y="144" fill="#9c8a8d" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">RFC-COMPLIANT  ·  C LIBRARY</text>
 </svg>
