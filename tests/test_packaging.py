@@ -34,8 +34,11 @@ class TestPackagingActionShowcase(unittest.TestCase):
         self.assertIn("diagram (default: boxed)", p_comp.stdout)
 
     def test_pyproject_metadata_and_zero_deps(self) -> None:
+        from markframe import __version__
+
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('name = "markframe"', pyproject)
+        self.assertIn(f'version = "{__version__}"', pyproject)
         self.assertIn('markframe = "markframe.cli:main"', pyproject)
         self.assertIn("dependencies = []", pyproject)
 
@@ -63,15 +66,41 @@ class TestPackagingActionShowcase(unittest.TestCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertIn("verified assets matches spec.json", ok.stdout)
 
-        bad = subprocess.run(
-            ["bash", "-c", script],
-            cwd=str(ROOT),
-            env=dict(env, MF_MODE="invalid-mode"),
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(bad.returncode, 2)
-        self.assertIn("unsupported markframe action mode", bad.stderr)
+        # Invalid mode, invalid booleans, empty spec, and flag/subcommand injection must all fail closed.
+        for overrides, expected_code, expected_err in (
+            ({"MF_MODE": "invalid-mode"}, 2, "unsupported markframe action mode"),
+            ({"MF_CHECK_LINKS": "TRUE"}, 2, "unsupported markframe check-links"),
+            ({"MF_CHECK_LINKS": "bogus"}, 2, "unsupported markframe check-links"),
+            ({"MF_CLEAN": "yes"}, 2, "unsupported markframe clean"),
+            ({"MF_SPEC": ""}, 2, "must not be empty"),
+            ({"MF_SPEC": "--list-palettes"}, 2, "spec file not found"),
+            ({"MF_SPEC": "--version"}, 2, "spec file not found"),
+            ({"MF_SPEC": "init"}, 2, "spec file not found"),
+        ):
+            bad = subprocess.run(
+                ["bash", "-c", script],
+                cwd=str(ROOT),
+                env=dict(env, **overrides),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bad.returncode, expected_code, f"{overrides}: stdout={bad.stdout!r} stderr={bad.stderr!r}")
+            self.assertIn(expected_err, bad.stderr, f"{overrides}: {bad.stderr!r}")
+
+        # Verify mode must exit 1 on actual SVG drift.
+        with tempfile.TemporaryDirectory() as tmp:
+            drifted_out = Path(tmp) / "assets"
+            drifted_out.mkdir()
+            (drifted_out / "hero.svg").write_text("<svg/>", encoding="utf-8")
+            drift = subprocess.run(
+                ["bash", "-c", script],
+                cwd=str(ROOT),
+                env=dict(env, MF_OUT=str(drifted_out), MF_README=""),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(drift.returncode, 1, drift.stderr)
+            self.assertIn("drift:", drift.stderr)
 
     def test_composite_action_render_mode_roundtrip(self) -> None:
         action_text = (ROOT / "action.yml").read_text(encoding="utf-8")
@@ -111,6 +140,19 @@ class TestPackagingActionShowcase(unittest.TestCase):
             self.assertIn(f'data-panel="{slug}"', index_html)
             self.assertIn(f"./showcase/{slug}/hero.svg", index_html)
             self.assertIn(f"./showcase/{slug}/hero-light.svg", index_html)
+        self.assertTrue((ROOT / "docs" / ".nojekyll").is_file())
+
+        # Raw HTML in before_md must be escaped, never passed through verbatim.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_showcase  # noqa: E402
+
+        escaped_before = build_showcase._markdown_to_html(
+            '<a id="x" onclick="alert(1)"></a>\n<details open ontoggle="alert(1)"><summary>Hi</summary></details>',
+            allow_markframe_html=False,
+        )
+        self.assertNotIn("onclick=\"alert(1)\"", escaped_before)
+        self.assertNotIn("ontoggle=\"alert(1)\"", escaped_before)
+        self.assertIn("&lt;a id=&quot;x&quot;", escaped_before)
 
 
 if __name__ == "__main__":

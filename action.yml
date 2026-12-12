@@ -63,16 +63,34 @@ runs:
         MF_REPO_ROOT: ${{ inputs.repo-root }}
       run: |
         set -euo pipefail
+        if [ -z "$MF_SPEC" ]; then
+          echo "error: markframe 'spec' input must not be empty" >&2
+          exit 2
+        fi
+        case "$MF_CHECK_LINKS" in
+          true|false) ;;
+          *)
+            echo "error: unsupported markframe check-links '$MF_CHECK_LINKS' (expected 'true' or 'false')" >&2
+            exit 2
+            ;;
+        esac
+        case "$MF_CLEAN" in
+          true|false) ;;
+          *)
+            echo "error: unsupported markframe clean '$MF_CLEAN' (expected 'true' or 'false')" >&2
+            exit 2
+            ;;
+        esac
         args=(
-          "$MF_SPEC"
-          -o "$MF_OUT"
-          --asset-prefix "$MF_ASSET_PREFIX"
+          render
+          --out="$MF_OUT"
+          --asset-prefix="$MF_ASSET_PREFIX"
         )
         if [ -n "$MF_README" ]; then
-          args+=(--update-readme "$MF_README")
+          args+=(--update-readme="$MF_README")
         fi
         if [ -n "$MF_REPO_ROOT" ]; then
-          args+=(--repo-root "$MF_REPO_ROOT")
+          args+=(--repo-root="$MF_REPO_ROOT")
         fi
         if [ "$MF_CHECK_LINKS" = "true" ]; then
           args+=(--check-links)
@@ -92,4 +110,5 @@ runs:
             exit 2
             ;;
         esac
+        args+=(-- "$MF_SPEC")
         python3 "${GITHUB_ACTION_PATH}/scripts/render.py" "${args[@]}"
