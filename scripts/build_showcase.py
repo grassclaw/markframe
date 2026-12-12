@@ -31,7 +31,7 @@ SHOWCASE_ITEMS: list[dict[str, str]] = [
         "tagline": "URL transfer CLI & libcurl C library",
         "upstream": "https://curl.se/",
         "repo_label": "curl/curl",
-        "palette_label": "Ocean Slate + Crisp Paper",
+        "palette_label": "Curl Blue #093754 + Curl Green #0F564D",
     },
     {
         "slug": "jq",
@@ -39,7 +39,7 @@ SHOWCASE_ITEMS: list[dict[str, str]] = [
         "tagline": "Lightweight portable C JSON processor",
         "upstream": "https://jqlang.org/",
         "repo_label": "jqlang/jq",
-        "palette_label": "Slate Amber + Warm Paper",
+        "palette_label": "jqlang.org Monochrome + JQ_COLORS",
     },
     {
         "slug": "ripgrep",
@@ -47,7 +47,7 @@ SHOWCASE_ITEMS: list[dict[str, str]] = [
         "tagline": "SIMD recursive regex search in Rust",
         "upstream": "https://github.com/BurntSushi/ripgrep",
         "repo_label": "BurntSushi/ripgrep",
-        "palette_label": "Charcoal Rust + Warm Paper",
+        "palette_label": "rg(1) Terminal Colors (Red · Magenta · Green)",
     },
     {
         "slug": "openssl",
@@ -55,7 +55,7 @@ SHOWCASE_ITEMS: list[dict[str, str]] = [
         "tagline": "TLS, DTLS, QUIC & provider cryptography",
         "upstream": "https://openssl-library.org/",
         "repo_label": "openssl/openssl",
-        "palette_label": "Archival Indigo + Warm Paper",
+        "palette_label": "OpenSSL Crimson #721412 + Neutral Paper",
     },
 ]
 

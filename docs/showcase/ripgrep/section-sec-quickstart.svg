@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="78" viewBox="0 0 860 78" fill="none">
-  <rect x="0.5" y="0.5" width="859" height="77" rx="10" fill="#0f1115" stroke="#303642" stroke-opacity="0.55"/>
+  <rect x="0.5" y="0.5" width="859" height="77" rx="10" fill="#111216" stroke="#343946" stroke-opacity="0.55"/>
   <g transform="translate(20, 14)">
-    <line x1="0" y1="0.5" x2="820" y2="0.5" stroke="#303642" stroke-width="1"/>
-    <rect x="0" y="0" width="24" height="2" fill="#60a5fa"/>
-    <text x="0" y="19" fill="#60a5fa" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="0.8">2.1</text>
-    <text x="820" y="19" text-anchor="end" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600" letter-spacing="0.8">RG(1)</text>
-    <text x="0" y="41" fill="#f3f4f6" font-family="Georgia, 'Times New Roman', serif" font-size="16.5" font-weight="700">Quick Start Recipes</text>
+    <line x1="0" y1="0.5" x2="820" y2="0.5" stroke="#343946" stroke-width="1"/>
+    <rect x="0" y="0" width="24" height="2" fill="#d27be8"/>
+    <text x="0" y="19" fill="#d27be8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="0.8">2.1</text>
+    <text x="820" y="19" text-anchor="end" fill="#8c94a6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600" letter-spacing="0.8">RG(1)</text>
+    <text x="0" y="41" fill="#f2f4f8" font-family="Georgia, 'Times New Roman', serif" font-size="16.5" font-weight="700">Quick Start Recipes</text>
   </g>
 </svg>

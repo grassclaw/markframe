@@ -11,35 +11,43 @@ stock Markdown or `shields.io` badge soup.
 
 ## Core Design Rules
 
-1. **Self-hosted SVGs only.** Commit generated SVGs under `./assets/` in the target repo.
+1. **Match the project's real brand -- never rebrand it.** Before choosing any palette or accent color, resolve the repository's real identity in strict priority order:
+   1. **In-repo brand assets and CSS tokens first** (`brand/`, `assets/`, `tokens.css`, `theme.css`, `globals.css`, `docs/` CSS, or `brand/theme.json`). Run `markframe init <repo>` (which auto-discovers local SVG marks and CSS token files) or `markframe theme --from-css <file> --dual -o theme.json`.
+   2. **Official website or published brand guidelines second** (e.g. `curl.se/logo` `#093754` / `#0F564D`; OpenSSL `#721412`).
+   3. **Tool-native visual conventions third** when no formal brand exists (e.g. `jqlang.org` monochrome + `JQ_COLORS`, or `rg` terminal output colors).
+   4. **Neutral fallback last** (`github-slate` + `warm-paper`) only when the repo truly has no existing visual identity.
+   Keep dark (`palette_overrides`) and light (`light_palette_overrides`) modes inside the **same brand hue family** at WCAG AA contrast (`>= 4.5:1`), and never copy or alter third-party trademarked logos without permission (use a typographic `hero.wordmark` lockup instead).
+2. **Lead with the project name at the top.** For project READMEs, set `hero.wordmark` (rendered beside `hero.mark` or as a top-left accent-bar lockup when `mark` is omitted) so readers immediately see the project name above the fold.
+3. **Self-hosted SVGs only.** Commit generated SVGs under `./assets/` in the target repo.
    Never depend on third-party stat cards (e.g. Vercel widgets) or external badge servers
    that rate-limit, time out, or clash with the layout.
-2. **Restraint beats banner soup.** Keep display headlines crisp solid foreground text
+4. **Restraint beats banner soup.** Keep display headlines crisp solid foreground text
    (white on dark, ink on light). Reserve multi-stop gradients for 2-3px structural
    hairlines and thin schematic borders -- not noisy text fills or oversized banners.
-3. **Never duplicate GitHub chrome.** On a profile README, the left sidebar already shows
+5. **Never duplicate GitHub chrome.** On a profile README, the left sidebar already shows
    the avatar, name, and handle. Open straight into the positioning headline.
-4. **GitHub-safe SVG only.** Pure SVG geometry (`rect`, `circle`, `line`, `polygon`,
+6. **GitHub-safe SVG only.** Pure SVG geometry (`rect`, `circle`, `line`, `polygon`,
    `text`, `linearGradient`, `radialGradient`, `pattern`, `clipPath`) and standard system
    font stacks. Never emit `<script>`, `<foreignObject>`, inline event handlers, or
    external `@import` URLs.
-5. **Prevent 2-column card wrap.** In GitHub Markdown, place two bento cards per row using
+7. **Prevent 2-column card wrap.** In GitHub Markdown, place two bento cards per row using
    `width="48.8%"` separated by `&nbsp;` inside `<p align="center">` so desktop viewports
    never wrap pairs onto stacked single lines.
-6. **Keep links real and accessible.** Every clickable card gets an `<a>` wrapper and
-   meaningful `alt` text; keep individual secondary links (speaking, publications,
-   companions) as real HTML/Markdown links in a compact footer.
+8. **Keep links real and accessible.** Every clickable card gets an `<a>` wrapper and
+   meaningful `alt` text; use `section` blocks with `"level": 1 | 2 | 3` and `"anchor"`
+   so `#anchor` nav pills jump straight to styled headings; keep secondary links as real
+   HTML/Markdown links in a compact footer.
 
 ## Workflow
 
-1. **Scaffold deterministically first (zero AI boilerplate).**
-   - Extract shared org tokens once if a brand CSS file exists:
-     `python3 scripts/render.py theme --from-css tokens.css -o theme.json`
-   - Scaffold a valid starter `spec.json` from repo manifests, README headings, docs, and brand marks:
-     `python3 scripts/render.py init /path/to/repo --extends ../theme.json`
-     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`).
-   - Reference `"$schema"` ([spec.schema.json](spec.schema.json)) for editor validation, and use plain strings (or `"auto_wrap": true`) for subtitles, card descriptions, and feature pillar bodies so `render.py` wraps lines deterministically using proportional glyph metrics instead of manual char counting.
-   - Optionally set `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules and native GitHub `<picture>` light/dark switching.
+1. **Extract brand tokens and scaffold deterministically first (zero AI guesswork).**
+   - Extract shared dark+light org tokens once if a brand CSS file exists:
+     `markframe theme --from-css tokens.css --dual -o theme.json`
+   - Scaffold a valid starter `spec.json` from repo manifests, README headings, docs, local brand SVG marks, and discovered CSS token files (`--from-css` optional override):
+     `markframe init /path/to/repo --extends ../theme.json`
+     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`; without `--extends`, `markframe init` automatically checks for `brand/theme.json` and common CSS token files in the repo).
+   - Reference `"$schema"` ([spec.schema.json](spec.schema.json)) for editor validation, and use plain strings (or `"auto_wrap": true`) for subtitles, card descriptions, and feature pillar bodies so `markframe` wraps lines deterministically using proportional glyph metrics instead of manual char counting.
+   - Pair `"light_palette": "warm-paper"` (with brand-matched `"light_palette_overrides"`) so GitHub switches dark and light `<picture>` modules natively.
 2. **Polish copy only where needed.** Refine the headline, subtitle, schematic labels, or showcase card prose while keeping real verified repo links.
 3. **Render, prune orphans, and verify:**
    ```bash
@@ -94,11 +102,11 @@ stock Markdown or `shields.io` badge soup.
   - `ticker` (`820px` inner compact `44–58px` tabular mono telemetry bar): optional `eyebrow`/`meta` do not collide; per column, `label` + `delta`, `18px` mono `value`, and optional `detail` fit inside the column span after the `2px` accent tick.
   - `tiles` (`820px` inner / `860px` canvas recessed tiles, `12px` gaps): optional `32px` header `eyebrow`/`meta` fit within `792px`; per tile (`tile_w - 28px`), `label` + `delta`, `22px` serif `value`, and `detail` fit cleanly; optional `caption` `<= 820px`.
   - `boxed` (`860px` legacy framed card, 2–5 tiles across `804px`): optional `eyebrow` `<= 804px`; each tile's `label`, `value`, and `detail` `<= card_w - 28px`.
-- Section divider (`monograph`, `ledger`, `strip`, `boxed`, `native`, default `boxed`):
-  - `monograph` (`820px` inner / `860px` canvas booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; `21px` serif `title` `<= 820px`.
-  - `ledger` (`820px` inner ultra-compact `34–40px` inline rule): optional `eyebrow` `<= 820px`, optional `index` (`<= 80px`), `17px` sans `title` + `index` do not collide with right `meta` (`<= 300px`, `24px` minimum gutter).
-  - `strip` (`820px` inner recessed `44–52px` band + inset accent bar): optional `index` `<= 44px`, optional hairline `meta` pill `<= 280px`; `eyebrow` and `15.5px` sans `title` fit within the remaining span.
-  - `boxed` (`860 × 62` legacy ribbon): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`; `eyebrow` and `title` fit without colliding with `meta`.
+- Section divider (`monograph`, `ledger`, `strip`, `boxed`, `native`, default `boxed`; optional `"level": 1 | 2 | 3` for H1/H2/H3 scale, default `2`; optional `"anchor"` slug emitting `<a id="..."></a>`):
+  - `monograph` (`820px` inner / `860px` canvas booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; serif `title` (`26px` H1 / `21px` H2 / `16.5px` H3) `<= 820px`.
+  - `ledger` (`820px` inner compact inline rule): optional `eyebrow` `<= 820px`, optional `index` (`<= 80px`), sans `title` (`21px` H1 / `17px` H2 / `14px` H3) + `index` do not collide with right `meta` (`<= 300px`, `24px` minimum gutter).
+  - `strip` (`820px` inner recessed band + inset accent bar): optional `index` `<= 44px`, optional hairline `meta` pill `<= 280px`; `eyebrow` and sans `title` (`19px` H1 / `15.5px` H2 / `13.5px` H3) fit within the remaining span.
+  - `boxed` (`860px` legacy ribbon, `70px` H1 / `62px` H2 / `52px` H3): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`; `eyebrow` and `title` fit without colliding with `meta`.
 - Architecture diagram (`schematic`, `layers`, `boxed`, `auto`, `native`):
   - `schematic` (`820px` inner / `860px` canvas monograph flow, 2–5 linear stages across `820px` with `40px`/`64px` arrow gaps): header `title` and `meta` do not collide; each node's `title`, `sub`/`sub1`/`sub2` `<= node_w - 22px`; optional `arrow_label` `<= gap - 6px`; optional `status` and `caption` fit within `820px`.
   - `layers` (`820px` inner recessed architectural stack, 2–4 tiers, 1–6 component chips per tier): left column (`160–240px`) fits `label` and `sub`; optional right `tag` pill `<= 180px`; each chip fits `item_w - 14px`.

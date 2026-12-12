@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="422" height="158" viewBox="0 0 422 158" fill="none">
-  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#0c2033" stroke="#1e4266"/>
-  <circle cx="27" cy="26" r="4" fill="#34d399"/>
-  <text x="39" y="30" fill="#34d399" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">LIBRARY  ·  EMBEDDABLE</text>
-  <text x="398" y="31" text-anchor="end" fill="#7597b5" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
+  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#092b42" stroke="#1d5370"/>
+  <circle cx="27" cy="26" r="4" fill="#4ec2a8"/>
+  <text x="39" y="30" fill="#4ec2a8" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">LIBRARY  ·  EMBEDDABLE</text>
+  <text x="398" y="31" text-anchor="end" fill="#87a8ba" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
 
-  <text x="22" y="57" fill="#eef6fc" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">libcurl C API</text>
-  <text x="22" y="80" fill="#a6c2d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Thread-safe easy and multi interfaces powering</text>
-  <text x="22" y="98" fill="#a6c2d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">language bindings, cars, routers, and browsers.</text>
+  <text x="22" y="57" fill="#eef5f8" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">libcurl C API</text>
+  <text x="22" y="80" fill="#afc7d4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Thread-safe easy and multi interfaces powering</text>
+  <text x="22" y="98" fill="#afc7d4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">language bindings, cars, routers, and browsers.</text>
 
-  <line x1="22" y1="126" x2="400" y2="126" stroke="#1e4266" stroke-width="1"/>
-  <text x="22" y="144" fill="#7597b5" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">MULTI-PLATFORM  ·  IPV6 READY</text>
+  <line x1="22" y1="126" x2="400" y2="126" stroke="#1d5370" stroke-width="1"/>
+  <text x="22" y="144" fill="#87a8ba" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">MULTI-PLATFORM  ·  IPV6 READY</text>
 </svg>

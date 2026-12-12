@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="220" viewBox="0 0 860 220" fill="none">
   <rect x="0.5" y="0.5" width="859" height="219" rx="10" fill="#0d1117" stroke="#30363d" stroke-opacity="0.55"/>
   <g transform="translate(20, 16)">
-    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#1c222b" stroke="#30363d"/>
-    <text x="14" y="21" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
+    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#1b212a" stroke="#30363d"/>
+    <text x="14" y="21" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
     <text x="28" y="21" fill="#b1bac4" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">SH · QUERY AND RESHAPE JSON IN ONE PIPE</text>
-    <rect x="697.5" y="6.5" width="110" height="21" rx="10.5" fill="#161b22" stroke="#30363d"/>
+    <rect x="697.5" y="6.5" width="110" height="21" rx="10.5" fill="#141920" stroke="#30363d"/>
     <text x="752.5" y="20.5" text-anchor="middle" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">JQ · ZERO DEPS</text>
-    <text x="14" y="61" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="14" y="61" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
     <text x="30" y="61" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#f0f6fc" font-weight="600">echo</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#3fb950">'[{&quot;name&quot;:&quot;api&quot;,&quot;ok&quot;:true},{&quot;name&quot;:&quot;worker&quot;,&quot;ok&quot;:false}]'</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#8b949e">|</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc" font-weight="600">jq</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#58a6ff">-r</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#3fb950">'.[]</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#8b949e">|</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc" font-weight="600">select(.ok)</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#8b949e">|</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc" font-weight="600">.name'</tspan></text>
     <text x="14" y="85" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
     <text x="30" y="85" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">api</text>
     <line x1="14" y1="94.5" x2="806" y2="94.5" stroke="#30363d" stroke-opacity="0.55" stroke-width="1"/>
-    <text x="14" y="119" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
-    <text x="30" y="119" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#f0f6fc" font-weight="600">jq</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#58a6ff">-c</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#3fb950">'{count:</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">length,</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">names:</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">map(.name)}'</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f59e0b">services.json</tspan></text>
-    <text x="14" y="143" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
-    <text x="30" y="143" fill="#f59e0b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">{&quot;count&quot;:2,&quot;names&quot;:[&quot;api&quot;,&quot;worker&quot;]}</text>
+    <text x="14" y="119" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="119" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#f0f6fc" font-weight="600">jq</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#58a6ff">-c</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#3fb950">'{count:</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">length,</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">names:</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#f0f6fc">map(.name)}'</tspan><tspan fill="#f0f6fc">&#160;</tspan><tspan fill="#3fb950">services.json</tspan></text>
+    <text x="14" y="143" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="143" fill="#3fb950" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">{&quot;count&quot;:2,&quot;names&quot;:[&quot;api&quot;,&quot;worker&quot;]}</text>
     <line x1="0" y1="156.5" x2="820" y2="156.5" stroke="#30363d" stroke-width="1"/>
     <text x="14" y="178" fill="#8b949e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">SESSION 1 — EXTRACT FIELDS, FILTER OBJECTS, AND EMIT RAW STRINGS</text>
   </g>

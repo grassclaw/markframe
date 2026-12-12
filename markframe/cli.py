@@ -3784,22 +3784,33 @@ def _parse_css_var_call(val: str) -> tuple[str, str | None] | None:
     return name.lower(), fallback
 
 
-def _strip_light_theme_css_blocks(css_text: str) -> str:
-    """Remove [data-theme='light'], .light, and prefers-color-scheme: light blocks."""
-    out: list[str] = []
+_LIGHT_THEME_SEL_RE = re.compile(
+    r"(?:prefers-color-scheme\s*:\s*light(?![A-Za-z0-9_-])"
+    r"|data-theme\s*=\s*['\"]?light['\"]?"
+    r"|\.(?:light|theme-light)(?![A-Za-z0-9_-]))",
+    re.IGNORECASE,
+)
+_DARK_THEME_SEL_RE = re.compile(
+    r"(?:prefers-color-scheme\s*:\s*dark(?![A-Za-z0-9_-])"
+    r"|data-theme\s*=\s*['\"]?dark['\"]?"
+    r"|\.(?:dark|theme-dark)(?![A-Za-z0-9_-]))",
+    re.IGNORECASE,
+)
+
+
+def _partition_css_blocks(css_text: str) -> tuple[str, str, str]:
+    """Partition comment-stripped CSS into (unscoped, dark_scoped, light_scoped) fragments."""
+    unscoped: list[str] = []
+    dark_parts: list[str] = []
+    light_parts: list[str] = []
     i = 0
     n = len(css_text)
-    light_sel_re = re.compile(
-        r"(?:prefers-color-scheme\s*:\s*light|data-theme\s*=\s*['\"]?light['\"]?|\.light\b|\.theme-light\b)",
-        re.IGNORECASE,
-    )
     while i < n:
         brace = css_text.find("{", i)
         if brace == -1:
-            out.append(css_text[i:])
+            unscoped.append(css_text[i:])
             break
         prelude = css_text[i:brace]
-        # Walk balanced braces to find end of this block.
         depth = 1
         j = brace + 1
         while j < n and depth > 0:
@@ -3808,34 +3819,44 @@ def _strip_light_theme_css_blocks(css_text: str) -> str:
             elif css_text[j] == "}":
                 depth -= 1
             j += 1
-        if light_sel_re.search(prelude):
-            i = j
-            continue
-        out.append(prelude)
-        out.append("{")
-        out.append(_strip_light_theme_css_blocks(css_text[brace + 1 : j - 1]))
-        out.append("}")
+        body = css_text[brace + 1 : j - 1] if depth == 0 else css_text[brace + 1 : j]
+        is_light = bool(_LIGHT_THEME_SEL_RE.search(prelude))
+        is_dark = bool(_DARK_THEME_SEL_RE.search(prelude))
+        if is_light and not is_dark:
+            light_parts.append(body)
+        elif is_dark and not is_light:
+            dark_parts.append(body)
+        else:
+            if "{" in body:
+                u_inner, d_inner, l_inner = _partition_css_blocks(body)
+                if u_inner:
+                    unscoped.append(u_inner)
+                if d_inner:
+                    dark_parts.append(d_inner)
+                if l_inner:
+                    light_parts.append(l_inner)
+            else:
+                unscoped.append(body)
         i = j
-    return "".join(out)
+    return "\n".join(unscoped), "\n".join(dark_parts), "\n".join(light_parts)
 
 
-def extract_palette_from_css(
-    css_text: str,
-    base_palette: str = "spectral-navy",
-) -> dict[str, Any]:
-    """Deterministically extract a Markframe theme JSON from CSS custom properties."""
-    if base_palette not in PALETTES:
-        valid = ", ".join(sorted(PALETTES))
-        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
-    cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
-    if base_palette != "warm-paper":
-        cleaned = _strip_light_theme_css_blocks(cleaned)
+def _parse_css_vars(css_fragment: str) -> dict[str, str]:
     raw_vars: dict[str, str] = {}
-    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+)(?:;|(?=\s*\}))", cleaned):
+    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+)(?:;|(?=\s*\}|$))", css_fragment):
         raw_vars[m.group(1).strip().lower()] = m.group(2).strip()
+    return raw_vars
 
+
+def _resolve_css_vars(
+    raw_vars: dict[str, str],
+    *,
+    allowed_names: set[str] | None = None,
+) -> dict[str, str]:
     resolved_colors: dict[str, str] = {}
     for name, val in raw_vars.items():
+        if allowed_names is not None and name not in allowed_names:
+            continue
         target_val = val
         for _ in range(6):
             parsed_var = _parse_css_var_call(target_val)
@@ -3851,18 +3872,130 @@ def extract_palette_from_css(
         color = normalize_css_color(target_val)
         if color:
             resolved_colors[name] = color
-
     overrides: dict[str, str] = {}
     for token, aliases in CSS_TOKEN_ALIASES.items():
         for alias in aliases:
             if alias in resolved_colors:
                 overrides[token] = resolved_colors[alias]
                 break
+    return overrides
 
+
+def _hex_luminance(hex_color: str) -> float:
+    """Compute WCAG 2.1 relative luminance for a 6-digit hex color."""
+    r = int(hex_color[1:3], 16) / 255.0
+    g = int(hex_color[3:5], 16) / 255.0
+    b = int(hex_color[5:7], 16) / 255.0
+
+    def _lin(c: float) -> float:
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def _is_light_preset(palette_name: str) -> bool:
+    return _hex_luminance(PALETTES[palette_name]["bg"]) > 0.45
+
+
+def _looks_light_palette(overrides: dict[str, str]) -> bool:
+    surf = overrides.get("bg") or overrides.get("card")
+    if surf:
+        return _hex_luminance(surf) > 0.45
+    fg = overrides.get("fg")
+    if fg:
+        return _hex_luminance(fg) < 0.35
+    return False
+
+
+def _looks_dark_palette(overrides: dict[str, str]) -> bool:
+    surf = overrides.get("bg") or overrides.get("card")
+    if surf:
+        return _hex_luminance(surf) <= 0.45
+    fg = overrides.get("fg")
+    if fg:
+        return _hex_luminance(fg) >= 0.55
+    return False
+
+
+def extract_palette_from_css(
+    css_text: str,
+    base_palette: str = "spectral-navy",
+) -> dict[str, Any]:
+    """Deterministically extract a Markframe theme JSON from CSS custom properties."""
+    if base_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
+    cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    unscoped_css, dark_css, light_css = _partition_css_blocks(cleaned)
+    raw_vars = _parse_css_vars(unscoped_css)
+    if _is_light_preset(base_palette):
+        raw_vars.update(_parse_css_vars(light_css))
+    else:
+        raw_vars.update(_parse_css_vars(dark_css))
+    overrides = _resolve_css_vars(raw_vars)
     theme: dict[str, Any] = {"palette": base_palette}
     if overrides:
         theme["palette_overrides"] = overrides
     return theme
+
+
+def extract_dual_palette_from_css(
+    css_text: str,
+    base_palette: str = "spectral-navy",
+    light_palette: str = "warm-paper",
+) -> dict[str, Any]:
+    """Extract dark and/or light Markframe theme overrides safely from CSS custom properties."""
+    if base_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
+    if light_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown light palette {light_palette!r}; expected one of: {valid}")
+    if _is_light_preset(base_palette):
+        raise ValueError(f"dual CSS extraction requires a dark base palette, got light palette {base_palette!r}")
+    if not _is_light_preset(light_palette):
+        raise ValueError(f"dual CSS extraction requires a light palette for --light-base, got dark palette {light_palette!r}")
+
+    cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    unscoped_css, dark_css, light_css = _partition_css_blocks(cleaned)
+    base_vars = _parse_css_vars(unscoped_css)
+    dark_only_vars = _parse_css_vars(dark_css)
+    light_only_vars = _parse_css_vars(light_css)
+
+    base_ov = _resolve_css_vars(base_vars)
+    base_is_light = bool(base_ov) and _looks_light_palette(base_ov)
+
+    dark_ov: dict[str, str] = {}
+    if dark_only_vars:
+        merged_dark = {**base_vars, **dark_only_vars}
+        if base_is_light:
+            cand_dark = _resolve_css_vars(merged_dark, allowed_names=set(dark_only_vars.keys()))
+        else:
+            cand_dark = _resolve_css_vars(merged_dark)
+        if cand_dark and not _looks_light_palette(cand_dark):
+            dark_ov = cand_dark
+    elif base_ov and not base_is_light:
+        dark_ov = base_ov
+
+    light_ov: dict[str, str] = {}
+    if light_only_vars:
+        merged_light = {**base_vars, **light_only_vars}
+        if base_is_light:
+            cand_light = _resolve_css_vars(merged_light)
+        else:
+            cand_light = _resolve_css_vars(merged_light, allowed_names=set(light_only_vars.keys()))
+        if cand_light and not _looks_dark_palette(cand_light):
+            light_ov = cand_light
+    elif base_ov and base_is_light:
+        light_ov = base_ov
+
+    out: dict[str, Any] = {"palette": base_palette}
+    if dark_ov:
+        out["palette_overrides"] = dark_ov
+    if light_ov:
+        out["light_palette"] = light_palette
+        out["light_palette_overrides"] = light_ov
+    return out
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -4155,13 +4288,21 @@ def _detect_repo_metadata(repo_dir: Path) -> dict[str, Any]:
     }
 
 
+def _is_within_dir(path: Path, root: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        return False
+
+
 def _discover_brand_mark(repo_dir: Path) -> tuple[Path, bool] | None:
-    """Find a valid non-generated brand mark SVG in brand/ or assets/."""
+    """Find a valid non-generated brand mark SVG in brand/ or assets/ within repo_dir."""
+    resolved_repo = repo_dir.resolve()
     candidates: list[Path] = []
-    for folder in (repo_dir / "brand", repo_dir / "assets"):
-        if folder.is_dir():
+    for folder in (resolved_repo / "brand", resolved_repo / "assets"):
+        if folder.is_dir() and _is_within_dir(folder, resolved_repo):
             for svg in sorted(folder.glob("*.svg")):
-                if not is_managed_svg_name(svg.name):
+                if not is_managed_svg_name(svg.name) and _is_within_dir(svg, resolved_repo):
                     candidates.append(svg)
     for svg in candidates:
         try:
@@ -4187,11 +4328,117 @@ def _discover_brand_mark(repo_dir: Path) -> tuple[Path, bool] | None:
     return None
 
 
+_BRAND_CSS_CANDIDATES: tuple[str, ...] = (
+    "brand/tokens.css",
+    "brand/theme.css",
+    "brand/brand.css",
+    "tokens.css",
+    "theme.css",
+    "brand.css",
+    "globals.css",
+    "styles/tokens.css",
+    "styles/theme.css",
+    "styles/globals.css",
+    "app/globals.css",
+    "src/styles/tokens.css",
+    "src/styles/theme.css",
+    "src/styles/globals.css",
+    "src/index.css",
+    "src/app/globals.css",
+    "assets/tokens.css",
+    "assets/theme.css",
+    "docs/tokens.css",
+    "docs/theme.css",
+)
+
+_MARKFRAME_THEME_REQUIRED_ANY = frozenset(
+    {"palette", "palette_overrides", "light_palette", "light_palette_overrides", "extends"}
+)
+_MARKFRAME_THEME_ALLOWED_KEYS = frozenset(
+    {
+        "$schema",
+        "extends",
+        "palette",
+        "palette_overrides",
+        "light_palette",
+        "light_palette_overrides",
+        "surface",
+        "diagram_preference",
+        "auto_wrap",
+        "hero",
+    }
+)
+
+
+def _extract_css_for_palette(css_text: str, base_palette: str) -> dict[str, Any]:
+    if _is_light_preset(base_palette):
+        return extract_palette_from_css(css_text, base_palette=base_palette)
+    return extract_dual_palette_from_css(css_text, base_palette=base_palette)
+
+
+def _discover_brand_css(repo_dir: Path, base_palette: str = "spectral-navy") -> tuple[Path, dict[str, Any]] | None:
+    """Find the first canonical CSS token stylesheet inside repo_dir yielding Markframe palette overrides."""
+    resolved_repo = repo_dir.resolve()
+    for rel in _BRAND_CSS_CANDIDATES:
+        candidate = resolved_repo / rel
+        if not candidate.is_file() or not _is_within_dir(candidate, resolved_repo):
+            continue
+        try:
+            if candidate.stat().st_size > 262_144:
+                continue
+            css_text = candidate.read_text(encoding="utf-8", errors="ignore")
+            extracted = _extract_css_for_palette(css_text, base_palette=base_palette)
+        except (OSError, ValueError):
+            continue
+        if extracted.get("palette_overrides") or extracted.get("light_palette_overrides"):
+            return candidate, extracted
+    return None
+
+
+def _discover_brand_theme(repo_dir: Path, spec_out: Path | None) -> str | None:
+    """Find a valid Markframe brand/theme.json inside repo_dir and return its relative path from spec_out."""
+    resolved_repo = repo_dir.resolve()
+    candidate = resolved_repo / "brand" / "theme.json"
+    if not candidate.is_file() or not _is_within_dir(candidate, resolved_repo):
+        return None
+    resolved_cand = candidate.resolve()
+    if spec_out is not None:
+        resolved_out = spec_out.resolve()
+        if resolved_out == resolved_cand:
+            return None
+        if not _is_within_dir(resolved_out.parent, resolved_repo):
+            return None
+    try:
+        raw_data = json.loads(resolved_cand.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(raw_data, dict):
+        return None
+    keys = set(raw_data.keys())
+    if not (keys & _MARKFRAME_THEME_REQUIRED_ANY) or not keys.issubset(_MARKFRAME_THEME_ALLOWED_KEYS):
+        return None
+    try:
+        loaded = load_spec(resolved_cand)
+        resolve_palette(loaded)
+        if loaded.get("light_palette") is not None:
+            resolve_palette(loaded, palette_key="light_palette", overrides_key="light_palette_overrides")
+        if validate_layout(loaded):
+            return None
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    spec_dir = spec_out.resolve().parent if spec_out is not None else resolved_repo
+    try:
+        return Path(os.path.relpath(resolved_cand, spec_dir)).as_posix()
+    except ValueError:
+        return None
+
+
 def scaffold_spec_from_repo(
     repo_dir: Path,
     palette: str = "spectral-navy",
     extends: str | None = None,
     spec_out: Path | None = None,
+    from_css: Path | None = None,
 ) -> dict[str, Any]:
     """Deterministically build a layout- and link-valid starter spec.json from a repo."""
     resolved_repo = repo_dir.resolve()
@@ -4394,10 +4641,25 @@ def scaffold_spec_from_repo(
     spec: dict[str, Any] = {
         "$schema": "https://raw.githubusercontent.com/grassclaw/markframe/main/spec.schema.json",
     }
+    if extends and from_css is not None:
+        raise ValueError("--extends and --from-css are mutually exclusive")
     if extends:
         spec["extends"] = extends
+    elif from_css is not None:
+        css_text = from_css.read_text(encoding="utf-8")
+        extracted = _extract_css_for_palette(css_text, base_palette=palette)
+        spec.update(extracted)
     else:
-        spec["palette"] = palette
+        auto_theme = _discover_brand_theme(resolved_repo, spec_out)
+        if auto_theme:
+            spec["extends"] = auto_theme
+        else:
+            auto_css = _discover_brand_css(resolved_repo, base_palette=palette)
+            if auto_css is not None:
+                _, extracted = auto_css
+                spec.update(extracted)
+            else:
+                spec["palette"] = palette
     spec["hero"] = hero
     if nav:
         spec["nav"] = nav
@@ -5198,6 +5460,11 @@ def cmd_init(argv: list[str]) -> int:
     )
     parser.add_argument("--palette", default="spectral-navy", help="Built-in palette name (default: spectral-navy).")
     parser.add_argument("--extends", default=None, help="Optional relative path to a shared theme JSON.")
+    parser.add_argument(
+        "--from-css",
+        default=None,
+        help="Optional CSS file containing :root custom properties to extract project brand colors from.",
+    )
     parser.add_argument("--force", action="store_true", help="Overwrite existing spec.json if present.")
     parser.add_argument("--render", action="store_true", help="Immediately render SVGs with --check after scaffolding.")
     parser.add_argument(
@@ -5211,20 +5478,53 @@ def cmd_init(argv: list[str]) -> int:
     if not repo_dir.is_dir():
         print(f"error: repository directory not found: {repo_dir}", file=sys.stderr)
         return 2
+    if args.extends and args.from_css:
+        print("error: --extends and --from-css cannot be combined", file=sys.stderr)
+        return 2
     if args.palette not in PALETTES and not args.extends:
         valid = ", ".join(sorted(PALETTES))
         print(f"error: unknown palette {args.palette!r}; expected one of: {valid}", file=sys.stderr)
         return 2
+    from_css_path: Path | None = None
+    if args.from_css:
+        from_css_path = Path(args.from_css)
+        if not from_css_path.is_file():
+            print(f"error: CSS file not found: {from_css_path}", file=sys.stderr)
+            return 2
 
     spec_out = Path(args.out) if args.out else (repo_dir / "brand" / "readme" / "spec.json")
     if spec_out.exists() and not args.force:
         print(f"error: {spec_out} already exists (pass --force to overwrite)", file=sys.stderr)
         return 1
 
-    spec = scaffold_spec_from_repo(repo_dir, palette=args.palette, extends=args.extends, spec_out=spec_out)
+    try:
+        spec = scaffold_spec_from_repo(
+            repo_dir,
+            palette=args.palette,
+            extends=args.extends,
+            spec_out=spec_out,
+            from_css=from_css_path,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     spec_out.parent.mkdir(parents=True, exist_ok=True)
     spec_out.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
     print(f"scaffolded {spec_out}")
+    if from_css_path is not None:
+        dark_n = len(spec.get("palette_overrides") or {})
+        light_n = len(spec.get("light_palette_overrides") or {})
+        if dark_n or light_n:
+            print(f"extracted brand CSS from {from_css_path} ({dark_n} dark, {light_n} light token override(s))")
+        else:
+            print(f"warning: no recognized Markframe CSS tokens found in {from_css_path}", file=sys.stderr)
+    elif not args.extends:
+        if "extends" in spec:
+            print(f"detected shared brand theme: {spec['extends']}")
+        elif spec.get("palette_overrides") or spec.get("light_palette_overrides"):
+            dark_n = len(spec.get("palette_overrides") or {})
+            light_n = len(spec.get("light_palette_overrides") or {})
+            print(f"detected repo brand CSS ({dark_n} dark, {light_n} light token override(s))")
 
     if args.render:
         try:
@@ -5267,16 +5567,47 @@ def cmd_theme(argv: list[str]) -> int:
         default="spectral-navy",
         help="Built-in base palette to inherit unmatched tokens from (default: spectral-navy).",
     )
+    parser.add_argument(
+        "--dual",
+        action="store_true",
+        help="Extract both dark and light overrides (protecting dark SVGs from light-only stylesheets).",
+    )
+    parser.add_argument(
+        "--light-base",
+        default=None,
+        help="Built-in light palette used with --dual (default: warm-paper).",
+    )
     parser.add_argument("-o", "--out", default=None, help="Optional output path for theme JSON (prints to stdout if omitted).")
     args = parser.parse_args(argv)
+
+    if args.light_base is not None and not args.dual:
+        print("error: --light-base requires --dual", file=sys.stderr)
+        return 2
+    if args.base not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        print(f"error: unknown base palette {args.base!r}; expected one of: {valid}", file=sys.stderr)
+        return 2
+    light_base = args.light_base if args.light_base is not None else "warm-paper"
+    if args.dual and light_base not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        print(f"error: unknown light palette {light_base!r}; expected one of: {valid}", file=sys.stderr)
+        return 2
 
     css_path = Path(args.from_css)
     if not css_path.is_file():
         print(f"error: CSS file not found: {css_path}", file=sys.stderr)
         return 2
     try:
-        theme = extract_palette_from_css(css_path.read_text(encoding="utf-8"), base_palette=args.base)
-    except ValueError as exc:
+        css_text = css_path.read_text(encoding="utf-8")
+        if args.dual:
+            theme = extract_dual_palette_from_css(
+                css_text,
+                base_palette=args.base,
+                light_palette=light_base,
+            )
+        else:
+            theme = extract_palette_from_css(css_text, base_palette=args.base)
+    except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -5285,7 +5616,12 @@ def cmd_theme(argv: list[str]) -> int:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(rendered_json, encoding="utf-8")
-        print(f"wrote {out_path} ({len(theme.get('palette_overrides', {}))} token override(s))")
+        dark_n = len(theme.get("palette_overrides") or {})
+        light_n = len(theme.get("light_palette_overrides") or {})
+        if args.dual:
+            print(f"wrote {out_path} ({dark_n} dark, {light_n} light token override(s))")
+        else:
+            print(f"wrote {out_path} ({dark_n} token override(s))")
     else:
         sys.stdout.write(rendered_json)
     return 0
