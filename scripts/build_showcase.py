@@ -22,7 +22,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from markframe import __version__  # noqa: E402
-from markframe.cli import build_from_spec, load_spec, verify_from_spec  # noqa: E402
+from markframe.cli import build_from_spec, github_heading_slug, load_spec, verify_from_spec  # noqa: E402
 
 SHOWCASE_ITEMS: list[dict[str, str]] = [
     {
@@ -122,7 +122,11 @@ def _render_inline_md(text: str) -> str:
     return escaped
 
 
-def _markdown_to_html(md: str) -> str:
+_SAFE_ANCHOR_LINE_RE = re.compile(r'^<a id="([a-z0-9][a-z0-9_-]*)"></a>$')
+_SAFE_SUMMARY_LINE_RE = re.compile(r"^<summary>([^<>]+)</summary>$")
+
+
+def _markdown_to_html(md: str, *, allow_markframe_html: bool = False) -> str:
     """Convert the controlled showcase README / before.md subset cleanly to HTML."""
     lines = md.splitlines()
     out: list[str] = []
@@ -144,20 +148,38 @@ def _markdown_to_html(md: str) -> str:
             i += 1
             continue
 
-        # Pass through rendered <a id="..."></a>, <p align="center">, and <details> HTML emitted by markframe.
-        if stripped.startswith("<a id=") or stripped.startswith("<p ") or stripped.startswith("<p>") or stripped.startswith("<details") or stripped.startswith("</details") or stripped.startswith("<summary"):
-            close_list()
-            block_lines = [line]
-            if stripped.startswith("<p"):
-                while i + 1 < len(lines) and "</p>" not in lines[i]:
-                    i += 1
-                    block_lines.append(lines[i])
-                out.append("\n".join(block_lines))
+        # Pass through strictly validated Markframe-rendered HTML blocks only for rendered `after` panes.
+        if allow_markframe_html:
+            m_anchor = _SAFE_ANCHOR_LINE_RE.fullmatch(stripped)
+            if m_anchor:
+                close_list()
+                anchor_id = m_anchor.group(1)
+                out.append(f'<span class="mf-anchor" data-mf-anchor="{anchor_id}"></span>')
                 i += 1
                 continue
-            out.append(line)
-            i += 1
-            continue
+            if stripped == '<p align="center">':
+                close_list()
+                block_lines = [line]
+                while i + 1 < len(lines) and lines[i].strip() != "</p>":
+                    i += 1
+                    block_lines.append(lines[i])
+                block_str = "\n".join(block_lines)
+                if re.search(r"<script\b|\bon[a-z]+\s*=", block_str, re.IGNORECASE):
+                    raise ValueError("unsafe HTML attribute or script detected in rendered showcase block")
+                out.append(block_str)
+                i += 1
+                continue
+            if stripped in ("<details>", "</details>"):
+                close_list()
+                out.append(stripped)
+                i += 1
+                continue
+            m_sum = _SAFE_SUMMARY_LINE_RE.fullmatch(stripped)
+            if m_sum:
+                close_list()
+                out.append(f"<summary>{html.escape(m_sum.group(1))}</summary>")
+                i += 1
+                continue
 
         # Fenced code block.
         if stripped.startswith("```"):
@@ -190,8 +212,9 @@ def _markdown_to_html(md: str) -> str:
             close_list()
             level = len(m_h.group(1))
             title = m_h.group(2).strip()
-            anchor = re.sub(r"[^a-z0-9\- ]+", "", title.lower()).strip().replace(" ", "-")
-            out.append(f'<h{level} id="{html.escape(anchor, quote=True)}">{_render_inline_md(title)}</h{level}>')
+            anchor = github_heading_slug(title)
+            anchor_attr = f' data-mf-anchor="{html.escape(anchor, quote=True)}"' if anchor else ""
+            out.append(f"<h{level}{anchor_attr}>{_render_inline_md(title)}</h{level}>")
             i += 1
             continue
 
@@ -282,8 +305,8 @@ def _render_showcase_panels(repo_root: Path, docs_dir: Path, verify_only: bool) 
                 {
                     **item,
                     "svg_count": len(written),
-                    "before_html": _markdown_to_html(before_md),
-                    "after_html": _markdown_to_html(after_md),
+                    "before_html": _markdown_to_html(before_md, allow_markframe_html=False),
+                    "after_html": _markdown_to_html(after_md, allow_markframe_html=True),
                     "spec_pretty": json.dumps(spec, indent=2),
                 }
             )
@@ -654,6 +677,11 @@ jobs:
     }}
     html[data-viewport="mobile"] .gh-canvas {{ padding: 14px; }}
     .markdown-body {{ font-size: 15px; line-height: 1.6; }}
+    .markdown-body [data-mf-anchor],
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3 {{ scroll-margin-top: 72px; }}
+    .mf-anchor {{ display: block; height: 0; }}
     .markdown-body h1 {{
       font-size: 26px;
       padding-bottom: 8px;
@@ -938,7 +966,10 @@ markframe preview spec.json</code></pre>
           var pane = link.closest(".pane");
           var frag = (link.getAttribute("href") || "").slice(1);
           if (!pane || !frag) return;
-          var target = pane.querySelector('[id="' + frag.replace(/"/g, "") + '"]');
+          var target = Array.prototype.find.call(
+            pane.querySelectorAll("[data-mf-anchor]"),
+            function (el) {{ return el.getAttribute("data-mf-anchor") === frag; }}
+          );
           if (target) {{
             ev.preventDefault();
             target.scrollIntoView({{ behavior: "smooth", block: "start" }});
@@ -966,6 +997,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify:
         if not index_path.is_file() or index_path.read_text(encoding="utf-8") != expected_html:
             drifts.append("docs/index.html differs from generated showcase HTML")
+        if not (docs_dir / ".nojekyll").is_file():
+            drifts.append("docs/.nojekyll is missing")
         if drifts:
             for d in drifts:
                 print(f"drift: {d}", file=sys.stderr)

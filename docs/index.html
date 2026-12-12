@@ -277,6 +277,11 @@
     }
     html[data-viewport="mobile"] .gh-canvas { padding: 14px; }
     .markdown-body { font-size: 15px; line-height: 1.6; }
+    .markdown-body [data-mf-anchor],
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3 { scroll-margin-top: 72px; }
+    .mf-anchor { display: block; height: 0; }
     .markdown-body h1 {
       font-size: 26px;
       padding-bottom: 8px;
@@ -470,18 +475,18 @@
             <span class="pane-sub">Plain GitHub Markdown</span>
           </div>
           <div class="gh-canvas">
-            <article class="markdown-body"><h1 id="curl">curl</h1>
+            <article class="markdown-body"><h1 data-mf-anchor="curl">curl</h1>
 <p>curl is a command-line tool and library for transferring data with URLs.</p>
-<h2 id="pipeline">Pipeline</h2>
+<h2 data-mf-anchor="pipeline">Pipeline</h2>
 <p>curl parses a URL across 25+ schemes, resolves DNS and transport (TCP/QUIC/TLS/proxies), runs the negotiated protocol (HTTP/1.1, HTTP/2, HTTP/3, FTP, FTPS, SFTP, SMTP, IMAP, POP3), and streams output to stdout or a file.</p>
-<h2 id="protocols">Protocols</h2>
+<h2 data-mf-anchor="protocols">Protocols</h2>
 <ul>
 <li>HTTP / HTTPS / HTTP3: Redirects, cookies, auth, compression, multipart, QUIC</li>
 <li>FTP / FTPS / SFTP / SCP: Resume, passive/active mode, directory listings, SSH</li>
 <li>SMTP / IMAP / POP3: TLS mail submission, retrieval, and SASL auth</li>
 <li>libcurl Easy &amp; Multi: Blocking single-handle or event-driven parallel I/O</li>
 </ul>
-<h2 id="quick-start">Quick Start</h2>
+<h2 data-mf-anchor="quick-start">Quick Start</h2>
 <pre><code class="lang-sh">curl -sSLI https://example.com
 curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer}s\n&quot; https://example.com</code></pre>
 <p>Official site: <a href="https://curl.se/" target="_blank" rel="noopener noreferrer">https://curl.se/</a></p></article>
@@ -508,26 +513,26 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
   <a href="#protocols"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/card-libcurl-c-api.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/card-libcurl-c-api-light.svg"/><img src="./showcase/curl/card-libcurl-c-api.svg" width="48.8%" alt="libcurl C API"/></picture></a>
 </p>
 <hr/>
-<a id="overview"></a>
+<span class="mf-anchor" data-mf-anchor="overview"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-overview-light.svg"/><img src="./showcase/curl/section-sec-overview.svg" width="100%" alt="00 -- curl &amp; libcurl"/></picture>
 </p>
 <p>Command-line tool and C library (<code>libcurl</code>) for transferring data with URL syntax across 25+ protocols.</p>
-<a id="pipeline"></a>
+<span class="mf-anchor" data-mf-anchor="pipeline"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-pipeline-light.svg"/><img src="./showcase/curl/section-sec-pipeline.svg" width="100%" alt="01 -- Transfer Pipeline"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/diagram-curl-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/diagram-curl-pipeline-light.svg"/><img src="./showcase/curl/diagram-curl-pipeline.svg" width="100%" alt="REQUEST-TO-STREAM TRANSFER PIPELINE -- URL PARSE → TRANSPORT → PROTOCOL → SINK"/></picture>
 </p>
-<a id="protocols"></a>
+<span class="mf-anchor" data-mf-anchor="protocols"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-protocols-light.svg"/><img src="./showcase/curl/section-sec-protocols.svg" width="100%" alt="02 -- Supported Protocols"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/table-curl-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/table-curl-protocols-light.svg"/><img src="./showcase/curl/table-curl-protocols.svg" width="100%" alt="TABLE 1 — CORE TRANSFER SURFACES SUPPORTED BY CURL AND LIBCURL"/></picture>
 </p>
-<a id="quick-start"></a>
+<span class="mf-anchor" data-mf-anchor="quick-start"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-quickstart-light.svg"/><img src="./showcase/curl/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Commands"/></picture>
 </p>
@@ -885,11 +890,11 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
             <span class="pane-sub">Plain GitHub Markdown</span>
           </div>
           <div class="gh-canvas">
-            <article class="markdown-body"><h1 id="jq">jq</h1>
+            <article class="markdown-body"><h1 data-mf-anchor="jq">jq</h1>
 <p>jq is a lightweight and flexible command-line JSON processor.</p>
-<h2 id="pipeline">Pipeline</h2>
+<h2 data-mf-anchor="pipeline">Pipeline</h2>
 <p>jq parses a UTF-8 JSON stream from stdin, compiles filter expressions into bytecode, evaluates them in a portable C virtual machine with zero runtime dependencies, and prints pretty or raw output.</p>
-<h2 id="filters">Filters</h2>
+<h2 data-mf-anchor="filters">Filters</h2>
 <ul>
 <li><code>.foo.bar</code> - Extract nested key (null if absent)</li>
 <li><code>.[] | select(.ok)</code> - Iterate elements and keep matching items</li>
@@ -897,7 +902,7 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
 <li><code>group_by(.type)</code> - Partition an array by key value</li>
 <li><code>@tsv / @csv</code> - Emit tab- or comma-separated rows with <code>-r</code></li>
 </ul>
-<h2 id="quick-start">Quick Start</h2>
+<h2 data-mf-anchor="quick-start">Quick Start</h2>
 <pre><code class="lang-sh">echo &#x27;[{&quot;name&quot;:&quot;api&quot;,&quot;ok&quot;:true},{&quot;name&quot;:&quot;worker&quot;,&quot;ok&quot;:false}]&#x27; | jq -r &#x27;.[] | select(.ok) | .name&#x27;
 jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
 <p>Official manual: <a href="https://jqlang.org/manual/" target="_blank" rel="noopener noreferrer">https://jqlang.org/manual/</a></p></article>
@@ -924,26 +929,26 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
   <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/card-zero-runtime-dependencies.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/card-zero-runtime-dependencies-light.svg"/><img src="./showcase/jq/card-zero-runtime-dependencies.svg" width="48.8%" alt="Zero Runtime Dependencies"/></picture></a>
 </p>
 <hr/>
-<a id="overview"></a>
+<span class="mf-anchor" data-mf-anchor="overview"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-overview-light.svg"/><img src="./showcase/jq/section-sec-overview.svg" width="100%" alt="00 -- jq JSON Processor"/></picture>
 </p>
 <p>Lightweight, zero-dependency command-line JSON processor written in portable C.</p>
-<a id="pipeline"></a>
+<span class="mf-anchor" data-mf-anchor="pipeline"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-pipeline-light.svg"/><img src="./showcase/jq/section-sec-pipeline.svg" width="100%" alt="01 -- Evaluation Pipeline"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/diagram-jq-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/diagram-jq-pipeline-light.svg"/><img src="./showcase/jq/diagram-jq-pipeline.svg" width="100%" alt="STREAMING JSON FILTER PIPELINE -- JSON INPUT → FILTER AST → BYTECODE VM → STDOUT"/></picture>
 </p>
-<a id="filters"></a>
+<span class="mf-anchor" data-mf-anchor="filters"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-filters.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-filters-light.svg"/><img src="./showcase/jq/section-sec-filters.svg" width="100%" alt="02 -- Core Filter Patterns"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/table-jq-cheatsheet.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/table-jq-cheatsheet-light.svg"/><img src="./showcase/jq/table-jq-cheatsheet.svg" width="100%" alt="TABLE 1 — ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK"/></picture>
 </p>
-<a id="quick-start"></a>
+<span class="mf-anchor" data-mf-anchor="quick-start"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-quickstart-light.svg"/><img src="./showcase/jq/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Pipes"/></picture>
 </p>
@@ -1321,18 +1326,18 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
             <span class="pane-sub">Plain GitHub Markdown</span>
           </div>
           <div class="gh-canvas">
-            <article class="markdown-body"><h1 id="ripgrep-rg">ripgrep (rg)</h1>
+            <article class="markdown-body"><h1 data-mf-anchor="ripgrep-rg">ripgrep (rg)</h1>
 <p>ripgrep is a line-oriented search tool that recursively searches the current directory for a regex pattern.</p>
-<h2 id="architecture">Architecture</h2>
+<h2 data-mf-anchor="architecture">Architecture</h2>
 <p>ripgrep walks directories in parallel, filters ignored/hidden/binary files using <code>.gitignore</code>, scans matching files using Rust&#x27;s finite-automata regex engine with SIMD literal optimizations, and prints <code>file:line:col</code> matches.</p>
-<h2 id="defaults">Defaults</h2>
+<h2 data-mf-anchor="defaults">Defaults</h2>
 <ul>
 <li>Ignore files: Respects <code>.gitignore</code>, <code>.ignore</code>, and <code>.rgignore</code> (override: <code>--no-ignore</code>)</li>
 <li>Hidden &amp; binary: Skips dotfiles and binary files automatically (override: <code>--hidden</code> / <code>-a</code>)</li>
 <li>File types: Built-in language globs like <code>-t rust</code> or <code>-T json</code> (<code>--type-list</code>)</li>
 <li>Regex engine: Linear-time Rust regex (<code>-P</code> enables optional PCRE2)</li>
 </ul>
-<h2 id="quick-start">Quick Start</h2>
+<h2 data-mf-anchor="quick-start">Quick Start</h2>
 <pre><code class="lang-sh">rg &quot;fn main&quot; -t rust
 rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
 <p>Repository: <a href="https://github.com/BurntSushi/ripgrep" target="_blank" rel="noopener noreferrer">https://github.com/BurntSushi/ripgrep</a></p></article>
@@ -1359,26 +1364,26 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
   <a href="#defaults"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box-light.svg"/><img src="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg" width="48.8%" alt="Zero Noise Out of the Box"/></picture></a>
 </p>
 <hr/>
-<a id="overview"></a>
+<span class="mf-anchor" data-mf-anchor="overview"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-overview-light.svg"/><img src="./showcase/ripgrep/section-sec-overview.svg" width="100%" alt="00 -- ripgrep (rg)"/></picture>
 </p>
 <p>Line-oriented recursive regex search written in Rust that respects <code>.gitignore</code> by default.</p>
-<a id="architecture"></a>
+<span class="mf-anchor" data-mf-anchor="architecture"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-architecture-light.svg"/><img src="./showcase/ripgrep/section-sec-architecture.svg" width="100%" alt="01 -- Search Architecture"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/diagram-rg-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/diagram-rg-pipeline-light.svg"/><img src="./showcase/ripgrep/diagram-rg-pipeline.svg" width="100%" alt="PARALLEL WALK AND REGEX MATCH PIPELINE -- DIR WALK → FILTER → REGEX DFA → OUTPUT"/></picture>
 </p>
-<a id="defaults"></a>
+<span class="mf-anchor" data-mf-anchor="defaults"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-defaults-light.svg"/><img src="./showcase/ripgrep/section-sec-defaults.svg" width="100%" alt="02 -- Smart Defaults"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/table-rg-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/table-rg-defaults-light.svg"/><img src="./showcase/ripgrep/table-rg-defaults.svg" width="100%" alt="TABLE 1 — SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS"/></picture>
 </p>
-<a id="quick-start"></a>
+<span class="mf-anchor" data-mf-anchor="quick-start"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-quickstart-light.svg"/><img src="./showcase/ripgrep/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Recipes"/></picture>
 </p>
@@ -1735,18 +1740,18 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
             <span class="pane-sub">Plain GitHub Markdown</span>
           </div>
           <div class="gh-canvas">
-            <article class="markdown-body"><h1 id="openssl">OpenSSL</h1>
+            <article class="markdown-body"><h1 data-mf-anchor="openssl">OpenSSL</h1>
 <p>OpenSSL is a robust, commercial-grade, full-featured open-source toolkit for the TLS, DTLS, and QUIC protocols and a general-purpose cryptography library.</p>
-<h2 id="architecture">Architecture</h2>
+<h2 data-mf-anchor="architecture">Architecture</h2>
 <p>Applications and the <code>openssl(1)</code> CLI call into <code>libssl</code> for TLS/DTLS/QUIC and X.509 verification, and into <code>libcrypto</code> EVP APIs backed by pluggable providers (<code>default</code>, <code>fips</code>, <code>base</code>, <code>legacy</code>).</p>
-<h2 id="components">Components</h2>
+<h2 data-mf-anchor="components">Components</h2>
 <ul>
 <li><code>libssl</code>: TLS, DTLS, and QUIC protocol state machines and handshakes</li>
 <li><code>libcrypto</code>: EVP symmetric/asymmetric crypto, digests, KDFs, ASN.1, X.509</li>
 <li><code>providers/</code>: Dynamically loaded algorithm sets (<code>default</code>, <code>fips</code>, <code>legacy</code>)</li>
 <li><code>openssl(1)</code>: Command-line utility for certs, chains, keys, and TLS probes</li>
 </ul>
-<h2 id="cli-examples">CLI Examples</h2>
+<h2 data-mf-anchor="cli-examples">CLI Examples</h2>
 <pre><code class="lang-sh">openssl version -a
 openssl x509 -in cert.pem -noout -subject -dates
 openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null</code></pre>
@@ -1775,26 +1780,26 @@ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null<
   <a href="#components"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/card-evp-api-pluggable-providers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/card-evp-api-pluggable-providers-light.svg"/><img src="./showcase/openssl/card-evp-api-pluggable-providers.svg" width="48.8%" alt="EVP API &amp; Pluggable Providers"/></picture></a>
 </p>
 <hr/>
-<a id="overview"></a>
+<span class="mf-anchor" data-mf-anchor="overview"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-overview-light.svg"/><img src="./showcase/openssl/section-sec-overview.svg" width="100%" alt="00 -- OpenSSL Toolkit"/></picture>
 </p>
 <p>Commercial-grade open-source toolkit for TLS, DTLS, QUIC, and provider-based cryptography.</p>
-<a id="architecture"></a>
+<span class="mf-anchor" data-mf-anchor="architecture"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-architecture-light.svg"/><img src="./showcase/openssl/section-sec-architecture.svg" width="100%" alt="01 -- Architecture"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/diagram-openssl-layers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/diagram-openssl-layers-light.svg"/><img src="./showcase/openssl/diagram-openssl-layers.svg" width="100%" alt="OPENSSL ARCHITECTURE OVERVIEW -- APPLICATIONS &amp; CLI / PROTOCOL &amp; PKI / CRYPTO PROVIDERS"/></picture>
 </p>
-<a id="components"></a>
+<span class="mf-anchor" data-mf-anchor="components"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-components-light.svg"/><img src="./showcase/openssl/section-sec-components.svg" width="100%" alt="02 -- Core Components"/></picture>
 </p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/table-openssl-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/table-openssl-components-light.svg"/><img src="./showcase/openssl/table-openssl-components.svg" width="100%" alt="TABLE 1 — CORE LIBRARIES AND RUNTIME SURFACES IN OPENSSL"/></picture>
 </p>
-<a id="cli-examples"></a>
+<span class="mf-anchor" data-mf-anchor="cli-examples"></span>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-cli-light.svg"/><img src="./showcase/openssl/section-sec-cli.svg" width="100%" alt="2.1 -- CLI Examples"/></picture>
 </p>
@@ -2305,7 +2310,10 @@ markframe preview spec.json</code></pre>
           var pane = link.closest(".pane");
           var frag = (link.getAttribute("href") || "").slice(1);
           if (!pane || !frag) return;
-          var target = pane.querySelector('[id="' + frag.replace(/"/g, "") + '"]');
+          var target = Array.prototype.find.call(
+            pane.querySelectorAll("[data-mf-anchor]"),
+            function (el) { return el.getAttribute("data-mf-anchor") === frag; }
+          );
           if (target) {
             ev.preventDefault();
             target.scrollIntoView({ behavior: "smooth", block: "start" });
