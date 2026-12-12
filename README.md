@@ -8,7 +8,7 @@
   <a href="#body-modules"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-body-modules.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-body-modules-light.svg"/><img src="./assets/nav-body-modules.svg" alt="Body Modules"/></picture></a>&nbsp;
   <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-quick-start.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-quick-start-light.svg"/><img src="./assets/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
   <a href="#palettes"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-palettes.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-palettes-light.svg"/><img src="./assets/nav-palettes.svg" alt="Palettes"/></picture></a>&nbsp;
-  <a href="https://github.com/grassclaw"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-live-example.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-live-example-light.svg"/><img src="./assets/nav-live-example.svg" alt="Live Example"/></picture></a>
+  <a href="#showcase"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/nav-showcase.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/nav-showcase-light.svg"/><img src="./assets/nav-showcase.svg" alt="Showcase"/></picture></a>
 </p>
 
 <p align="center">
@@ -45,7 +45,7 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 </p>
 <!-- markframe:block:modules-table:end -->
 
-All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on an `820px` inner layout wrapped in a fail-safe `860px` palette-matched `"surface": "canvas"` backdrop by default (so ink stays legible even if OS and GitHub theme settings disagree; opt into `"surface": "transparent"` for borderless `820px` blending), with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
+All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`, with `"level": 1 | 2 | 3` for H1/H2/H3 hierarchy and optional `"anchor"` HTML jump IDs), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on an `820px` inner layout wrapped in a fail-safe `860px` palette-matched `"surface": "canvas"` backdrop by default (so ink stays legible even if OS and GitHub theme settings disagree; opt into `"surface": "transparent"` for borderless `820px` blending), with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
@@ -91,17 +91,18 @@ Requires Python 3.9+ with zero third-party packages.
 
 <!-- markframe:block:quickstart-cli:start -->
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/code-quickstart-cli.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/code-quickstart-cli-light.svg"/><img src="./assets/code-quickstart-cli.svg" width="100%" alt="SESSION 1 — SCAFFOLD, BUILD &amp; VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS"/></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/code-quickstart-cli.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/code-quickstart-cli-light.svg"/><img src="./assets/code-quickstart-cli.svg" width="100%" alt="SESSION 1 — INSTALL, SCAFFOLD, PREVIEW &amp; VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS"/></picture>
 </p>
 
 <details>
 <summary>Copy runnable commands</summary>
 
 ```bash
-python3 scripts/render.py init /path/to/repo --render
-python3 scripts/render.py preview spec.json
-python3 scripts/render.py spec.json -o ./assets --update-readme README.md --check --clean
-python3 scripts/render.py spec.json -o ./assets --update-readme README.md --verify --check-links
+pip install git+https://github.com/grassclaw/markframe.git
+markframe init /path/to/repo --render
+markframe preview spec.json
+markframe spec.json -o ./assets --update-readme README.md --check --clean
+markframe spec.json -o ./assets --update-readme README.md --verify --check-links
 ```
 
 </details>
@@ -110,10 +111,42 @@ python3 scripts/render.py spec.json -o ./assets --update-readme README.md --veri
 Optional shared org theme extraction from CSS tokens:
 
 ```bash
-python3 scripts/render.py theme --from-css ./site/tokens.css -o ./theme.json
+markframe theme --from-css ./site/tokens.css -o ./theme.json
 ```
 
+Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.
+
 Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, and `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching.
+
+## GitHub Action
+
+Drop the reusable composite action (`action.yml`) into any repository to enforce fail-closed SVG parity, glyph bounds, XML safety, and local link checks on every pull request (zero Docker build, runs on standard Python 3.9+):
+
+```yaml
+name: README Gate
+on: [push, pull_request]
+jobs:
+  markframe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grassclaw/markframe@main
+        with:
+          spec: spec.json
+          out: ./assets
+          readme: README.md
+          mode: verify
+```
+
+Set `mode: render` to regenerate SVGs and splice `README.md` in automation workflows.
+
+## Showcase
+
+Explore the interactive **Before & After Showcase** (generated in [docs/index.html](docs/index.html) and published to [grassclaw.github.io/markframe](https://grassclaw.github.io/markframe/) when GitHub Pages is enabled on `docs/`), featuring unofficial dual-mode dark/light visual demos for `curl`, `jq`, `ripgrep`, and `OpenSSL` alongside real repositories running `markframe` in production:
+
+- **Unofficial Before/After Demos:** [showcase/curl](showcase/curl/spec.json), [showcase/jq](showcase/jq/spec.json), [showcase/ripgrep](showcase/ripgrep/spec.json), [showcase/openssl](showcase/openssl/spec.json) (rebuild locally with `make build-showcase`).
+- **Live in the Wild:** [cipherTLS-io](https://github.com/cipherTLS-io), [Oakfall](https://github.com/Oakfall), [tided-io](https://github.com/tided-io), and [grassclaw/markframe](https://github.com/grassclaw/markframe).
+- **Want a Markframe README for your repo?** Open a thread in [Discussions](https://github.com/grassclaw/markframe/discussions) with your repo link — we only submit README PRs when invited.
 
 ## Viewing in Cursor & VS Code
 

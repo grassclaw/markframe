@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="268" viewBox="0 0 860 268" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="267" rx="10" fill="#0f1115" stroke="#303642" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#f3f4f6" stroke-opacity="0.72" stroke-width="1.5"/>
+    <rect x="0" y="0" width="32" height="2" fill="#f97316"/>
+    <text x="0.0" y="24" text-anchor="start" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">BEHAVIOR</text>
+    <text x="260.0" y="24" text-anchor="start" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">DEFAULT IN RG</text>
+    <text x="820.0" y="24" text-anchor="end" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">OVERRIDE</text>
+    <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#475061" stroke-width="1"/>
+    <text x="0.0" y="62" text-anchor="start" fill="#f3f4f6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">Ignore files</text>
+    <text x="260.0" y="62" text-anchor="start" fill="#f3f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Respects .gitignore, .ignore, and .rgignore</text>
+    <circle cx="731.6" cy="58.5" r="3" fill="#f97316"/>
+    <text x="820.0" y="62" text-anchor="end" fill="#f97316" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">--no-ignore</text>
+    <line x1="0" y1="78.5" x2="820" y2="78.5" stroke="#303642" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="104" text-anchor="start" fill="#f3f4f6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">Hidden &amp; binary</text>
+    <text x="260.0" y="104" text-anchor="start" fill="#f3f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Skips dotfiles and binary files automatically</text>
+    <circle cx="717.3" cy="100.5" r="3" fill="#2dd4bf"/>
+    <text x="820.0" y="104" text-anchor="end" fill="#2dd4bf" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">--hidden / -a</text>
+    <line x1="0" y1="120.5" x2="820" y2="120.5" stroke="#303642" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="146" text-anchor="start" fill="#f3f4f6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">File types</text>
+    <text x="260.0" y="146" text-anchor="start" fill="#f3f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Built-in language globs (-t rust, -T json)</text>
+    <rect x="726.5" y="131.5" width="93" height="21" rx="10.5" fill="#1e222b" stroke="#303642"/>
+    <text x="773.0" y="146" text-anchor="middle" fill="#60a5fa" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">--type-list</text>
+    <line x1="0" y1="162.5" x2="820" y2="162.5" stroke="#303642" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="188" text-anchor="start" fill="#f3f4f6" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">Regex engine</text>
+    <text x="260.0" y="188" text-anchor="start" fill="#f3f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Linear-time Rust regex (UTF-8 &amp; Unicode)</text>
+    <rect x="733.5" y="173.5" width="86" height="21" rx="10.5" fill="#1e222b" stroke="#303642"/>
+    <text x="776.5" y="188" text-anchor="middle" fill="#fbbf24" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">-P (PCRE2)</text>
+    <line x1="0" y1="204.75" x2="820" y2="204.75" stroke="#f3f4f6" stroke-opacity="0.72" stroke-width="1.5"/>
+    <text x="0" y="226" fill="#8892a2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">TABLE 1 — SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS</text>
+  </g>
+</svg>

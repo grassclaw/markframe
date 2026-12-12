@@ -1,0 +1,114 @@
+name: "Markframe README Gate"
+description: "Verify or render zero-dependency, GitHub-safe dark and light Markframe SVG README modules."
+branding:
+  icon: "layout"
+  color: "blue"
+
+inputs:
+  spec:
+    description: "Path to markframe spec.json"
+    required: false
+    default: "spec.json"
+  out:
+    description: "Directory for generated SVG modules"
+    required: false
+    default: "./assets"
+  readme:
+    description: "Path to README.md updated between markframe markers"
+    required: false
+    default: "README.md"
+  asset-prefix:
+    description: "Relative asset prefix written into README.md"
+    required: false
+    default: "./assets"
+  mode:
+    description: "Action mode: 'verify' (fail-closed CI drift check) or 'render' (regenerate SVGs & README)"
+    required: false
+    default: "verify"
+  check-links:
+    description: "Verify local relative links and README heading anchors (true/false)"
+    required: false
+    default: "true"
+  clean:
+    description: "Remove orphaned markframe SVGs in render mode (true/false)"
+    required: false
+    default: "true"
+  repo-root:
+    description: "Optional repo root for --check-links"
+    required: false
+    default: ""
+  python-version:
+    description: "Python version for actions/setup-python"
+    required: false
+    default: "3.11"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Run markframe
+      shell: bash
+      env:
+        MF_SPEC: ${{ inputs.spec }}
+        MF_OUT: ${{ inputs.out }}
+        MF_README: ${{ inputs.readme }}
+        MF_ASSET_PREFIX: ${{ inputs.asset-prefix }}
+        MF_MODE: ${{ inputs.mode }}
+        MF_CHECK_LINKS: ${{ inputs.check-links }}
+        MF_CLEAN: ${{ inputs.clean }}
+        MF_REPO_ROOT: ${{ inputs.repo-root }}
+      run: |
+        set -euo pipefail
+        if [ -z "$MF_SPEC" ]; then
+          echo "error: markframe 'spec' input must not be empty" >&2
+          exit 2
+        fi
+        case "$MF_CHECK_LINKS" in
+          true|false) ;;
+          *)
+            echo "error: unsupported markframe check-links '$MF_CHECK_LINKS' (expected 'true' or 'false')" >&2
+            exit 2
+            ;;
+        esac
+        case "$MF_CLEAN" in
+          true|false) ;;
+          *)
+            echo "error: unsupported markframe clean '$MF_CLEAN' (expected 'true' or 'false')" >&2
+            exit 2
+            ;;
+        esac
+        args=(
+          render
+          --out="$MF_OUT"
+          --asset-prefix="$MF_ASSET_PREFIX"
+        )
+        if [ -n "$MF_README" ]; then
+          args+=(--update-readme="$MF_README")
+        fi
+        if [ -n "$MF_REPO_ROOT" ]; then
+          args+=(--repo-root="$MF_REPO_ROOT")
+        fi
+        if [ "$MF_CHECK_LINKS" = "true" ]; then
+          args+=(--check-links)
+        fi
+        case "$MF_MODE" in
+          verify)
+            args+=(--verify)
+            ;;
+          render)
+            args+=(--check)
+            if [ "$MF_CLEAN" = "true" ]; then
+              args+=(--clean)
+            fi
+            ;;
+          *)
+            echo "error: unsupported markframe action mode '$MF_MODE' (expected 'verify' or 'render')" >&2
+            exit 2
+            ;;
+        esac
+        args+=(-- "$MF_SPEC")
+        python3 "${GITHUB_ACTION_PATH}/scripts/render.py" "${args[@]}"

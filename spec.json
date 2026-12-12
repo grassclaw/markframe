@@ -32,7 +32,7 @@
     { "label": "Body Modules", "url": "#body-modules", "accent": "blue" },
     { "label": "Quick Start", "url": "#quick-start", "accent": "teal" },
     { "label": "Palettes", "url": "#palettes", "accent": "violet" },
-    { "label": "Live Example", "url": "https://github.com/grassclaw", "accent": "amber" }
+    { "label": "Showcase", "url": "#showcase", "accent": "amber" }
   ],
   "feature": {
     "eyebrow": "WHY SELF-HOSTED SVGS",
@@ -175,18 +175,19 @@
     "quickstart-cli": {
       "type": "code",
       "variant": "terminal",
-      "title": "bash · markframe workflow",
+      "title": "bash · markframe CLI workflow",
       "status": "EXIT 0 · 0 DEPS",
       "status_accent": "teal",
-      "caption": "SESSION 1 — SCAFFOLD, BUILD & VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS",
+      "caption": "SESSION 1 — INSTALL, SCAFFOLD, PREVIEW & VERIFY · EXPAND BELOW FOR RUNNABLE COMMANDS",
       "copy_fallback": true,
       "entries": [
-        { "kind": "cmd", "text": "python3 scripts/render.py init /path/to/repo --render", "note": "zero-AI scaffold" },
-        { "kind": "cmd", "text": "python3 scripts/render.py preview spec.json", "note": "live dark/light" },
+        { "kind": "cmd", "text": "pip install git+https://github.com/grassclaw/markframe.git", "note": "or python3 -m markframe" },
+        { "kind": "cmd", "text": "markframe init /path/to/repo --render", "note": "zero-AI scaffold" },
+        { "kind": "cmd", "text": "markframe preview spec.json", "note": "live dark/light" },
         { "kind": "sep" },
-        { "kind": "cmd", "text": "python3 scripts/render.py spec.json -o ./assets --update-readme README.md --check --clean" },
+        { "kind": "cmd", "text": "markframe spec.json -o ./assets --update-readme README.md --check --clean" },
         { "kind": "out", "marker": "✓", "accent": "teal", "text": "rendered SVG module(s) into ./assets & synced README.md" },
-        { "kind": "cmd", "text": "python3 scripts/render.py spec.json -o ./assets --update-readme README.md --verify --check-links" },
+        { "kind": "cmd", "text": "markframe spec.json -o ./assets --update-readme README.md --verify --check-links" },
         { "kind": "out", "marker": "✓", "accent": "teal", "text": "verified assets matches spec.json (0 drift, 0 broken links)" }
       ]
     }
