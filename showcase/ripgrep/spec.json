@@ -40,7 +40,7 @@
   "divider": true,
   "hero": {
     "wordmark": "ripgrep",
-    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  RUST SEARCH CLI",
+    "eyebrow": "RUST SEARCH CLI  ·  UNOFFICIAL SHOWCASE",
     "headline": [
       "Line-oriented search.",
       "Respects your .gitignore."
@@ -95,6 +95,49 @@
     }
   ],
   "blocks": {
+    "sec-overview": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 1,
+      "anchor": "overview",
+      "index": "00",
+      "eyebrow": "OVERVIEW · RUST + SIMD",
+      "title": "ripgrep (rg)",
+      "meta": "GITIGNORE AWARE",
+      "accent": "cyan"
+    },
+    "sec-architecture": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "architecture",
+      "index": "01",
+      "eyebrow": "ENGINE",
+      "title": "Search Architecture",
+      "meta": "PARALLEL DFA",
+      "accent": "cyan"
+    },
+    "sec-defaults": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "defaults",
+      "index": "02",
+      "eyebrow": "ERGONOMICS",
+      "title": "Smart Defaults",
+      "meta": "ZERO NOISE",
+      "accent": "teal"
+    },
+    "sec-quickstart": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 3,
+      "anchor": "quick-start",
+      "index": "2.1",
+      "title": "Quick Start Recipes",
+      "meta": "RG(1)",
+      "accent": "blue"
+    },
     "rg-pipeline": {
       "type": "diagram",
       "variant": "schematic",

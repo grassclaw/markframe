@@ -1,19 +1,19 @@
 <!-- markframe:start -->
 <!-- markframe:end -->
 
-# OpenSSL
+<!-- markframe:block:sec-overview -->
 
 Commercial-grade open-source toolkit for TLS, DTLS, QUIC, and provider-based cryptography.
 
-## Architecture
+<!-- markframe:block:sec-architecture -->
 
 <!-- markframe:block:openssl-layers -->
 
-## Components
+<!-- markframe:block:sec-components -->
 
 <!-- markframe:block:openssl-components -->
 
-## CLI Examples
+<!-- markframe:block:sec-cli -->
 
 <!-- markframe:block:openssl-cli -->
 

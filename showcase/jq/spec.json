@@ -40,7 +40,7 @@
   "divider": true,
   "hero": {
     "wordmark": "jq",
-    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  JSON PROCESSOR",
+    "eyebrow": "JSON PROCESSOR  ·  UNOFFICIAL SHOWCASE",
     "headline": [
       "Slice, filter, transform.",
       "Like sed for JSON."
@@ -95,6 +95,47 @@
     }
   ],
   "blocks": {
+    "sec-overview": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 1,
+      "anchor": "overview",
+      "index": "00",
+      "eyebrow": "OVERVIEW · PORTABLE C",
+      "title": "jq JSON Processor",
+      "meta": "ZERO DEPS",
+      "accent": "cyan"
+    },
+    "sec-pipeline": {
+      "type": "section",
+      "variant": "ledger",
+      "level": 2,
+      "anchor": "pipeline",
+      "index": "01",
+      "title": "Evaluation Pipeline",
+      "meta": "AST -> BYTECODE",
+      "accent": "cyan"
+    },
+    "sec-filters": {
+      "type": "section",
+      "variant": "ledger",
+      "level": 2,
+      "anchor": "filters",
+      "index": "02",
+      "title": "Core Filter Patterns",
+      "meta": "CHEATSHEET",
+      "accent": "teal"
+    },
+    "sec-quickstart": {
+      "type": "section",
+      "variant": "ledger",
+      "level": 3,
+      "anchor": "quick-start",
+      "index": "2.1",
+      "title": "Quick Start Pipes",
+      "meta": "STDIN -> STDOUT",
+      "accent": "blue"
+    },
     "jq-pipeline": {
       "type": "diagram",
       "variant": "schematic",

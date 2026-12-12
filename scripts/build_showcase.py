@@ -144,8 +144,8 @@ def _markdown_to_html(md: str) -> str:
             i += 1
             continue
 
-        # Pass through rendered <p align="center"> and <details> HTML emitted by markframe.
-        if stripped.startswith("<p ") or stripped.startswith("<p>") or stripped.startswith("<details") or stripped.startswith("</details") or stripped.startswith("<summary"):
+        # Pass through rendered <a id="..."></a>, <p align="center">, and <details> HTML emitted by markframe.
+        if stripped.startswith("<a id=") or stripped.startswith("<p ") or stripped.startswith("<p>") or stripped.startswith("<details") or stripped.startswith("</details") or stripped.startswith("<summary"):
             close_list()
             block_lines = [line]
             if stripped.startswith("<p"):
@@ -931,6 +931,18 @@ markframe preview spec.json</code></pre>
             btn.textContent = "Copied";
             setTimeout(function () {{ btn.textContent = prev; }}, 1200);
           }});
+        }});
+      }});
+      document.querySelectorAll(".pane a[href^='#']").forEach(function (link) {{
+        link.addEventListener("click", function (ev) {{
+          var pane = link.closest(".pane");
+          var frag = (link.getAttribute("href") || "").slice(1);
+          if (!pane || !frag) return;
+          var target = pane.querySelector('[id="' + frag.replace(/"/g, "") + '"]');
+          if (target) {{
+            ev.preventDefault();
+            target.scrollIntoView({{ behavior: "smooth", block: "start" }});
+          }}
         }});
       }});
       applyTheme("dark");

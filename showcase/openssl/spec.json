@@ -40,7 +40,7 @@
   "divider": true,
   "hero": {
     "wordmark": "OpenSSL",
-    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  TLS · QUIC · CRYPTO",
+    "eyebrow": "TLS · DTLS · QUIC · CRYPTO  ·  UNOFFICIAL SHOWCASE",
     "headline": [
       "TLS, DTLS, and QUIC.",
       "Provider-based crypto."
@@ -95,6 +95,49 @@
     }
   ],
   "blocks": {
+    "sec-overview": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 1,
+      "anchor": "overview",
+      "index": "00",
+      "eyebrow": "OVERVIEW · LIBSSL + LIBCRYPTO",
+      "title": "OpenSSL Toolkit",
+      "meta": "APACHE-2.0",
+      "accent": "cyan"
+    },
+    "sec-architecture": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "architecture",
+      "index": "01",
+      "eyebrow": "DESIGN",
+      "title": "Architecture",
+      "meta": "3 LAYERS",
+      "accent": "cyan"
+    },
+    "sec-components": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "components",
+      "index": "02",
+      "eyebrow": "MODULES",
+      "title": "Core Components",
+      "meta": "LIBSSL + LIBCRYPTO",
+      "accent": "blue"
+    },
+    "sec-cli": {
+      "type": "section",
+      "variant": "ledger",
+      "level": 3,
+      "anchor": "cli-examples",
+      "index": "2.1",
+      "title": "CLI Examples",
+      "meta": "OPENSSL(1)",
+      "accent": "teal"
+    },
     "openssl-layers": {
       "type": "diagram",
       "variant": "layers",

@@ -1,19 +1,19 @@
 <!-- markframe:start -->
 <!-- markframe:end -->
 
-# curl
+<!-- markframe:block:sec-overview -->
 
 Command-line tool and C library (`libcurl`) for transferring data with URL syntax across 25+ protocols.
 
-## Pipeline
+<!-- markframe:block:sec-pipeline -->
 
 <!-- markframe:block:curl-pipeline -->
 
-## Protocols
+<!-- markframe:block:sec-protocols -->
 
 <!-- markframe:block:curl-protocols -->
 
-## Quick Start
+<!-- markframe:block:sec-quickstart -->
 
 <!-- markframe:block:curl-cli -->
 

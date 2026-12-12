@@ -457,7 +457,7 @@
       <div class="panel-meta">
         <div>
           <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
-          <span class="meta-text">URL transfer CLI &amp; libcurl C library &middot; 22 dark+light SVGs &middot; Ocean Slate + Crisp Paper</span>
+          <span class="meta-text">URL transfer CLI &amp; libcurl C library &middot; 30 dark+light SVGs &middot; Ocean Slate + Crisp Paper</span>
         </div>
         <a class="upstream-link" href="https://curl.se/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
       </div>
@@ -508,17 +508,29 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
   <a href="#protocols"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/card-libcurl-c-api.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/card-libcurl-c-api-light.svg"/><img src="./showcase/curl/card-libcurl-c-api.svg" width="48.8%" alt="libcurl C API"/></picture></a>
 </p>
 <hr/>
-<h1 id="curl">curl</h1>
+<a id="overview"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-overview-light.svg"/><img src="./showcase/curl/section-sec-overview.svg" width="100%" alt="00 -- curl &amp; libcurl"/></picture>
+</p>
 <p>Command-line tool and C library (<code>libcurl</code>) for transferring data with URL syntax across 25+ protocols.</p>
-<h2 id="pipeline">Pipeline</h2>
+<a id="pipeline"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-pipeline-light.svg"/><img src="./showcase/curl/section-sec-pipeline.svg" width="100%" alt="01 -- Transfer Pipeline"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/diagram-curl-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/diagram-curl-pipeline-light.svg"/><img src="./showcase/curl/diagram-curl-pipeline.svg" width="100%" alt="REQUEST-TO-STREAM TRANSFER PIPELINE -- URL PARSE → TRANSPORT → PROTOCOL → SINK"/></picture>
 </p>
-<h2 id="protocols">Protocols</h2>
+<a id="protocols"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-protocols-light.svg"/><img src="./showcase/curl/section-sec-protocols.svg" width="100%" alt="02 -- Supported Protocols"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/table-curl-protocols.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/table-curl-protocols-light.svg"/><img src="./showcase/curl/table-curl-protocols.svg" width="100%" alt="TABLE 1 — CORE TRANSFER SURFACES SUPPORTED BY CURL AND LIBCURL"/></picture>
 </p>
-<h2 id="quick-start">Quick Start</h2>
+<a id="quick-start"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/section-sec-quickstart-light.svg"/><img src="./showcase/curl/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Commands"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/curl/code-curl-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/curl/code-curl-cli-light.svg"/><img src="./showcase/curl/code-curl-cli.svg" width="100%" alt="SESSION 1 — INSPECT HEADERS AND MEASURE TTFB WITHOUT CLUTTER"/></picture>
 </p>
@@ -537,7 +549,7 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
       </div>
 
       <details class="spec-drawer">
-        <summary>Inspect <code>showcase/curl/spec.json</code> (273 lines &rarr; 22 SVGs)</summary>
+        <summary>Inspect <code>showcase/curl/spec.json</code> (316 lines &rarr; 30 SVGs)</summary>
         <pre><code>{
   &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
   &quot;palette&quot;: &quot;spectral-navy&quot;,
@@ -580,7 +592,7 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
   &quot;divider&quot;: true,
   &quot;hero&quot;: {
     &quot;wordmark&quot;: &quot;curl&quot;,
-    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  COMMAND LINE + LIBCURL&quot;,
+    &quot;eyebrow&quot;: &quot;COMMAND LINE + LIBCURL  \u00b7  UNOFFICIAL SHOWCASE&quot;,
     &quot;headline&quot;: [
       &quot;Transfer data anywhere.&quot;,
       &quot;Every URL protocol.&quot;
@@ -670,6 +682,49 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
     }
   ],
   &quot;blocks&quot;: {
+    &quot;sec-overview&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 1,
+      &quot;anchor&quot;: &quot;overview&quot;,
+      &quot;index&quot;: &quot;00&quot;,
+      &quot;eyebrow&quot;: &quot;OVERVIEW \u00b7 URL TRANSFER ENGINE&quot;,
+      &quot;title&quot;: &quot;curl &amp; libcurl&quot;,
+      &quot;meta&quot;: &quot;25+ PROTOCOLS&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-pipeline&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;pipeline&quot;,
+      &quot;index&quot;: &quot;01&quot;,
+      &quot;eyebrow&quot;: &quot;FLOW&quot;,
+      &quot;title&quot;: &quot;Transfer Pipeline&quot;,
+      &quot;meta&quot;: &quot;RESOLVE -&gt; STREAM&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-protocols&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;protocols&quot;,
+      &quot;index&quot;: &quot;02&quot;,
+      &quot;eyebrow&quot;: &quot;COVERAGE&quot;,
+      &quot;title&quot;: &quot;Supported Protocols&quot;,
+      &quot;meta&quot;: &quot;CLI + C API&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    &quot;sec-quickstart&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;strip&quot;,
+      &quot;level&quot;: 3,
+      &quot;anchor&quot;: &quot;quick-start&quot;,
+      &quot;index&quot;: &quot;2.1&quot;,
+      &quot;title&quot;: &quot;Quick Start Commands&quot;,
+      &quot;meta&quot;: &quot;CURL(1)&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
     &quot;curl-pipeline&quot;: {
       &quot;type&quot;: &quot;diagram&quot;,
       &quot;variant&quot;: &quot;schematic&quot;,
@@ -817,7 +872,7 @@ curl -sS -o /dev/null -w &quot;dns=%{time_namelookup}s ttfb=%{time_starttransfer
       <div class="panel-meta">
         <div>
           <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
-          <span class="meta-text">Lightweight portable C JSON processor &middot; 22 dark+light SVGs &middot; Slate Amber + Warm Paper</span>
+          <span class="meta-text">Lightweight portable C JSON processor &middot; 30 dark+light SVGs &middot; Slate Amber + Warm Paper</span>
         </div>
         <a class="upstream-link" href="https://jqlang.org/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
       </div>
@@ -869,17 +924,29 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
   <a href="#quick-start"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/card-zero-runtime-dependencies.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/card-zero-runtime-dependencies-light.svg"/><img src="./showcase/jq/card-zero-runtime-dependencies.svg" width="48.8%" alt="Zero Runtime Dependencies"/></picture></a>
 </p>
 <hr/>
-<h1 id="jq">jq</h1>
+<a id="overview"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-overview-light.svg"/><img src="./showcase/jq/section-sec-overview.svg" width="100%" alt="00 -- jq JSON Processor"/></picture>
+</p>
 <p>Lightweight, zero-dependency command-line JSON processor written in portable C.</p>
-<h2 id="pipeline">Pipeline</h2>
+<a id="pipeline"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-pipeline-light.svg"/><img src="./showcase/jq/section-sec-pipeline.svg" width="100%" alt="01 -- Evaluation Pipeline"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/diagram-jq-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/diagram-jq-pipeline-light.svg"/><img src="./showcase/jq/diagram-jq-pipeline.svg" width="100%" alt="STREAMING JSON FILTER PIPELINE -- JSON INPUT → FILTER AST → BYTECODE VM → STDOUT"/></picture>
 </p>
-<h2 id="filters">Filters</h2>
+<a id="filters"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-filters.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-filters-light.svg"/><img src="./showcase/jq/section-sec-filters.svg" width="100%" alt="02 -- Core Filter Patterns"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/table-jq-cheatsheet.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/table-jq-cheatsheet-light.svg"/><img src="./showcase/jq/table-jq-cheatsheet.svg" width="100%" alt="TABLE 1 — ESSENTIAL JQ FILTER PATTERNS FOR EVERYDAY SHELL WORK"/></picture>
 </p>
-<h2 id="quick-start">Quick Start</h2>
+<a id="quick-start"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/section-sec-quickstart-light.svg"/><img src="./showcase/jq/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Pipes"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/jq/code-jq-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/jq/code-jq-cli-light.svg"/><img src="./showcase/jq/code-jq-cli.svg" width="100%" alt="SESSION 1 — EXTRACT FIELDS, FILTER OBJECTS, AND EMIT RAW STRINGS"/></picture>
 </p>
@@ -898,7 +965,7 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
       </div>
 
       <details class="spec-drawer">
-        <summary>Inspect <code>showcase/jq/spec.json</code> (295 lines &rarr; 22 SVGs)</summary>
+        <summary>Inspect <code>showcase/jq/spec.json</code> (336 lines &rarr; 30 SVGs)</summary>
         <pre><code>{
   &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
   &quot;palette&quot;: &quot;github-slate&quot;,
@@ -941,7 +1008,7 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
   &quot;divider&quot;: true,
   &quot;hero&quot;: {
     &quot;wordmark&quot;: &quot;jq&quot;,
-    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  JSON PROCESSOR&quot;,
+    &quot;eyebrow&quot;: &quot;JSON PROCESSOR  \u00b7  UNOFFICIAL SHOWCASE&quot;,
     &quot;headline&quot;: [
       &quot;Slice, filter, transform.&quot;,
       &quot;Like sed for JSON.&quot;
@@ -1031,6 +1098,47 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
     }
   ],
   &quot;blocks&quot;: {
+    &quot;sec-overview&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 1,
+      &quot;anchor&quot;: &quot;overview&quot;,
+      &quot;index&quot;: &quot;00&quot;,
+      &quot;eyebrow&quot;: &quot;OVERVIEW \u00b7 PORTABLE C&quot;,
+      &quot;title&quot;: &quot;jq JSON Processor&quot;,
+      &quot;meta&quot;: &quot;ZERO DEPS&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-pipeline&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;ledger&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;pipeline&quot;,
+      &quot;index&quot;: &quot;01&quot;,
+      &quot;title&quot;: &quot;Evaluation Pipeline&quot;,
+      &quot;meta&quot;: &quot;AST -&gt; BYTECODE&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-filters&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;ledger&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;filters&quot;,
+      &quot;index&quot;: &quot;02&quot;,
+      &quot;title&quot;: &quot;Core Filter Patterns&quot;,
+      &quot;meta&quot;: &quot;CHEATSHEET&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    &quot;sec-quickstart&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;ledger&quot;,
+      &quot;level&quot;: 3,
+      &quot;anchor&quot;: &quot;quick-start&quot;,
+      &quot;index&quot;: &quot;2.1&quot;,
+      &quot;title&quot;: &quot;Quick Start Pipes&quot;,
+      &quot;meta&quot;: &quot;STDIN -&gt; STDOUT&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
     &quot;jq-pipeline&quot;: {
       &quot;type&quot;: &quot;diagram&quot;,
       &quot;variant&quot;: &quot;schematic&quot;,
@@ -1200,7 +1308,7 @@ jq -c &#x27;{count: length, names: map(.name)}&#x27; services.json</code></pre>
       <div class="panel-meta">
         <div>
           <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
-          <span class="meta-text">SIMD recursive regex search in Rust &middot; 22 dark+light SVGs &middot; Charcoal Rust + Warm Paper</span>
+          <span class="meta-text">SIMD recursive regex search in Rust &middot; 30 dark+light SVGs &middot; Charcoal Rust + Warm Paper</span>
         </div>
         <a class="upstream-link" href="https://github.com/BurntSushi/ripgrep" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
       </div>
@@ -1251,17 +1359,29 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
   <a href="#defaults"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/card-zero-noise-out-of-the-box-light.svg"/><img src="./showcase/ripgrep/card-zero-noise-out-of-the-box.svg" width="48.8%" alt="Zero Noise Out of the Box"/></picture></a>
 </p>
 <hr/>
-<h1 id="ripgrep-rg">ripgrep (<code>rg</code>)</h1>
+<a id="overview"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-overview-light.svg"/><img src="./showcase/ripgrep/section-sec-overview.svg" width="100%" alt="00 -- ripgrep (rg)"/></picture>
+</p>
 <p>Line-oriented recursive regex search written in Rust that respects <code>.gitignore</code> by default.</p>
-<h2 id="architecture">Architecture</h2>
+<a id="architecture"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-architecture-light.svg"/><img src="./showcase/ripgrep/section-sec-architecture.svg" width="100%" alt="01 -- Search Architecture"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/diagram-rg-pipeline.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/diagram-rg-pipeline-light.svg"/><img src="./showcase/ripgrep/diagram-rg-pipeline.svg" width="100%" alt="PARALLEL WALK AND REGEX MATCH PIPELINE -- DIR WALK → FILTER → REGEX DFA → OUTPUT"/></picture>
 </p>
-<h2 id="defaults">Defaults</h2>
+<a id="defaults"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-defaults-light.svg"/><img src="./showcase/ripgrep/section-sec-defaults.svg" width="100%" alt="02 -- Smart Defaults"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/table-rg-defaults.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/table-rg-defaults-light.svg"/><img src="./showcase/ripgrep/table-rg-defaults.svg" width="100%" alt="TABLE 1 — SMART DEFAULTS VS EXPLICIT OVERRIDE FLAGS"/></picture>
 </p>
-<h2 id="quick-start">Quick Start</h2>
+<a id="quick-start"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/section-sec-quickstart.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/section-sec-quickstart-light.svg"/><img src="./showcase/ripgrep/section-sec-quickstart.svg" width="100%" alt="2.1 -- Quick Start Recipes"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/ripgrep/code-rg-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/ripgrep/code-rg-cli-light.svg"/><img src="./showcase/ripgrep/code-rg-cli.svg" width="100%" alt="SESSION 1 — FILTER BY FILE TYPE OR INCLUDE HIDDEN CONFIG FILES"/></picture>
 </p>
@@ -1280,7 +1400,7 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
       </div>
 
       <details class="spec-drawer">
-        <summary>Inspect <code>showcase/ripgrep/spec.json</code> (272 lines &rarr; 22 SVGs)</summary>
+        <summary>Inspect <code>showcase/ripgrep/spec.json</code> (315 lines &rarr; 30 SVGs)</summary>
         <pre><code>{
   &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
   &quot;palette&quot;: &quot;github-slate&quot;,
@@ -1323,7 +1443,7 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
   &quot;divider&quot;: true,
   &quot;hero&quot;: {
     &quot;wordmark&quot;: &quot;ripgrep&quot;,
-    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  RUST SEARCH CLI&quot;,
+    &quot;eyebrow&quot;: &quot;RUST SEARCH CLI  \u00b7  UNOFFICIAL SHOWCASE&quot;,
     &quot;headline&quot;: [
       &quot;Line-oriented search.&quot;,
       &quot;Respects your .gitignore.&quot;
@@ -1413,6 +1533,49 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
     }
   ],
   &quot;blocks&quot;: {
+    &quot;sec-overview&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 1,
+      &quot;anchor&quot;: &quot;overview&quot;,
+      &quot;index&quot;: &quot;00&quot;,
+      &quot;eyebrow&quot;: &quot;OVERVIEW \u00b7 RUST + SIMD&quot;,
+      &quot;title&quot;: &quot;ripgrep (rg)&quot;,
+      &quot;meta&quot;: &quot;GITIGNORE AWARE&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-architecture&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;architecture&quot;,
+      &quot;index&quot;: &quot;01&quot;,
+      &quot;eyebrow&quot;: &quot;ENGINE&quot;,
+      &quot;title&quot;: &quot;Search Architecture&quot;,
+      &quot;meta&quot;: &quot;PARALLEL DFA&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-defaults&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;defaults&quot;,
+      &quot;index&quot;: &quot;02&quot;,
+      &quot;eyebrow&quot;: &quot;ERGONOMICS&quot;,
+      &quot;title&quot;: &quot;Smart Defaults&quot;,
+      &quot;meta&quot;: &quot;ZERO NOISE&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
+    &quot;sec-quickstart&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 3,
+      &quot;anchor&quot;: &quot;quick-start&quot;,
+      &quot;index&quot;: &quot;2.1&quot;,
+      &quot;title&quot;: &quot;Quick Start Recipes&quot;,
+      &quot;meta&quot;: &quot;RG(1)&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
     &quot;rg-pipeline&quot;: {
       &quot;type&quot;: &quot;diagram&quot;,
       &quot;variant&quot;: &quot;schematic&quot;,
@@ -1559,7 +1722,7 @@ rg -n --hidden --glob &#x27;!.git&#x27; &quot;TODO&quot;</code></pre>
       <div class="panel-meta">
         <div>
           <span class="badge-demo">UNOFFICIAL MARKFRAME DEMO</span>
-          <span class="meta-text">TLS, DTLS, QUIC &amp; provider cryptography &middot; 22 dark+light SVGs &middot; Archival Indigo + Warm Paper</span>
+          <span class="meta-text">TLS, DTLS, QUIC &amp; provider cryptography &middot; 30 dark+light SVGs &middot; Archival Indigo + Warm Paper</span>
         </div>
         <a class="upstream-link" href="https://openssl-library.org/" target="_blank" rel="noopener noreferrer">Official project &nearr;</a>
       </div>
@@ -1612,17 +1775,29 @@ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null<
   <a href="#components"><picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/card-evp-api-pluggable-providers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/card-evp-api-pluggable-providers-light.svg"/><img src="./showcase/openssl/card-evp-api-pluggable-providers.svg" width="48.8%" alt="EVP API &amp; Pluggable Providers"/></picture></a>
 </p>
 <hr/>
-<h1 id="openssl">OpenSSL</h1>
+<a id="overview"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-overview.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-overview-light.svg"/><img src="./showcase/openssl/section-sec-overview.svg" width="100%" alt="00 -- OpenSSL Toolkit"/></picture>
+</p>
 <p>Commercial-grade open-source toolkit for TLS, DTLS, QUIC, and provider-based cryptography.</p>
-<h2 id="architecture">Architecture</h2>
+<a id="architecture"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-architecture.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-architecture-light.svg"/><img src="./showcase/openssl/section-sec-architecture.svg" width="100%" alt="01 -- Architecture"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/diagram-openssl-layers.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/diagram-openssl-layers-light.svg"/><img src="./showcase/openssl/diagram-openssl-layers.svg" width="100%" alt="OPENSSL ARCHITECTURE OVERVIEW -- APPLICATIONS &amp; CLI / PROTOCOL &amp; PKI / CRYPTO PROVIDERS"/></picture>
 </p>
-<h2 id="components">Components</h2>
+<a id="components"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-components-light.svg"/><img src="./showcase/openssl/section-sec-components.svg" width="100%" alt="02 -- Core Components"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/table-openssl-components.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/table-openssl-components-light.svg"/><img src="./showcase/openssl/table-openssl-components.svg" width="100%" alt="TABLE 1 — CORE LIBRARIES AND RUNTIME SURFACES IN OPENSSL"/></picture>
 </p>
-<h2 id="cli-examples">CLI Examples</h2>
+<a id="cli-examples"></a>
+<p align="center">
+  <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/section-sec-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/section-sec-cli-light.svg"/><img src="./showcase/openssl/section-sec-cli.svg" width="100%" alt="2.1 -- CLI Examples"/></picture>
+</p>
 <p align="center">
   <picture><source data-mf-theme="dark" media="(prefers-color-scheme: dark)" srcset="./showcase/openssl/code-openssl-cli.svg"/><source data-mf-theme="light" media="(prefers-color-scheme: light)" srcset="./showcase/openssl/code-openssl-cli-light.svg"/><img src="./showcase/openssl/code-openssl-cli.svg" width="100%" alt="SESSION 1 — COMMON READ-ONLY OPENSSL DIAGNOSTIC COMMANDS"/></picture>
 </p>
@@ -1642,7 +1817,7 @@ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null<
       </div>
 
       <details class="spec-drawer">
-        <summary>Inspect <code>showcase/openssl/spec.json</code> (290 lines &rarr; 22 SVGs)</summary>
+        <summary>Inspect <code>showcase/openssl/spec.json</code> (333 lines &rarr; 30 SVGs)</summary>
         <pre><code>{
   &quot;$schema&quot;: &quot;../../spec.schema.json&quot;,
   &quot;palette&quot;: &quot;spectral-navy&quot;,
@@ -1685,7 +1860,7 @@ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null<
   &quot;divider&quot;: true,
   &quot;hero&quot;: {
     &quot;wordmark&quot;: &quot;OpenSSL&quot;,
-    &quot;eyebrow&quot;: &quot;UNOFFICIAL MARKFRAME SHOWCASE  \u00b7  TLS \u00b7 QUIC \u00b7 CRYPTO&quot;,
+    &quot;eyebrow&quot;: &quot;TLS \u00b7 DTLS \u00b7 QUIC \u00b7 CRYPTO  \u00b7  UNOFFICIAL SHOWCASE&quot;,
     &quot;headline&quot;: [
       &quot;TLS, DTLS, and QUIC.&quot;,
       &quot;Provider-based crypto.&quot;
@@ -1775,6 +1950,49 @@ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null<
     }
   ],
   &quot;blocks&quot;: {
+    &quot;sec-overview&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 1,
+      &quot;anchor&quot;: &quot;overview&quot;,
+      &quot;index&quot;: &quot;00&quot;,
+      &quot;eyebrow&quot;: &quot;OVERVIEW \u00b7 LIBSSL + LIBCRYPTO&quot;,
+      &quot;title&quot;: &quot;OpenSSL Toolkit&quot;,
+      &quot;meta&quot;: &quot;APACHE-2.0&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-architecture&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;architecture&quot;,
+      &quot;index&quot;: &quot;01&quot;,
+      &quot;eyebrow&quot;: &quot;DESIGN&quot;,
+      &quot;title&quot;: &quot;Architecture&quot;,
+      &quot;meta&quot;: &quot;3 LAYERS&quot;,
+      &quot;accent&quot;: &quot;cyan&quot;
+    },
+    &quot;sec-components&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;monograph&quot;,
+      &quot;level&quot;: 2,
+      &quot;anchor&quot;: &quot;components&quot;,
+      &quot;index&quot;: &quot;02&quot;,
+      &quot;eyebrow&quot;: &quot;MODULES&quot;,
+      &quot;title&quot;: &quot;Core Components&quot;,
+      &quot;meta&quot;: &quot;LIBSSL + LIBCRYPTO&quot;,
+      &quot;accent&quot;: &quot;blue&quot;
+    },
+    &quot;sec-cli&quot;: {
+      &quot;type&quot;: &quot;section&quot;,
+      &quot;variant&quot;: &quot;ledger&quot;,
+      &quot;level&quot;: 3,
+      &quot;anchor&quot;: &quot;cli-examples&quot;,
+      &quot;index&quot;: &quot;2.1&quot;,
+      &quot;title&quot;: &quot;CLI Examples&quot;,
+      &quot;meta&quot;: &quot;OPENSSL(1)&quot;,
+      &quot;accent&quot;: &quot;teal&quot;
+    },
     &quot;openssl-layers&quot;: {
       &quot;type&quot;: &quot;diagram&quot;,
       &quot;variant&quot;: &quot;layers&quot;,
@@ -2080,6 +2298,18 @@ markframe preview spec.json</code></pre>
             btn.textContent = "Copied";
             setTimeout(function () { btn.textContent = prev; }, 1200);
           });
+        });
+      });
+      document.querySelectorAll(".pane a[href^='#']").forEach(function (link) {
+        link.addEventListener("click", function (ev) {
+          var pane = link.closest(".pane");
+          var frag = (link.getAttribute("href") || "").slice(1);
+          if (!pane || !frag) return;
+          var target = pane.querySelector('[id="' + frag.replace(/"/g, "") + '"]');
+          if (target) {
+            ev.preventDefault();
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
         });
       });
       applyTheme("dark");

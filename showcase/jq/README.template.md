@@ -1,19 +1,19 @@
 <!-- markframe:start -->
 <!-- markframe:end -->
 
-# jq
+<!-- markframe:block:sec-overview -->
 
 Lightweight, zero-dependency command-line JSON processor written in portable C.
 
-## Pipeline
+<!-- markframe:block:sec-pipeline -->
 
 <!-- markframe:block:jq-pipeline -->
 
-## Filters
+<!-- markframe:block:sec-filters -->
 
 <!-- markframe:block:jq-cheatsheet -->
 
-## Quick Start
+<!-- markframe:block:sec-quickstart -->
 
 <!-- markframe:block:jq-cli -->
 

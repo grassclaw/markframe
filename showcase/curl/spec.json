@@ -40,7 +40,7 @@
   "divider": true,
   "hero": {
     "wordmark": "curl",
-    "eyebrow": "UNOFFICIAL MARKFRAME SHOWCASE  ·  COMMAND LINE + LIBCURL",
+    "eyebrow": "COMMAND LINE + LIBCURL  ·  UNOFFICIAL SHOWCASE",
     "headline": [
       "Transfer data anywhere.",
       "Every URL protocol."
@@ -95,6 +95,49 @@
     }
   ],
   "blocks": {
+    "sec-overview": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 1,
+      "anchor": "overview",
+      "index": "00",
+      "eyebrow": "OVERVIEW · URL TRANSFER ENGINE",
+      "title": "curl & libcurl",
+      "meta": "25+ PROTOCOLS",
+      "accent": "cyan"
+    },
+    "sec-pipeline": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "pipeline",
+      "index": "01",
+      "eyebrow": "FLOW",
+      "title": "Transfer Pipeline",
+      "meta": "RESOLVE -> STREAM",
+      "accent": "cyan"
+    },
+    "sec-protocols": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "protocols",
+      "index": "02",
+      "eyebrow": "COVERAGE",
+      "title": "Supported Protocols",
+      "meta": "CLI + C API",
+      "accent": "teal"
+    },
+    "sec-quickstart": {
+      "type": "section",
+      "variant": "strip",
+      "level": 3,
+      "anchor": "quick-start",
+      "index": "2.1",
+      "title": "Quick Start Commands",
+      "meta": "CURL(1)",
+      "accent": "blue"
+    },
     "curl-pipeline": {
       "type": "diagram",
       "variant": "schematic",

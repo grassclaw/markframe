@@ -1,19 +1,19 @@
 <!-- markframe:start -->
 <!-- markframe:end -->
 
-# ripgrep (`rg`)
+<!-- markframe:block:sec-overview -->
 
 Line-oriented recursive regex search written in Rust that respects `.gitignore` by default.
 
-## Architecture
+<!-- markframe:block:sec-architecture -->
 
 <!-- markframe:block:rg-pipeline -->
 
-## Defaults
+<!-- markframe:block:sec-defaults -->
 
 <!-- markframe:block:rg-defaults -->
 
-## Quick Start
+<!-- markframe:block:sec-quickstart -->
 
 <!-- markframe:block:rg-cli -->
 
