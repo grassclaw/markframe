@@ -3974,6 +3974,117 @@ class TestMarkframe(unittest.TestCase):
             final_md = readme.read_text(encoding="utf-8")
             self.assertIn('<a id="architecture"></a>', final_md)
 
+    def test_dual_css_extraction_and_init_brand_discovery(self) -> None:
+        # 1. Dual dark + light CSS extracts both palette_overrides and light_palette_overrides.
+        dual_css = """
+        :root {
+          --background: #061d2e;
+          --surface: #092b42;
+          --text-primary: #eef5f8;
+          --accent: #6ec1e4;
+        }
+        [data-theme="light"] {
+          --background: #f5f8fa;
+          --surface: #ffffff;
+          --text-primary: #093754;
+          --accent: #093754;
+        }
+        """
+        dual_theme = render.extract_dual_palette_from_css(dual_css, base_palette="github-slate")
+        self.assertEqual(dual_theme["palette"], "github-slate")
+        self.assertEqual(dual_theme["palette_overrides"]["bg"], "#061d2e")
+        self.assertEqual(dual_theme["palette_overrides"]["cyan"], "#6ec1e4")
+        self.assertEqual(dual_theme["light_palette"], "warm-paper")
+        self.assertEqual(dual_theme["light_palette_overrides"]["bg"], "#f5f8fa")
+        self.assertEqual(dual_theme["light_palette_overrides"]["cyan"], "#093754")
+
+        # 2. Light-only stylesheet routes into light_palette_overrides and never leaks white bg into dark mode.
+        light_only_css = """
+        :root {
+          --background: #faf8f7;
+          --surface: #ffffff;
+          --text-primary: #1f1415;
+          --accent: #721412;
+        }
+        """
+        light_theme = render.extract_dual_palette_from_css(light_only_css, base_palette="github-slate")
+        self.assertNotIn("palette_overrides", light_theme)
+        self.assertEqual(light_theme["light_palette"], "warm-paper")
+        self.assertEqual(light_theme["light_palette_overrides"]["bg"], "#faf8f7")
+        self.assertEqual(light_theme["light_palette_overrides"]["cyan"], "#721412")
+
+        # 3. `markframe theme --from-css ... --dual` and `markframe init` auto-discover CSS and brand/theme.json.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo_css = tmp_path / "css-repo"
+            (repo_css / "brand").mkdir(parents=True)
+            (repo_css / "brand" / "tokens.css").write_text(dual_css, encoding="utf-8")
+            (repo_css / "README.md").write_text("# Branded Tool\n\nStays on brand.\n", encoding="utf-8")
+
+            theme_out = tmp_path / "extracted.json"
+            res_theme = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "markframe",
+                    "theme",
+                    "--from-css",
+                    str(repo_css / "brand" / "tokens.css"),
+                    "--dual",
+                    "-o",
+                    str(theme_out),
+                ],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("4 dark, 4 light token override(s)", res_theme.stdout)
+            loaded_theme = json.loads(theme_out.read_text(encoding="utf-8"))
+            self.assertEqual(loaded_theme["light_palette_overrides"]["cyan"], "#093754")
+
+            res_init = subprocess.run(
+                [sys.executable, "-m", "markframe", "init", str(repo_css), "--render"],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("detected repo brand CSS", res_init.stdout)
+            spec_css = json.loads((repo_css / "brand" / "readme" / "spec.json").read_text(encoding="utf-8"))
+            self.assertEqual(spec_css["palette_overrides"]["bg"], "#061d2e")
+            self.assertEqual(spec_css["light_palette_overrides"]["cyan"], "#093754")
+            self.assertTrue((repo_css / "brand" / "readme" / "hero-light.svg").is_file())
+
+            # Auto-discover brand/theme.json when present (takes precedence over raw CSS).
+            repo_theme = tmp_path / "theme-repo"
+            (repo_theme / "brand").mkdir(parents=True)
+            (repo_theme / "brand" / "theme.json").write_text(
+                json.dumps({"palette": "obsidian-emerald", "light_palette": "warm-paper"}),
+                encoding="utf-8",
+            )
+            (repo_theme / "README.md").write_text("# Shared Org Repo\n\nUses shared theme.\n", encoding="utf-8")
+            res_init_theme = subprocess.run(
+                [sys.executable, "-m", "markframe", "init", str(repo_theme), "--render"],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("detected shared brand theme: ../theme.json", res_init_theme.stdout)
+            spec_t = json.loads((repo_theme / "brand" / "readme" / "spec.json").read_text(encoding="utf-8"))
+            self.assertEqual(spec_t["extends"], "../theme.json")
+
+            # Missing --from-css fails closed with exit 2.
+            bad_css = subprocess.run(
+                [sys.executable, "-m", "markframe", "init", str(repo_theme), "--force", "--from-css", str(tmp_path / "missing.css")],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bad_css.returncode, 2)
+            self.assertIn("CSS file not found", bad_css.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
