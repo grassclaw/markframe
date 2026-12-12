@@ -90,6 +90,17 @@
       "type": "string",
       "enum": ["monograph", "ledger", "strip", "boxed", "native"]
     },
+    "sectionLevel": {
+      "type": "integer",
+      "enum": [1, 2, 3],
+      "default": 2,
+      "description": "Typographic heading hierarchy level (1 = H1, 2 = H2 default, 3 = H3)."
+    },
+    "sectionAnchor": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "Optional lowercase HTML anchor slug emitted as <a id=\"...\"></a> above the section so #anchor links jump directly to styled SVG headings."
+    },
     "statsVariant": {
       "type": "string",
       "enum": ["monograph", "ticker", "tiles", "boxed", "native"]
@@ -195,9 +206,11 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["title"],
-      "description": "Editorial section divider: monograph chapter rule, inline ledger, recessed strip, framed ribbon, or native Markdown heading.",
+      "description": "Editorial section heading (H1/H2/H3): monograph chapter rule, inline ledger, recessed strip, framed ribbon, or native Markdown heading.",
       "properties": {
         "variant": { "$ref": "#/$defs/sectionVariant" },
+        "level": { "$ref": "#/$defs/sectionLevel" },
+        "anchor": { "$ref": "#/$defs/sectionAnchor" },
         "surface": { "$ref": "#/$defs/surfaceMode" },
         "slug": { "type": "string" },
         "index": { "type": "string" },
@@ -545,6 +558,8 @@
           "properties": {
             "type": { "const": "section" },
             "variant": { "$ref": "#/$defs/sectionVariant" },
+            "level": { "$ref": "#/$defs/sectionLevel" },
+            "anchor": { "$ref": "#/$defs/sectionAnchor" },
             "surface": { "$ref": "#/$defs/surfaceMode" },
             "index": { "type": "string" },
             "eyebrow": { "type": "string" },
@@ -781,7 +796,7 @@
       "additionalProperties": false,
       "properties": {
         "variant": { "$ref": "#/$defs/heroVariant" },
-        "wordmark": { "type": "string", "description": "Optional project wordmark beside the emblem tile." },
+        "wordmark": { "type": "string", "description": "Optional project wordmark rendered at the top-left of the hero (beside the emblem tile when mark is set, or as a typographic accent-bar lockup without a mark)." },
         "eyebrow": { "type": "string", "description": "Uppercase monospace kicker above the headline." },
         "headline": { "$ref": "#/$defs/wrappableLines" },
         "headline_second_accent": { "$ref": "#/$defs/colorToken" },

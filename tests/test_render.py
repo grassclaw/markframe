@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -363,8 +364,9 @@ class TestMarkframe(unittest.TestCase):
             readme = tmp_path / "README.md"
             render.build_from_spec(spec, out_dir, readme_path=readme, check=True)
             hero_svg = (out_dir / "hero.svg").read_text(encoding="utf-8")
-            self.assertIn('y="148"', hero_svg)
-            self.assertIn('y="167"', hero_svg)
+            self.assertIn(">RELAY<", hero_svg)
+            self.assertIn('y="159"', hero_svg)
+            self.assertIn('y="178"', hero_svg)
             card_svg = (out_dir / "card-measured-wrapping.svg").read_text(encoding="utf-8")
             self.assertIn('y="80"', card_svg)
             self.assertIn('y="98"', card_svg)
@@ -3736,6 +3738,164 @@ class TestMarkframe(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 render._render_bundle_full(bad, check=False)
             self.assertIn("surface", str(ctx.exception))
+
+    def test_hero_wordmark_without_mark_and_overflow(self) -> None:
+        # Hero with wordmark and eyebrow (no mark) renders a typographic accent-bar lockup at height 238.
+        spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "wordmark": "OpenSSL",
+                "eyebrow": "TLS · QUIC · CRYPTO",
+                "headline": ["Transport security.", "Provider crypto."],
+                "headline_second_accent": "cyan",
+                "subtitle": ["Commercial-grade toolkit."],
+                "schematic": {"title": "LAYERS"},
+            },
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(spec), [])
+        svgs, _ = render.render_bundle(spec, check=True)
+        svg = svgs["hero.svg"]
+        self.assertIn('height="238"', svg)
+        self.assertIn('width="3.5" height="38"', svg)
+        self.assertIn('font-size="22" font-weight="700" letter-spacing="-0.3">OpenSSL<', svg)
+        self.assertIn(">TLS · QUIC · CRYPTO<", svg)
+
+        # Wordmark-only hero (no mark, no eyebrow) renders 24px bold wordmark cleanly.
+        wm_only = {
+            "palette": "spectral-navy",
+            "hero": {"wordmark": "curl", "headline": ["Transfer data anywhere."]},
+            "attribution": False,
+        }
+        self.assertEqual(render.validate_layout(wm_only), [])
+        svgs_wm, _ = render.render_bundle(wm_only, check=True)
+        self.assertIn('font-size="24" font-weight="700" letter-spacing="-0.3">curl<', svgs_wm["hero.svg"])
+
+        # Hero without mark or wordmark preserves compact 220px layout.
+        plain_hero = {
+            "palette": "spectral-navy",
+            "hero": {
+                "eyebrow": "NO WORDMARK",
+                "headline": ["Compact hero.", "Still 220px."],
+                "subtitle": ["Line one.", "Line two."],
+            },
+            "attribution": False,
+        }
+        svgs_plain, _ = render.render_bundle(plain_hero, check=True)
+        self.assertIn('height="220"', svgs_plain["hero.svg"])
+        self.assertIn('y="148"', svgs_plain["hero.svg"])
+        self.assertIn('y="167"', svgs_plain["hero.svg"])
+
+        # Overflowing wordmark without mark fails layout validation.
+        overflow_spec = {
+            "palette": "spectral-navy",
+            "hero": {
+                "wordmark": "W" * 40,
+                "eyebrow": "SHORT",
+                "headline": ["Fits."],
+                "schematic": {"title": "LAYERS"},
+            },
+        }
+        errs = "\n".join(render.validate_layout(overflow_spec))
+        self.assertIn("hero.wordmark overflows left column", errs)
+
+    def test_section_levels_h1_h2_h3_and_html_anchors(self) -> None:
+        # Verify H1/H2/H3 visual hierarchy across all 4 SVG section variants and native Markdown.
+        for variant in ("monograph", "ledger", "strip", "boxed"):
+            heights: list[int] = []
+            for level in (1, 2, 3):
+                spec = {
+                    "palette": "spectral-navy",
+                    "sections": [
+                        {
+                            "variant": variant,
+                            "level": level,
+                            "slug": f"{variant}-h{level}",
+                            "index": f"0{level}",
+                            "eyebrow": "CHAPTER",
+                            "title": f"Heading Level {level}",
+                            "meta": f"H{level}",
+                            "anchor": f"sec-{variant}-h{level}",
+                        }
+                    ],
+                    "attribution": False,
+                }
+                self.assertEqual(render.validate_layout(spec), [], f"{variant} level {level}")
+                svgs, md = render.render_bundle(spec, check=True)
+                svg = svgs[f"section-{variant}-h{level}.svg"]
+                m = re.search(r'height="(\d+)"', svg)
+                self.assertIsNotNone(m)
+                heights.append(int(m.group(1)))
+                self.assertIn(f'<a id="sec-{variant}-h{level}"></a>', md)
+            self.assertGreater(heights[0], heights[1], f"{variant} H1 should be taller than H2: {heights}")
+            self.assertGreater(heights[1], heights[2], f"{variant} H2 should be taller than H3: {heights}")
+
+        # Native section honors level 1/2/3 and optional anchor.
+        self.assertEqual(render.render_section_native({"title": "Top", "level": 1}), "# Top")
+        self.assertEqual(render.render_section_native({"title": "Mid", "level": 2}), "## Mid")
+        self.assertEqual(render.render_section_native({"title": "Sub", "level": 3}), "### Sub")
+        self.assertEqual(
+            render.render_section_native({"title": "Anchored", "level": 3, "anchor": "custom-sub"}),
+            '<a id="custom-sub"></a>\n\n### Anchored',
+        )
+
+        # Invalid level and anchor values fail validation and direct renderers.
+        for bad_level in (0, 4, "1", True):
+            errs = "\n".join(
+                render.validate_layout({"sections": [{"variant": "monograph", "title": "Bad", "level": bad_level}]})
+            )
+            self.assertIn("level must be 1, 2, or 3", errs)
+            with self.assertRaises(ValueError):
+                render.render_section(
+                    {"variant": "monograph", "title": "Bad", "level": bad_level}, render.PALETTES["spectral-navy"]
+                )
+        for bad_anchor in ("", "BadUpper", "has space", "../escape", 42):
+            errs = "\n".join(
+                render.validate_layout({"sections": [{"variant": "monograph", "title": "Bad", "anchor": bad_anchor}]})
+            )
+            self.assertIn("anchor must match", errs)
+
+        # Anchor extraction ignores fenced code blocks and resolves #anchor links to styled SVG sections.
+        extracted = render.extract_markdown_anchors(
+            '```html\n<a id="inside-fence"></a>\n```\n<a id="real-svg-heading"></a>\n## Markdown Heading\n'
+        )
+        self.assertIn("real-svg-heading", extracted)
+        self.assertIn("markdown-heading", extracted)
+        self.assertNotIn("inside-fence", extracted)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            readme = tmp_path / "README.md"
+            readme.write_text(
+                "<!-- markframe:start -->\n<!-- markframe:end -->\n\n"
+                "<!-- markframe:block:arch-heading -->\n\nBody text.\n",
+                encoding="utf-8",
+            )
+            anchor_spec = {
+                "palette": "spectral-navy",
+                "nav": [{"label": "Architecture", "url": "#architecture"}],
+                "blocks": {
+                    "arch-heading": {
+                        "type": "section",
+                        "variant": "monograph",
+                        "level": 2,
+                        "anchor": "architecture",
+                        "title": "Architecture",
+                    }
+                },
+                "attribution": False,
+            }
+            render.build_from_spec(
+                anchor_spec,
+                tmp_path / "assets",
+                update_readme_path=readme,
+                asset_prefix="./assets",
+                check=True,
+                check_links=True,
+                repo_root=tmp_path,
+            )
+            final_md = readme.read_text(encoding="utf-8")
+            self.assertIn('<a id="architecture"></a>', final_md)
 
 
 if __name__ == "__main__":

@@ -63,12 +63,15 @@ from markframe.components.diagram import (  # noqa: E402
     validate_diagram_preference,
 )
 from markframe.components.section import (  # noqa: E402
+    SECTION_LEVELS,
     SECTION_VARIANTS,
     SECTION_WIDTH,
     collect_section_urls,
     derive_section_alt,
     render_section_native,
     render_section_svg,
+    resolve_section_anchor,
+    resolve_section_level,
     validate_section_layout,
 )
 from markframe.components.stats import (  # noqa: E402
@@ -688,6 +691,9 @@ def github_heading_slug(heading: str) -> str:
     return "".join(out)
 
 
+_HTML_ANCHOR_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+
+
 def extract_markdown_anchors(md_text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
@@ -704,6 +710,10 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
             continue
         if fence_char:
             continue
+        for m_anchor in _HTML_ANCHOR_RE.finditer(line):
+            raw_id = m_anchor.group(1).strip().lower()
+            if raw_id:
+                anchors.add(raw_id)
         m = re.match(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         if not m:
             continue
@@ -899,6 +909,10 @@ def _validate_stats_layout(stats: Any, prefix: str, errors: list[str]) -> None:
 
 
 def _validate_section_boxed_layout(sec: dict[str, Any], prefix: str, errors: list[str]) -> None:
+    try:
+        level = resolve_section_level(sec, field=f"{prefix}.level")
+    except ValueError:
+        level = 2
     title = _opt_str(sec.get("title"))
     index = _opt_str(sec.get("index"))
     eyebrow = _opt_str(sec.get("eyebrow"))
@@ -923,7 +937,12 @@ def _validate_section_boxed_layout(sec: dict[str, Any], prefix: str, errors: lis
         if ew > avail_w:
             errors.append(f"{prefix}.eyebrow overflows ({ew:.0f}px > {avail_w}px): {eyebrow!r}")
     if title:
-        t_size = 18.0 if eyebrow else 20.0
+        if level == 1:
+            t_size = 21.0 if eyebrow else 24.0
+        elif level == 3:
+            t_size = 15.0 if eyebrow else 16.5
+        else:
+            t_size = 18.0 if eyebrow else 20.0
         tw = measure_text_px(title, t_size, family="serif", bold=True)
         if tw > avail_w:
             errors.append(f"{prefix}.title overflows ({tw:.0f}px > {avail_w}px): {title!r}")
@@ -1088,23 +1107,30 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
             if hero_variant != "native":
                 hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
-                has_lockup = bool(hero.get("mark"))
+                has_mark = bool(hero.get("mark"))
+                wordmark = str(hero.get("wordmark", "")).strip()
+                has_wordmark = bool(wordmark)
+                has_lockup = has_mark or has_wordmark
                 has_schematic = bool(hero.get("schematic"))
                 max_x = 516 if has_schematic else 824
                 left_max_w = max_x - 36
-                header_x = 86 if has_lockup else 36
+                header_x = 86 if has_mark else (49 if has_wordmark else 36)
                 header_max_w = max_x - header_x
 
-                wordmark = str(hero.get("wordmark", ""))
-                if has_lockup and wordmark:
+                eyebrow = str(hero.get("eyebrow", "")).strip()
+                if has_mark and has_wordmark:
                     w = measure_text_px(wordmark, 16, family="mono", bold=True, letter_spacing=0.4)
                     if w > header_max_w:
                         errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
+                elif has_wordmark:
+                    wm_size = 22 if eyebrow else 24
+                    w = measure_text_px(wordmark, wm_size, family="sans", bold=True, letter_spacing=-0.3)
+                    if w > header_max_w:
+                        errors.append(f"hero.wordmark overflows left column ({w:.0f}px > {header_max_w}px)")
 
-                eyebrow = str(hero.get("eyebrow", ""))
                 if eyebrow:
-                    eb_size = 10.5 if (has_lockup and wordmark) else 11.0
-                    eb_ls = 1.4 if (has_lockup and wordmark) else 1.5
+                    eb_size = 10.5 if has_wordmark else 11.0
+                    eb_ls = 1.4 if (has_mark and has_wordmark) else (1.3 if has_wordmark else 1.5)
                     w = measure_text_px(eyebrow, eb_size, family="mono", bold=True, letter_spacing=eb_ls)
                     if w > header_max_w:
                         errors.append(f"hero.eyebrow overflows left column ({w:.0f}px > {header_max_w}px)")
@@ -1631,13 +1657,17 @@ def render_hero(
     base_dir: Path | None = None,
     auto_wrap: bool = False,
 ) -> str:
-    eyebrow = esc(hero.get("eyebrow", ""))
-    wordmark = esc(hero.get("wordmark", ""))
+    eyebrow_raw = str(hero.get("eyebrow", "")).strip()
+    wordmark_raw = str(hero.get("wordmark", "")).strip()
+    eyebrow = esc(eyebrow_raw)
+    wordmark = esc(wordmark_raw)
     mark = hero.get("mark")
     schematic = hero.get("schematic")
     hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
     left_max_w = (516 if schematic else 824) - 36
-    has_lockup = bool(mark)
+    has_mark = bool(mark)
+    has_wordmark = bool(wordmark_raw)
+    has_lockup = has_mark or has_wordmark
     headline_size = 29 if has_lockup else 30
 
     headlines = resolve_lines(
@@ -1664,7 +1694,7 @@ def render_hero(
 
     mark_defs = ""
     header_svg = ""
-    if has_lockup:
+    if has_mark:
         tile_from = color_of(p, mark.get("tile_from"), "border_light")
         tile_to = color_of(p, mark.get("tile_to"), "subcard")
         tile_border = color_of(p, mark.get("tile_border"), "border_light")
@@ -1754,6 +1784,28 @@ def render_hero(
                 f'font-size="11" font-weight="600" letter-spacing="1.5">{eyebrow}</text>'
             )
         header_svg = tile_svg + lockup_text
+        headline_y0 = 98
+        headline_step = 33
+        headline_size = 29
+        sub_start_y = 159 if len(headlines) >= 2 else 128
+        chips_y = 196 if len(headlines) >= 2 else 174
+        schematic_y = 38
+    elif has_wordmark:
+        bar_fill = color_of(p, headline_accent, "cyan")
+        if eyebrow:
+            header_svg = (
+                f'    <rect x="36" y="22" width="3.5" height="38" rx="1.75" fill="{bar_fill}"/>\n'
+                f'    <text x="49" y="42" fill="{p["fg"]}" font-family="{SANS}" '
+                f'font-size="22" font-weight="700" letter-spacing="-0.3">{wordmark}</text>\n'
+                f'    <text x="49" y="58" fill="{p["cyan"]}" font-family="{MONO}" '
+                f'font-size="10.5" font-weight="600" letter-spacing="1.3">{eyebrow}</text>'
+            )
+        else:
+            header_svg = (
+                f'    <rect x="36" y="26" width="3.5" height="26" rx="1.75" fill="{bar_fill}"/>\n'
+                f'    <text x="49" y="47" fill="{p["fg"]}" font-family="{SANS}" '
+                f'font-size="24" font-weight="700" letter-spacing="-0.3">{wordmark}</text>'
+            )
         headline_y0 = 98
         headline_step = 33
         headline_size = 29
@@ -2166,6 +2218,7 @@ def _has_control_char(val: Any) -> bool:
 def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
     if not isinstance(section, dict):
         raise ValueError("section must be an object")
+    level = resolve_section_level(section)
     for field in ("title", "index", "eyebrow", "meta"):
         if _has_control_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
@@ -2177,12 +2230,25 @@ def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
     eyebrow_raw = _opt_str(section.get("eyebrow"))
     meta_raw = _opt_str(section.get("meta"))
 
+    if level == 1:
+        height, bar_w, badge_y, badge_ty = 70, 5, 22, 39
+        eyebrow_y, title_ey_y, title_ey_sz = 24, 52, "21"
+        title_plain_y, title_plain_sz = 43, "24"
+    elif level == 3:
+        height, bar_w, badge_y, badge_ty = 52, 3, 13, 30
+        eyebrow_y, title_ey_y, title_ey_sz = 20, 39, "15"
+        title_plain_y, title_plain_sz = 32, "16.5"
+    else:
+        height, bar_w, badge_y, badge_ty = 62, 4, 18, 35
+        eyebrow_y, title_ey_y, title_ey_sz = 23, 46, "18"
+        title_plain_y, title_plain_sz = 38, "20"
+
     index_svg = ""
     if index_raw:
         index_svg = (
-            f'    <rect x="20" y="18" width="34" height="26" rx="8" fill="{p["subcard"]}" '
+            f'    <rect x="20" y="{badge_y}" width="34" height="26" rx="8" fill="{p["subcard"]}" '
             f'stroke="{p["border_light"]}"/>\n'
-            f'    <text x="37" y="35" text-anchor="middle" fill="{accent}" font-family="{MONO}" '
+            f'    <text x="37" y="{badge_ty}" text-anchor="middle" fill="{accent}" font-family="{MONO}" '
             f'font-size="11" font-weight="700">{esc(index_raw)}</text>\n'
         )
         title_x = 68
@@ -2191,15 +2257,15 @@ def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
 
     if eyebrow_raw:
         heading_svg = (
-            f'    <text x="{title_x}" y="23" fill="{accent}" font-family="{MONO}" '
+            f'    <text x="{title_x}" y="{eyebrow_y}" fill="{accent}" font-family="{MONO}" '
             f'font-size="10" font-weight="600" letter-spacing="1.3">{esc(eyebrow_raw)}</text>\n'
-            f'    <text x="{title_x}" y="46" fill="{p["fg"]}" font-family="{SERIF}" '
-            f'font-size="18" font-weight="700">{esc(title_raw)}</text>'
+            f'    <text x="{title_x}" y="{title_ey_y}" fill="{p["fg"]}" font-family="{SERIF}" '
+            f'font-size="{title_ey_sz}" font-weight="700">{esc(title_raw)}</text>'
         )
     else:
         heading_svg = (
-            f'    <text x="{title_x}" y="38" fill="{p["fg"]}" font-family="{SERIF}" '
-            f'font-size="20" font-weight="700">{esc(title_raw)}</text>'
+            f'    <text x="{title_x}" y="{title_plain_y}" fill="{p["fg"]}" font-family="{SERIF}" '
+            f'font-size="{title_plain_sz}" font-weight="700">{esc(title_raw)}</text>'
         )
 
     meta_svg = ""
@@ -2208,25 +2274,25 @@ def render_section_boxed(section: dict[str, Any], p: dict[str, str]) -> str:
         meta_x = 836 - meta_w
         meta_cx = meta_x + meta_w // 2
         meta_svg = (
-            f'\n    <rect x="{meta_x}" y="18" width="{meta_w}" height="26" rx="13" '
+            f'\n    <rect x="{meta_x}" y="{badge_y}" width="{meta_w}" height="26" rx="13" '
             f'fill="{p["subcard"]}" stroke="{p["border"]}"/>\n'
-            f'    <text x="{meta_cx}" y="35" text-anchor="middle" fill="{p["muted"]}" '
+            f'    <text x="{meta_cx}" y="{badge_ty}" text-anchor="middle" fill="{p["muted"]}" '
             f'font-family="{MONO}" font-size="10.5">{esc(meta_raw)}</text>'
         )
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="62" viewBox="0 0 860 62" fill="none">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" viewBox="0 0 860 {height}" fill="none">
   <defs>
     <clipPath id="secClip">
-      <rect width="860" height="62" rx="12"/>
+      <rect width="860" height="{height}" rx="12"/>
     </clipPath>
   </defs>
 
   <g clip-path="url(#secClip)">
-    <rect width="860" height="62" fill="{p['card']}"/>
-    <rect x="0" y="0" width="4" height="62" fill="{accent}"/>
+    <rect width="860" height="{height}" fill="{p['card']}"/>
+    <rect x="0" y="0" width="{bar_w}" height="{height}" fill="{accent}"/>
 {index_svg}{heading_svg}{meta_svg}
   </g>
-  <rect x="0.5" y="0.5" width="859" height="61" rx="12" stroke="{p['border']}"/>
+  <rect x="0.5" y="0.5" width="859" height="{height - 1}" rx="12" stroke="{p['border']}"/>
 </svg>
 """
 
@@ -2736,6 +2802,20 @@ def _render_diagram_html(
     return html
 
 
+def _render_section_html(
+    prefix: str,
+    fname: str,
+    sec: dict[str, Any],
+    *,
+    has_light: bool = False,
+) -> str:
+    img_html = _render_fullwidth_html(prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light)
+    anchor = resolve_section_anchor(sec)
+    if anchor:
+        return f'<a id="{anchor}"></a>\n{img_html}'
+    return img_html
+
+
 def _render_single_block_html(
     block_id: str,
     block: dict[str, Any],
@@ -2753,9 +2833,7 @@ def _render_single_block_html(
     if btype == "section":
         if resolve_variant("section", block) == "native":
             return render_section_native(block)
-        return _render_fullwidth_html(
-            prefix, f"section-{block_id}.svg", derive_section_alt(block), block.get("url"), has_light=has_light
-        )
+        return _render_section_html(prefix, f"section-{block_id}.svg", block, has_light=has_light)
     if btype == "diagram":
         return _render_diagram_html(
             prefix,
@@ -2910,11 +2988,7 @@ def render_readme(
             if fname == "":
                 sections.append(render_section_native(sec))
             else:
-                sections.append(
-                    _render_fullwidth_html(
-                        prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light
-                    )
-                )
+                sections.append(_render_section_html(prefix, fname, sec, has_light=has_light))
 
     cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
     if cards_variant == "native" and spec.get("cards"):
