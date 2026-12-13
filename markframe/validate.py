@@ -26,6 +26,16 @@ from markframe.components.diagram import (
     validate_diagram_layout,
     validate_diagram_preference,
 )
+from markframe.components.elist import (
+    LIST_VARIANTS,
+    collect_list_urls,
+    validate_list_layout,
+)
+from markframe.components.prose import (
+    PROSE_VARIANTS,
+    collect_prose_urls,
+    validate_prose_layout,
+)
 from markframe.components.section import (
     SECTION_LEVELS,
     SECTION_VARIANTS,
@@ -770,6 +780,26 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             )
         )
 
+    if "prose" in spec:
+        errors.extend(
+            validate_prose_layout(
+                spec["prose"],
+                measure_fn=measure_text_px,
+                safe_url_fn=is_safe_url,
+                prefix="prose",
+            )
+        )
+
+    if "list" in spec:
+        errors.extend(
+            validate_list_layout(
+                spec["list"],
+                measure_fn=measure_text_px,
+                safe_url_fn=is_safe_url,
+                prefix="list",
+            )
+        )
+
     if "sections" in spec:
         secs = spec["sections"]
         if not isinstance(secs, list):
@@ -819,6 +849,24 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 elif btype == "code":
                     errors.extend(
                         validate_code_layout(
+                            block,
+                            measure_fn=measure_text_px,
+                            safe_url_fn=is_safe_url,
+                            prefix=f"blocks.{bid}",
+                        )
+                    )
+                elif btype == "prose":
+                    errors.extend(
+                        validate_prose_layout(
+                            block,
+                            measure_fn=measure_text_px,
+                            safe_url_fn=is_safe_url,
+                            prefix=f"blocks.{bid}",
+                        )
+                    )
+                elif btype == "list":
+                    errors.extend(
+                        validate_list_layout(
                             block,
                             measure_fn=measure_text_px,
                             safe_url_fn=is_safe_url,
@@ -925,10 +973,40 @@ def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> lis
                 f"{prefix}: side-by-side 'split' code block lacks copy_fallback: true for {viewport_px}px mobile readers"
             )
 
+    def _check_prose(prose: Any, prefix: str) -> None:
+        if not isinstance(prose, dict):
+            return
+        try:
+            var = resolve_variant("prose", prose)
+        except ValueError:
+            return
+        if var == "marginalia" and not prose.get("copy_fallback"):
+            rail_px = 10.5 * scale
+            warnings.append(
+                f"{prefix}: two-column 'marginalia' prose scales margin text to ~{rail_px:.1f}px at {viewport_px}px "
+                "mobile width and lacks copy_fallback: true"
+            )
+
+    def _check_list(elist: Any, prefix: str) -> None:
+        if not isinstance(elist, dict):
+            return
+        try:
+            var = resolve_variant("list", elist)
+        except ValueError:
+            return
+        if var == "grid" and not elist.get("copy_fallback"):
+            cell_px = 12.5 * scale
+            warnings.append(
+                f"{prefix}: 2-column 'grid' list scales cell copy to ~{cell_px:.1f}px at {viewport_px}px "
+                "mobile width and lacks copy_fallback: true"
+            )
+
     _check_diagram(spec.get("diagram"), "diagram")
     _check_table(spec.get("table"), "table")
     _check_stats(spec.get("stats"), "stats")
     _check_code(spec.get("code"), "code")
+    _check_prose(spec.get("prose"), "prose")
+    _check_list(spec.get("list"), "list")
 
     blocks = spec.get("blocks")
     if isinstance(blocks, dict):
@@ -944,6 +1022,10 @@ def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> lis
                 _check_stats(block, f"blocks.{bid}")
             elif btype == "code":
                 _check_code(block, f"blocks.{bid}")
+            elif btype == "prose":
+                _check_prose(block, f"blocks.{bid}")
+            elif btype == "list":
+                _check_list(block, f"blocks.{bid}")
 
     return warnings
 
@@ -973,6 +1055,10 @@ def validate_links(
         urls.extend(collect_table_urls(spec["table"], "table"))
     if "code" in spec and isinstance(spec["code"], dict):
         urls.extend(collect_code_urls(spec["code"], "code"))
+    if "prose" in spec and isinstance(spec["prose"], dict):
+        urls.extend(collect_prose_urls(spec["prose"], "prose"))
+    if "list" in spec and isinstance(spec["list"], dict):
+        urls.extend(collect_list_urls(spec["list"], "list"))
     for idx, sec in enumerate(spec.get("sections", [])):
         if isinstance(sec, dict):
             urls.extend(collect_section_urls(sec, f"sections[{idx}]"))
@@ -988,6 +1074,10 @@ def validate_links(
                 urls.extend(collect_table_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "code":
                 urls.extend(collect_code_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "prose":
+                urls.extend(collect_prose_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "list":
+                urls.extend(collect_list_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "diagram":
                 urls.extend(collect_diagram_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "callout":

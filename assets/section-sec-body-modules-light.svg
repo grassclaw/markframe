@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="96" viewBox="0 0 860 96" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="95" rx="10" fill="#faf8f5" stroke="#ddd6c8" stroke-opacity="0.55"/>
+  <g transform="translate(20, 14)">
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#c8bfb0" stroke-width="1"/>
+    <rect x="0" y="0" width="32" height="2.5" fill="#2563eb"/>
+    <text x="0" y="21" fill="#2563eb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.1">02  ·  COMPONENT REGISTRY</text>
+    <text x="0" y="50" fill="#18181b" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="700">Body Modules</text>
+    <line x1="284" y1="12" x2="284" y2="62" stroke="#ddd6c8" stroke-width="1"/>
+    <text x="304" y="28" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">Every component supports variant='native' (pure GFM, zero SVGs) alongside dark +</text>
+    <text x="304" y="47" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">light SVG variants spliced via named block slots.</text>
+  </g>
+</svg>

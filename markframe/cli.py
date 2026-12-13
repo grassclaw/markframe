@@ -22,6 +22,8 @@ from markframe.components.boxed import (
     render_code,
     render_diagram,
     render_diagram_boxed,
+    render_list,
+    render_prose,
     render_section,
     render_section_boxed,
     render_stats,
@@ -63,11 +65,31 @@ from markframe.components.diagram import (
     validate_diagram_layout,
     validate_diagram_preference,
 )
+from markframe.components.elist import (
+    LIST_VARIANTS,
+    LIST_WIDTH,
+    collect_list_urls,
+    derive_list_alt,
+    render_list_native,
+    render_list_svg,
+    resolve_list_anchor,
+    validate_list_layout,
+)
 from markframe.components.hero import (
     render_card,
     render_feature,
     render_hero,
     render_nav_pill,
+)
+from markframe.components.prose import (
+    PROSE_VARIANTS,
+    PROSE_WIDTH,
+    collect_prose_urls,
+    derive_prose_alt,
+    render_prose_native,
+    render_prose_svg,
+    resolve_prose_anchor,
+    validate_prose_layout,
 )
 from markframe.components.section import (
     SECTION_LEVELS,
@@ -75,6 +97,8 @@ from markframe.components.section import (
     SECTION_WIDTH,
     collect_section_urls,
     derive_section_alt,
+    render_section_inline_badge_svg,
+    render_section_inline_md,
     render_section_native,
     render_section_svg,
     resolve_section_anchor,
@@ -221,6 +245,8 @@ from markframe.splicer import (
     _render_code_html,
     _render_diagram_html,
     _render_fullwidth_html,
+    _render_list_html,
+    _render_prose_html,
     _render_section_html,
     _render_single_block_html,
     _render_table_html,

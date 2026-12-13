@@ -11,6 +11,8 @@ from markframe.components.diagram import (
     render_diagram_schematic_svg,
     resolve_diagram_variant,
 )
+from markframe.components.elist import render_list_svg
+from markframe.components.prose import render_prose_svg
 from markframe.components.section import render_section_svg, resolve_section_level
 from markframe.components.stats import render_stats_svg
 from markframe.components.table import render_table_svg
@@ -251,7 +253,7 @@ def render_section(
         raise ValueError("section must be an object")
     variant = resolve_variant("section", section)
     effective_surface = resolve_surface(section, default_surface=surface, field="section.surface")
-    if variant in ("monograph", "ledger", "strip"):
+    if variant in ("monograph", "ledger", "strip", "split", "kicker", "inline"):
         return render_section_svg(
             section,
             p,
@@ -622,6 +624,46 @@ def render_code(
         code,
         p,
         sans=SANS,
+        mono=MONO,
+        measure_fn=measure_text_px,
+        color_fn=color_of,
+        esc_fn=esc,
+        surface=surface,
+    )
+
+
+def render_prose(
+    prose: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
+    """Render an editorial prose SVG (marginalia or editorial)."""
+    return render_prose_svg(
+        prose,
+        p,
+        sans=SANS,
+        serif=SERIF,
+        mono=MONO,
+        measure_fn=measure_text_px,
+        color_fn=color_of,
+        esc_fn=esc,
+        surface=surface,
+    )
+
+
+def render_list(
+    elist: dict[str, Any],
+    p: dict[str, str],
+    *,
+    surface: str | None = None,
+) -> str:
+    """Render an editorial numbered list SVG (grid or ruled)."""
+    return render_list_svg(
+        elist,
+        p,
+        sans=SANS,
+        serif=SERIF,
         mono=MONO,
         measure_fn=measure_text_px,
         color_fn=color_of,

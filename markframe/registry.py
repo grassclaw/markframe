@@ -88,8 +88,8 @@ register_component(
     ComponentSpec(
         name="section",
         default_variant="boxed",
-        variants=("monograph", "ledger", "strip", "boxed", "native"),
-        summary="Editorial chapter divider: monograph rule, inline ledger, recessed strip, framed ribbon, or native GFM.",
+        variants=("monograph", "ledger", "strip", "split", "kicker", "inline", "boxed", "native"),
+        summary="Editorial chapter divider: monograph, ledger, strip, split, kicker, inline-badge heading, boxed, or native GFM.",
     )
 )
 register_component(
@@ -122,6 +122,22 @@ register_component(
         default_variant="listing",
         variants=("listing", "terminal", "diff", "split", "native"),
         summary="Markdown-outwards code block: editorial listing, quiet terminal, semantic diff, split compare, or native GFM.",
+    )
+)
+register_component(
+    ComponentSpec(
+        name="prose",
+        default_variant="marginalia",
+        variants=("marginalia", "editorial", "native"),
+        summary="Editorial prose block: Tufte marginalia two-column spread, single-column editorial block, or native GFM.",
+    )
+)
+register_component(
+    ComponentSpec(
+        name="list",
+        default_variant="grid",
+        variants=("grid", "ruled", "native"),
+        summary="Editorial numbered list: Swiss 2-column spec grid, single-column ruled rows, or native GFM.",
     )
 )
 register_component(

@@ -75,7 +75,7 @@ stock Markdown or `shields.io` badge soup.
    `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`, leaving
    surrounding prose, quickstarts, and tables untouched. Unchanged files are skipped on
    render to avoid mtime churn. Define named blocks in `spec.json` under
-   `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|feature|cards", ... } }`
+   `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|prose|list|feature|cards", ... } }`
    to frame entire READMEs instead of only the top header. Set `"divider": true` in
    `spec.json` to include a trailing `---` divider when `footer_lines` and top attribution
    are omitted.
@@ -112,11 +112,20 @@ stock Markdown or `shields.io` badge soup.
   - `ticker` (`820px` inner compact `44–58px` tabular mono telemetry bar): optional `eyebrow`/`meta` do not collide; per column, `label` + `delta`, `18px` mono `value`, and optional `detail` fit inside the column span after the `2px` accent tick.
   - `tiles` (`820px` inner / `860px` canvas recessed tiles, `12px` gaps): optional `32px` header `eyebrow`/`meta` fit within `792px`; per tile (`tile_w - 28px`), `label` + `delta`, `22px` serif `value`, and `detail` fit cleanly; optional `caption` `<= 820px`.
   - `boxed` (`860px` legacy framed card, 2–5 tiles across `804px`): optional `eyebrow` `<= 804px`; each tile's `label`, `value`, and `detail` `<= card_w - 28px`.
-- Section divider (`monograph`, `ledger`, `strip`, `boxed`, `native`, default `boxed`; optional `"level": 1 | 2 | 3` for H1/H2/H3 scale, default `2`; optional `"anchor"` slug emitting `<a id="..."></a>`):
-  - `monograph` (`820px` inner / `860px` canvas booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; serif `title` (`26px` H1 / `21px` H2 / `16.5px` H3) `<= 820px`.
+- Section divider (`monograph`, `ledger`, `strip`, `split`, `kicker`, `inline`, `boxed`, `native`, default `boxed`; optional `"level": 1 | 2 | 3` for H1/H2/H3 scale, default `2`; optional `"lead"` deck copy; optional `"anchor"` slug emitting `<a id="..."></a>`):
+  - `monograph` (`820px` inner / `860px` canvas booktabs chapter rule + accent tick, open bottom): optional `index` (`<= 80px`) + `eyebrow` do not collide with right-aligned `meta`; serif `title` (`26px` H1 / `21px` H2 / `16.5px` H3) `<= 820px`; optional 1–2 line `lead` deck `<= 820px`.
   - `ledger` (`820px` inner compact inline rule): optional `eyebrow` `<= 820px`, optional `index` (`<= 80px`), sans `title` (`21px` H1 / `17px` H2 / `14px` H3) + `index` do not collide with right `meta` (`<= 300px`, `24px` minimum gutter).
   - `strip` (`820px` inner recessed band + inset accent bar): optional `index` `<= 44px`, optional hairline `meta` pill `<= 280px`; `eyebrow` and sans `title` (`19px` H1 / `15.5px` H2 / `13.5px` H3) fit within the remaining span.
+  - `split` (`820px` inner two-column chapter opener): left column (`256–276px`) fits `index`/`eyebrow` + Georgia serif `title`; vertical divider; right column (`~512px`) fits 1–3 wrapped `lead` deck lines.
+  - `kicker` (`820px` inner pill-kicker header): rounded accent-tinted kicker pill above Georgia serif `title`, optional right `meta` pill (`<= 240px`), and optional 1–2 line `lead` deck.
+  - `inline`: real selectable GitHub Markdown heading (`#`/`##`/`###`) prefixed by a compact dark/light SVG accent badge (`<= 64×20px` numeral pill or `10×20px` accent bar), preserving GitHub's native Table of Contents and `Cmd+F` searchability.
   - `boxed` (`860px` legacy ribbon, `70px` H1 / `62px` H2 / `52px` H3): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`; `eyebrow` and `title` fit without colliding with `meta`.
+- Editorial prose (`prose`: `marginalia`, `editorial`, `native`, default `marginalia`; optional `anchor` & `copy_fallback: true`): reserve for 1–2 signature overview or manifesto blocks per page (never author running documentation paragraph-by-paragraph in JSON; keep regular paragraphs in native Markdown).
+  - `marginalia` (`820px` inner Tufte two-column spread): `184px` left margin rail (`index`/`eyebrow`, wrapped Georgia `title`, `note`, optional recessed `badge`) + vertical hairline + `594px` right editorial column (`lead`, `body`, up to 6 key `points` with colored dots).
+  - `editorial` (`820px` inner single-column reading panel): top hairline + accent bar, serif `title`/`lead`, crisp sans `body` (up to 6 lines), optional `points` and `caption`.
+- Editorial list (`list`: `grid`, `ruled`, `native`, default `grid`; optional `anchor` & `copy_fallback: true`): reserve for high-signal principle or guarantee grids rather than every bullet list in a README.
+  - `grid` (`820px` inner Swiss 2-column numbered spec grid, 2–6 items): borderless hairline-ruled cells (`398px` wide) with accent numerals (`01`..`06`, `<= 24px`), bold titles, wrapped body lines, and optional right mono `tag` pills.
+  - `ruled` (`820px` inner single-column ruled rows, 2–8 items): crisp horizontal hairlines with mono numerals, aligned bold labels, wrapped descriptions, and optional right `tag` pills (optimal on 390px mobile).
 - Architecture diagram (`schematic`, `layers`, `boxed`, `auto`, `native`):
   - `schematic` (`820px` inner / `860px` canvas monograph flow, 2–5 linear stages across `820px` with `40px`/`64px` arrow gaps): header `title` and `meta` do not collide; each node's `title`, `sub`/`sub1`/`sub2` `<= node_w - 22px`; optional `arrow_label` `<= gap - 6px`; optional `status` and `caption` fit within `820px`.
   - `layers` (`820px` inner recessed architectural stack, 2–4 tiers, 1–6 component chips per tier): left column (`160–240px`) fits `label` and `sub`; optional right `tag` pill `<= 180px`; each chip fits `item_w - 14px`.
@@ -132,8 +141,8 @@ stock Markdown or `shields.io` badge soup.
   (default `booktabs`); 2–6 columns and 1–20 rows; auto-computed column widths must fit within the
   `820px` budget (`20px` column gaps); optional `groups` column spanners must be non-overlapping and
   fit their span; optional `bar` values must be in `[0.0, 1.0]`; optional `copy_fallback: true`
-  emits a collapsible `<details>` GFM table. All six Markdown-outwards SVG components (`table`,
-  `code`, `diagram`, `callout`, `section`, `stats`) default to `"surface": "canvas"` (painting a
+  emits a collapsible `<details>` GFM table. All eight Markdown-outwards SVG components (`table`,
+  `code`, `prose`, `list`, `diagram`, `callout`, `section`, `stats`) default to `"surface": "canvas"` (painting a
   palette-matched `860px` backdrop with `20px` side padding so ink stays legible even when OS
   `prefers-color-scheme` disagrees with GitHub's manual theme setting); set `"surface": "transparent"`
   (top-level or per component) for borderless `820px` host-canvas blending (`surface` is a valid no-op on
@@ -152,5 +161,5 @@ stock Markdown or `shields.io` badge soup.
   runs inside HTML comments), and every `<!-- markframe:block:<id> -->` marker outside Markdown
   code fences/backticks must reference a defined block ID. For blocks-only specs that should not
   prepend a top `<!-- markframe:start -->` block, set `"attribution": false`. Note that `--clean`
-  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table|code` and
-  `(nav|card|feature|stats|section|diagram|callout|table|code)-*.svg` in `--out`.
+  prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table|code|prose|list` and
+  `(nav|card|feature|stats|section|diagram|callout|table|code|prose|list)-*.svg` in `--out`.

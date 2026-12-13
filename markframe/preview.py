@@ -20,7 +20,14 @@ from markframe.components.diagram import (
     resolve_diagram_variant,
     validate_diagram_preference,
 )
-from markframe.components.section import derive_section_alt, render_section_native, resolve_section_anchor
+from markframe.components.elist import derive_list_alt, render_list_native, resolve_list_anchor
+from markframe.components.prose import derive_prose_alt, render_prose_native, resolve_prose_anchor
+from markframe.components.section import (
+    derive_section_alt,
+    render_section_native,
+    resolve_section_anchor,
+    resolve_section_level,
+)
 from markframe.components.stats import derive_stats_alt, render_stats_native
 from markframe.components.table import derive_table_alt, render_table_native
 from markframe.metrics import (
@@ -164,19 +171,31 @@ def _render_preview_inline_md(text: str) -> str:
         else:
             idx += 1
 
-    out: list[str] = []
+    if not spans:
+        return _render_preview_bold_and_links(text)
+
+    sentinel = "\x00MFCODE"
+    while sentinel in text:
+        sentinel += "_"
+    codes: list[str] = []
+    parts: list[str] = []
     cursor = 0
     for start_pos, end_pos, run_len in spans:
         if start_pos > cursor:
-            out.append(_render_preview_bold_and_links(text[cursor:start_pos]))
+            parts.append(text[cursor:start_pos])
         inner = text[start_pos + run_len : end_pos - run_len]
         if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
             inner = inner[1:-1]
-        out.append(f"<code>{esc(inner)}</code>")
+        c_idx = len(codes)
+        codes.append(f"<code>{esc(inner)}</code>")
+        parts.append(f"{sentinel}{c_idx}\x00")
         cursor = end_pos
     if cursor < len(text):
-        out.append(_render_preview_bold_and_links(text[cursor:]))
-    return "".join(out)
+        parts.append(text[cursor:])
+
+    rendered = _render_preview_bold_and_links("".join(parts))
+    token_re = re.compile(re.escape(sentinel) + r"(\d+)\x00")
+    return token_re.sub(lambda m: codes[int(m.group(1))], rendered)
 
 
 def _split_gfm_row(line: str) -> list[str]:
@@ -415,6 +434,63 @@ def _render_preview_parts(
             html += f"\n<details><summary>{summary}</summary>{fallback_html}</details>"
         return html
 
+    def preview_section(sec: dict[str, Any], fname: str) -> str:
+        variant = resolve_variant("section", sec)
+        if variant == "native":
+            return _render_preview_native_md(render_section_native(sec))
+        if variant == "inline":
+            lvl = resolve_section_level(sec)
+            sec_anchor = resolve_section_anchor(sec)
+            title = str(sec.get("title") or "Section").strip()
+            slug = sec_anchor or github_heading_slug(title)
+            id_attr = f' id="{esc(slug)}"' if slug else ""
+            parts: list[str] = []
+            eb = str(sec.get("eyebrow") or "").strip()
+            meta = str(sec.get("meta") or "").strip()
+            kicker_parts = [f"<strong>{esc(eb.upper())}</strong>" if eb else "", esc(meta) if meta else ""]
+            kicker_line = " &nbsp;·&nbsp; ".join(pt for pt in kicker_parts if pt)
+            if kicker_line:
+                parts.append(f"<p><sub>{kicker_line}</sub></p>")
+            badge = preview_img(fname, "")
+            title_html = wrap_link(esc(title), sec.get("url"))
+            parts.append(f'<h{lvl}{id_attr} class="mf-inline-hdr">{badge} {title_html}</h{lvl}>')
+            raw_lead = sec.get("lead")
+            if isinstance(raw_lead, str) and raw_lead.strip():
+                parts.append(f"<p>{esc(raw_lead.strip())}</p>")
+            elif isinstance(raw_lead, list):
+                joined = " ".join(str(x).strip() for x in raw_lead if str(x).strip())
+                if joined:
+                    parts.append(f"<p>{esc(joined)}</p>")
+            return "\n".join(parts)
+        img = preview_img(fname, derive_section_alt(sec), width="100%")
+        sec_anchor = resolve_section_anchor(sec)
+        prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
+        return f'{prefix_anchor}<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>'
+
+    def preview_prose(prose: dict[str, Any], fname: str) -> str:
+        if resolve_variant("prose", prose) == "native":
+            return _render_preview_native_md(render_prose_native(prose))
+        img = preview_img(fname, derive_prose_alt(prose), width="100%")
+        anchor = resolve_prose_anchor(prose)
+        prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
+        html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, prose.get("url"))}\n</p>'
+        if prose.get("copy_fallback"):
+            fallback_html = _render_preview_native_md(render_prose_native(prose, include_anchor=False))
+            html += f"\n<details><summary>Copy text</summary>{fallback_html}</details>"
+        return html
+
+    def preview_list(elist: dict[str, Any], fname: str) -> str:
+        if resolve_variant("list", elist) == "native":
+            return _render_preview_native_md(render_list_native(elist))
+        img = preview_img(fname, derive_list_alt(elist), width="100%")
+        anchor = resolve_list_anchor(elist)
+        prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
+        html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, elist.get("url"))}\n</p>'
+        if elist.get("copy_fallback"):
+            fallback_html = _render_preview_native_md(render_list_native(elist, include_anchor=False))
+            html += f"\n<details><summary>Copy list</summary>{fallback_html}</details>"
+        return html
+
     def preview_cards(cards_list: list[Any], block_prefix: str = "", variant: str = "boxed") -> str:
         valid_cards = [c for c in cards_list if isinstance(c, dict)]
         if variant == "native":
@@ -489,21 +565,21 @@ def _render_preview_parts(
     if "code" in spec and isinstance(spec["code"], dict):
         sections.append(preview_code(spec["code"], "code.svg"))
 
+    if "prose" in spec and isinstance(spec["prose"], dict):
+        sections.append(preview_prose(spec["prose"], "prose.svg"))
+
+    if "list" in spec and isinstance(spec["list"], dict):
+        sections.append(preview_list(spec["list"], "list.svg"))
+
     sec_items = spec.get("sections", [])
     if isinstance(sec_items, list):
         for sec in sec_items:
             if not isinstance(sec, dict):
                 continue
-            if resolve_variant("section", sec) == "native":
-                sections.append(_render_preview_native_md(render_section_native(sec)))
-            else:
-                slug_raw = sec.get("slug")
-                slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else (_opt_str(sec.get("title")) or "section")
-                fname = f"section-{slugify(slug_src)}.svg"
-                img = preview_img(fname, derive_section_alt(sec), width="100%")
-                sec_anchor = resolve_section_anchor(sec)
-                prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
-                sections.append(f'{prefix_anchor}<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>')
+            slug_raw = sec.get("slug")
+            slug_src = slug_raw if (isinstance(slug_raw, str) and slug_raw.strip()) else (_opt_str(sec.get("title")) or "section")
+            fname = f"section-{slugify(slug_src)}.svg"
+            sections.append(preview_section(sec, fname))
 
     cards = spec.get("cards", [])
     cards_variant = resolve_variant("cards", None, explicit=spec.get("cards_variant"))
@@ -542,13 +618,7 @@ def _render_preview_parts(
                     img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
                     b_html = f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
             elif btype == "section":
-                if resolve_variant("section", block) == "native":
-                    b_html = _render_preview_native_md(render_section_native(block))
-                else:
-                    img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
-                    sec_anchor = resolve_section_anchor(block)
-                    prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
-                    b_html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
+                b_html = preview_section(block, f"section-{bid}.svg")
             elif btype == "diagram":
                 b_html = preview_diagram(block, f"diagram-{bid}.svg")
             elif btype == "callout":
@@ -561,6 +631,10 @@ def _render_preview_parts(
                 b_html = preview_table(block, f"table-{bid}.svg")
             elif btype == "code":
                 b_html = preview_code(block, f"code-{bid}.svg")
+            elif btype == "prose":
+                b_html = preview_prose(block, f"prose-{bid}.svg")
+            elif btype == "list":
+                b_html = preview_list(block, f"list-{bid}.svg")
             elif btype == "feature":
                 if resolve_variant("feature", block) == "native":
                     b_html = _render_preview_native_md(render_feature_native(block))
@@ -782,6 +856,7 @@ setInterval(async () => {{
   .markdown-body hr {{ border: 0; border-top: 1px solid var(--line); margin: 20px 0; }}
   .markdown-body a {{ color: #58a6ff; text-decoration: none; }}
   .markdown-body h1, .markdown-body h2, .markdown-body h3 {{ margin: 18px 0 10px; line-height: 1.3; }}
+  .markdown-body h1 img, .markdown-body h2 img, .markdown-body h3 img {{ vertical-align: -3px; margin-right: 6px; }}
   .markdown-body h1 {{ font-size: 1.75em; padding-bottom: 6px; border-bottom: 1px solid var(--line); }}
   .markdown-body h2 {{ font-size: 1.35em; padding-bottom: 5px; border-bottom: 1px solid var(--line); }}
   .markdown-body table {{ width: 100%; border-collapse: collapse; margin: 12px 0 16px; font-size: 13.5px; }}

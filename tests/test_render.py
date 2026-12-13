@@ -1694,7 +1694,10 @@ class TestMarkframe(unittest.TestCase):
         self.assertIn("code (default: listing) -- variants: listing, terminal, diff, split, native", res.stdout)
         self.assertIn("diagram (default: boxed) -- variants: schematic, layers, boxed, auto, native", res.stdout)
         self.assertIn("callout (default: boxed) -- variants: rule, monograph, notice, boxed, native", res.stdout)
-        self.assertIn("section (default: boxed) -- variants: monograph, ledger, strip, boxed, native", res.stdout)
+        self.assertIn(
+            "section (default: boxed) -- variants: monograph, ledger, strip, split, kicker, inline, boxed, native",
+            res.stdout,
+        )
         self.assertIn("stats (default: boxed) -- variants: monograph, ticker, tiles, boxed, native", res.stdout)
 
     def test_table_all_variants_dark_and_light(self) -> None:

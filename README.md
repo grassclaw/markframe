@@ -25,27 +25,69 @@
 ---
 <!-- markframe:end -->
 
-## Agent Skill
+<!-- markframe:block:agent-skill:start -->
+<a id="agent-skill"></a>
+<p align="center">
+  <a href="./SKILL.md">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/prose-agent-skill.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/prose-agent-skill-light.svg"/><img src="./assets/prose-agent-skill.svg" width="100%" alt="Agent Skill -- Encode restraint, pixel bounds, and safe SVG rules once."/></picture>
+  </a>
+</p>
 
-`markframe` ships as a standard [SKILL.md](SKILL.md) compatible with coding agents that load skill folders (Claude Code, Cursor, Codex, Antigravity, and peers).
+<details>
+<summary>Copy text</summary>
 
-Clone or copy this repository into your agent's skills directory, then ask your agent to frame any profile or project `README.md` with `markframe`. The skill encodes:
-- Layout restraint (solid headlines, thin accent hairlines, zero `shields.io` badge soup).
-- Exact pixel-width layout bounds enforced in `--check` so SVG text never clips across platforms.
-- The `width="48.8%"` + `&nbsp;` pairing pattern so 2-column bento cards never wrap awkwardly on GitHub desktop viewports.
-- Built-in XML and GitHub-safety verification via `--check`.
+### [§ 01 · Agent Skill](./SKILL.md)
 
-## Body Modules
+<sub>**AGENT SKILL**</sub>
 
-Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven by a component registry (`python3 scripts/render.py --list-components`) where **every component supports `"variant": "native"`** (pure GitHub-Flavored Markdown with zero SVG output) alongside its visual SVG variants. Components can live in the top block or anywhere inside a README via named `blocks` slots:
+**Encode restraint, pixel bounds, and safe SVG rules once.**
+
+Clone this repository into your agent's skills directory, then ask your agent to frame any profile or project README cleanly.
+
+Standard SKILL.md format for Claude Code, Cursor, Codex, and Antigravity.
+
+- **Layout restraint** — Solid headlines, thin accent hairlines, zero shields.io badge soup.
+- **Pixel bounds** — Cross-platform glyph widths enforced in --check so text never clips.
+- **Grid alignment** — 48.8% + &nbsp; card pairing keeps 2-column grids aligned on desktop.
+- **Safe XML gate** — Blocks scripts, foreignObject, event handlers, and remote imports.
+
+</details>
+<!-- markframe:block:agent-skill:end -->
+
+<!-- markframe:block:sec-body-modules:start -->
+<a id="body-modules"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-body-modules.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-body-modules-light.svg"/><img src="./assets/section-sec-body-modules.svg" width="100%" alt="02 -- Body Modules"/></picture>
+</p>
+<!-- markframe:block:sec-body-modules:end -->
+
+Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven by a component registry (`python3 scripts/render.py --list-components`) where **every component supports `"variant": "native"`** (pure GitHub-Flavored Markdown with zero SVG output) alongside its visual SVG variants:
 
 <!-- markframe:block:modules-table:start -->
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/table-modules-table.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/table-modules-table-light.svg"/><img src="./assets/table-modules-table.svg" width="100%" alt="TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'"/></picture>
 </p>
+
+<details>
+<summary>Copy as Markdown</summary>
+
+| Component | Purpose | Variants | Status |
+| :--- | :--- | :--- | ---: |
+| `table` | Booktabs, spec sheet & benchmark matrix | `booktabs, spec, matrix, native` | verified |
+| `code` | Monograph listing, terminal, diff & split | `listing, terminal, diff, split, native` | verified |
+| `prose` | Tufte marginalia spread & editorial text | `marginalia, editorial, native` | verified |
+| `list` | Swiss 2x2 spec grid & ruled rows | `grid, ruled, native` | verified |
+| `stats` | Editorial monograph KPIs, ticker & tiles | `monograph, ticker, tiles, boxed, native` | verified |
+| `section` | Monograph, split, kicker & inline badge | `monograph..inline, boxed, native` | verified |
+| `diagram` | Schematic flow, layer stack & Mermaid | `schematic, layers, boxed, auto, native` | verified |
+| `callout` | Quiet rule, monograph rail & GFM alert | `rule, monograph, notice, boxed, native` | verified |
+
+<sub>TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'</sub>
+
+</details>
 <!-- markframe:block:modules-table:end -->
 
-All six body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `boxed`, `native`, with `"level": 1 | 2 | 3` for H1/H2/H3 hierarchy and optional `"anchor"` HTML jump IDs), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on an `820px` inner layout wrapped in a fail-safe `860px` palette-matched `"surface": "canvas"` backdrop by default (so ink stays legible even if OS and GitHub theme settings disagree; opt into `"surface": "transparent"` for borderless `820px` blending), with optional `"copy_fallback": true` on tables/code, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
+All eight body components build from Markdown outwards on an `820px` inner layout inside a fail-safe `860px` `"surface": "canvas"` backdrop (or opt into `"surface": "transparent"` for borderless blending), with optional `"copy_fallback": true` drawers, `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
@@ -85,7 +127,11 @@ On the first `--update-readme` run, `markframe` expands the shorthand into paire
 </p>
 <!-- markframe:block:ci-gate:end -->
 
-## Quick Start
+<!-- markframe:block:sec-quick-start:start -->
+<sub><strong>ZERO DEPENDENCIES</strong> &nbsp;·&nbsp; Python 3.9+</sub>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-quick-start.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-quick-start-light.svg"/><img src="./assets/section-sec-quick-start.svg" alt=""/></picture> Quick Start
+<!-- markframe:block:sec-quick-start:end -->
 
 Requires Python 3.9+ with zero third-party packages.
 
@@ -99,8 +145,8 @@ Requires Python 3.9+ with zero third-party packages.
 
 ```bash
 pip install git+https://github.com/grassclaw/markframe.git
-markframe init /path/to/repo --render
-markframe preview spec.json
+markframe init /path/to/repo --full --render
+markframe preview spec.json --readme README.md
 markframe spec.json -o ./assets --update-readme README.md --check --clean
 markframe spec.json -o ./assets --update-readme README.md --verify --check-links
 ```
@@ -124,9 +170,15 @@ markframe init /path/to/repo --full --render --update-readme README.md
 
 Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.
 
-Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching, and `"attribution": "footer"` to manage bottom-of-README attribution between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
+- **Editor autocomplete:** add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for schema validation and hover docs in Cursor and VS Code.
+- **Shared themes & dual dark/light:** use `"extends": "../theme.json"` across sibling repos and `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) for automatic GitHub `<picture>` theme switching.
+- **Managed footer attribution:** set `"attribution": "footer"` to manage a bottom-of-README block between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
 
-## GitHub Action
+<!-- markframe:block:sec-github-action:start -->
+<sub><strong>FAIL-CLOSED CI</strong></sub>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-github-action.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-github-action-light.svg"/><img src="./assets/section-sec-github-action.svg" alt=""/></picture> GitHub Action
+<!-- markframe:block:sec-github-action:end -->
 
 Drop the reusable composite action (`action.yml`) into any repository to enforce fail-closed SVG parity, glyph bounds, XML safety, and local link checks on every pull request (zero Docker build, runs on standard Python 3.9+):
 
@@ -148,15 +200,38 @@ jobs:
 
 Set `mode: render` to regenerate SVGs and splice `README.md` in automation workflows.
 
-## Brand Fidelity & AI Authoring
+<!-- markframe:block:sec-brand-fidelity:start -->
+<a id="brand-fidelity-ai-authoring"></a>
+<p align="center">
+  <a href="./AGENTS.md">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-brand-fidelity.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-brand-fidelity-light.svg"/><img src="./assets/section-sec-brand-fidelity.svg" width="100%" alt="05 -- Brand Fidelity &amp; AI Authoring"/></picture>
+  </a>
+</p>
+<!-- markframe:block:sec-brand-fidelity:end -->
 
-`markframe` ships with [AGENTS.md](AGENTS.md) and [SKILL.md](SKILL.md) so AI coding agents (Cursor, Claude Code, Codex, Antigravity) style a repository **according to its real brand** instead of inventing an arbitrary color scheme:
+<!-- markframe:block:brand-principles:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/list-brand-principles.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/list-brand-principles-light.svg"/><img src="./assets/list-brand-principles.svg" width="100%" alt="Editorial list (4 items)"/></picture>
+</p>
 
-- **Automatic brand detection:** `markframe init /path/to/repo` discovers local brand SVG marks (`brand/`, `assets/`), shared `brand/theme.json` files, project CSS custom-property stylesheets (`tokens.css`, `theme.css`, `globals.css`, `docs/theme.css`, etc.), and chromatic brand hues from an owned SVG logo, or accepts `--from-css <file>` explicitly (while preserving exact `readme.md` / `README.md` filename casing).
-- **Dual-mode CSS & SVG theme extraction + WCAG AA gating:** `markframe theme --from-css tokens.css --dual --fix-contrast -o theme.json` and `markframe theme --from-svg logo.svg --dual -o theme.json` extract hue-matched dark and light tokens meeting WCAG AA contrast (`>= 4.5:1`), enforced in CI via `--check-contrast` and audited via `markframe theme --check <file>`.
-- **Strict brand priority & trademark guardrails:** use in-repo tokens/marks first, official project brand colors second, tool-native visual conventions third, and neutral presets (`github-slate` + `warm-paper`) only when a repo has no visual identity yet. Never copy or alter third-party trademarked logos without permission -- use `hero.wordmark` for a clean typographic top lockup instead.
+<details>
+<summary>Copy list</summary>
 
-## Showcase
+- **Auto Brand Discovery** — Finds local SVG marks, brand/theme.json, CSS tokens, and exact readme.md casing. (`init`)
+- **CSS & SVG Theme Extract** — Extracts hue-matched dark and light tokens from CSS stylesheets or owned logos. (`--from-svg`)
+- **WCAG AA Contrast Gate** — Audits dark and light pairs at &gt;= 4.5:1 and auto-adjusts failing hues safely. (`--check-contrast`)
+- **Trademark Guardrails** — Embeds only owned SVGs; uses clean hero.wordmark lockups for third-party repos. (`AGENTS.md`)
+
+</details>
+<!-- markframe:block:brand-principles:end -->
+
+`markframe` ships with [AGENTS.md](AGENTS.md) and [SKILL.md](SKILL.md) so AI coding agents (Cursor, Claude Code, Codex, Antigravity) follow strict brand priority: in-repo tokens and marks first, official project brand colors second, tool-native conventions third, and neutral presets (`github-slate` + `warm-paper`) only when a repo has no visual identity yet.
+
+<!-- markframe:block:sec-showcase:start -->
+<sub><strong>BEFORE &amp; AFTER</strong></sub>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-showcase.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-showcase-light.svg"/><img src="./assets/section-sec-showcase.svg" alt=""/></picture> Showcase
+<!-- markframe:block:sec-showcase:end -->
 
 Explore the interactive **Before & After Showcase** (generated in [docs/index.html](docs/index.html) and published to [grassclaw.github.io/markframe](https://grassclaw.github.io/markframe/)), featuring unofficial dual-mode dark/light demos styled to each project's real visual identity (`curl` `#093754`/`#0F564D`, `jq` monochrome + `JQ_COLORS`, `ripgrep` `rg` terminal colors, and `OpenSSL` `#721412` crimson) alongside real repositories running `markframe` in production:
 
@@ -164,13 +239,21 @@ Explore the interactive **Before & After Showcase** (generated in [docs/index.ht
 - **Live in the Wild:** [cipherTLS-io](https://github.com/cipherTLS-io), [Oakfall](https://github.com/Oakfall), [tided-io](https://github.com/tided-io), and [grassclaw/markframe](https://github.com/grassclaw/markframe).
 - **Want a Markframe README for your repo?** Open a thread in [Discussions](https://github.com/grassclaw/markframe/discussions) with your repo link — we only submit README PRs when invited.
 
-## Viewing in Cursor & VS Code
+<!-- markframe:block:sec-preview:start -->
+<sub><strong>LOCAL AUTHORING</strong></sub>
 
-- **No custom plugin is required to view rendered READMEs.** Because `markframe` emits standard HTML and self-hosted GitHub-safe SVGs, Cursor and VS Code's built-in Markdown Preview (`Cmd+Shift+V` / `Cmd+K V`) renders them out of the box.
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-preview.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-preview-light.svg"/><img src="./assets/section-sec-preview.svg" alt=""/></picture> Viewing in Cursor & VS Code
+<!-- markframe:block:sec-preview:end -->
+
+- **No custom plugin is required to view rendered READMEs.** Because `markframe` emits standard HTML and self-hosted GitHub-safe SVGs, Cursor and VS Code's built-in Markdown Preview (<kbd>Cmd+Shift+V</kbd> / <kbd>Cmd+K V</kbd>) renders them out of the box.
 - **Match GitHub's exact dark/light canvas:** install the free **`bierner.markdown-preview-github-styles`** extension (available on both VS Code Marketplace and Open VSX for Cursor).
 - **Live authoring preview:** run `python3 scripts/render.py preview spec.json --readme README.md` for a live-reloading local browser preview weaving real README Markdown prose around live SVG modules with GitHub Desktop (`896px`), Split (`640px`), and Mobile (`390px`) viewport toggles plus live layout diagnostics, or pass `--export-html preview.html` for a standalone offline snapshot.
 
-## Palettes
+<!-- markframe:block:sec-palettes:start -->
+<sub><strong>BUILT-IN THEMES</strong></sub>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-palettes.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-palettes-light.svg"/><img src="./assets/section-sec-palettes.svg" alt=""/></picture> Palettes
+<!-- markframe:block:sec-palettes:end -->
 
 Run `python3 scripts/render.py --list-palettes` to list built-in themes:
 
@@ -183,7 +266,11 @@ Run `python3 scripts/render.py --list-palettes` to list built-in themes:
 
 Any token can be overridden per spec via `"palette_overrides": { "cyan": "#..." }`.
 
-## Safety & Verification Gate
+<!-- markframe:block:sec-gate:start -->
+<sub><strong>ZERO-DRIFT VERIFICATION</strong></sub>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-gate.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-gate-light.svg"/><img src="./assets/section-sec-gate.svg" alt=""/></picture> Safety & Verification Gate
+<!-- markframe:block:sec-gate:end -->
 
 Every `--check` run (and `make check`) validates deterministic pixel-width layout bounds (catching chip/subtitle collisions with the schematic box and card overflows), parses every generated SVG with `xml.etree.ElementTree`, and rejects constructs GitHub strips or blocks (`<script>`, `<foreignObject>`, `javascript:` URIs, inline `on*=` handlers, and external `@import`). Add `--verify --check-links --check-contrast` in CI to catch stale SVGs, orphaned files, broken relative links or anchors, and sub-WCAG AA palette pairs, plus `--warn-mobile` for 390px mobile readability lint warnings. Unchanged SVGs and READMEs are skipped on render to avoid mtime churn.
 
