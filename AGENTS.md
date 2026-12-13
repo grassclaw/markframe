@@ -15,7 +15,7 @@ Markframe exists to express a project's **existing** identity cleanly in GitHub 
 
 - **Use only authorized logo artwork.** Embed a local repo SVG via `hero.mark` only when the repository owns or licenses that SVG. Never copy, trace, or alter a third-party trademarked logo without permission. Use optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides when light canvases need distinct mark contrast.
 - **Show the project name immediately at the top.** Set `hero.wordmark` so the project name renders prominently at top-left even when `hero.mark` is omitted. Readers must never have to scroll past graphics to learn which project they are looking at.
-- **Keep dark and light modes in the same hue family at WCAG AA contrast.** Adapt dark brand colors (such as deep maroon `#721412` or navy `#093754`) directly on light surfaces and lift them to accessible tints of the **same hue** on dark surfaces (`>= 4.5:1` WCAG AA contrast on `bg`, `card`, `subcard`, and `chip`). Enforce with `--check-contrast` or auto-adjust with `markframe theme --check <file> --fix-contrast`.
+- **Keep dark and light modes in the same hue family at WCAG AA contrast.** Adapt dark brand colors (such as deep maroon `#721412` or navy `#093754`) directly on light surfaces and lift them to accessible tints of the **same hue** on dark surfaces (`>= 4.5:1` WCAG AA contrast on `bg`, `card`, `subcard`, and `chip`). Enforce with `--check-contrast` or auto-adjust with `markframe theme --check <file> --fix-contrast` (note: built-in presets intentionally have quieter `dim` tokens below `4.5:1` by default, so run `--fix-contrast` or specify AA overrides when enabling `--check-contrast`).
 
 ## 3. Structure, Headings, and Verification
 

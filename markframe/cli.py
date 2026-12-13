@@ -160,6 +160,7 @@ from markframe.palettes import (
     contrast_ratio,
     enforce_palette_contrast,
     fix_theme_contrast,
+    has_light_mode,
     load_spec,
     load_spec_with_deps,
     resolve_palette,
@@ -542,7 +543,7 @@ def cmd_init(argv: list[str]) -> int:
                 repo_root=repo_dir,
             )
             print(f"rendered {len(written)} SVG module(s) into {out_dir}")
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             if orig_readme_text is not None and update_md is not None:
                 update_md.write_text(orig_readme_text, encoding="utf-8")
             print(f"error: {exc}", file=sys.stderr)
@@ -625,17 +626,39 @@ def cmd_theme(argv: list[str]) -> int:
                 raw_data = json.loads(check_path.read_text(encoding="utf-8"))
                 if not isinstance(raw_data, dict):
                     raise ValueError(f"{check_path}: expected a JSON object")
-                fixed_resolved = fix_theme_contrast(loaded, min_ratio=args.min_contrast)
+                parent_merged: dict[str, Any] | None = None
+                raw_extends = raw_data.get("extends")
+                if raw_extends:
+                    parent_refs = [raw_extends] if isinstance(raw_extends, str) else list(raw_extends)
+                    parent_merged = {}
+                    for pref in parent_refs:
+                        p_path = Path(str(pref))
+                        if not p_path.is_absolute():
+                            p_path = (check_path.resolve().parent / p_path).resolve()
+                        p_spec, _ = load_spec_with_deps(p_path)
+                        parent_merged = _deep_merge_spec(parent_merged, p_spec)
+                fixed_resolved = fix_theme_contrast(
+                    loaded, min_ratio=args.min_contrast, parent_spec=parent_merged
+                )
                 output_obj = dict(raw_data)
                 if "palette_overrides" in fixed_resolved:
                     output_obj["palette_overrides"] = fixed_resolved["palette_overrides"]
                 else:
                     output_obj.pop("palette_overrides", None)
-                if loaded.get("light_palette") is not None:
+                if has_light_mode(loaded):
                     if "light_palette_overrides" in fixed_resolved:
                         output_obj["light_palette_overrides"] = fixed_resolved["light_palette_overrides"]
                     else:
                         output_obj.pop("light_palette_overrides", None)
+                final_effective = (
+                    _deep_merge_spec(parent_merged, output_obj) if parent_merged is not None else output_obj
+                )
+                remaining = validate_spec_contrast(final_effective, min_ratio=args.min_contrast)
+                if remaining:
+                    print("error: contrast check still fails after --fix-contrast (adjust surface colors):", file=sys.stderr)
+                    for err in remaining:
+                        print(f"  - {err}", file=sys.stderr)
+                    return 1
                 rendered_json = json.dumps(output_obj, indent=2) + "\n"
                 if args.out:
                     out_path = Path(args.out)

@@ -887,9 +887,9 @@ def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> lis
             return
         if len(cols) >= 5:
             cell_px = 12.5 * scale
+            hint = "consider 3-4 columns" if tbl.get("copy_fallback") else "consider 3-4 columns and copy_fallback: true"
             warnings.append(
-                f"{prefix}: {len(cols)}-column SVG table scales text to ~{cell_px:.1f}px at {viewport_px}px mobile width; "
-                "consider 3-4 columns and copy_fallback: true"
+                f"{prefix}: {len(cols)}-column SVG table scales text to ~{cell_px:.1f}px at {viewport_px}px mobile width; {hint}"
             )
         elif len(cols) == 4 and not tbl.get("copy_fallback"):
             warnings.append(

@@ -128,6 +128,74 @@ class TestHeroLightLockup(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render.render_bundle(bad_spec, check=True, base_dir=root)
 
+    def test_extends_clears_stale_light_svg_file_and_whitespace_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "parent-dark.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 1h14v14H1z"/></svg>',
+                encoding="utf-8",
+            )
+            (root / "parent-light.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>',
+                encoding="utf-8",
+            )
+            parent = root / "theme.json"
+            parent.write_text(
+                json.dumps(
+                    {
+                        "palette": "github-slate",
+                        "light_palette": "warm-paper",
+                        "hero": {
+                            "mark": {
+                                "svg_file": "./parent-dark.svg",
+                                "light_svg_file": "./parent-light.svg",
+                                "preserve_colors": True,
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # Child switches to inline path -> inherited light_svg_file must be cleared.
+            child_inline = root / "child-inline.json"
+            child_inline.write_text(
+                json.dumps(
+                    {
+                        "extends": "./theme.json",
+                        "hero": {
+                            "headline": ["Inline Child"],
+                            "mark": {"view_box": "0 0 16 16", "path": "M3 3h10v10H3z"},
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            merged_inline = render.load_spec(child_inline)
+            self.assertNotIn("light_svg_file", merged_inline["hero"]["mark"])
+            self.assertNotIn("svg_file", merged_inline["hero"]["mark"])
+
+            # Whitespace-only light_svg_file must NOT be turned into a directory path by load_spec.
+            ws_spec = root / "ws.json"
+            ws_spec.write_text(
+                json.dumps(
+                    {
+                        "palette": "github-slate",
+                        "hero": {
+                            "headline": ["Whitespace"],
+                            "mark": {
+                                "view_box": "0 0 16 16",
+                                "path": "M1 1h14v14H1z",
+                                "light_svg_file": "   ",
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            loaded_ws = render.load_spec(ws_spec)
+            errs = render.validate_layout(loaded_ws)
+            self.assertTrue(any("light_svg_file" in e for e in errs))
+
 
 if __name__ == "__main__":
     unittest.main()

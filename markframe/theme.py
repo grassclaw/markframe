@@ -320,7 +320,7 @@ _SVG_ACCENT_SLOTS = ("cyan", "blue", "teal", "violet", "amber")
 
 
 def _normalize_svg_color(raw: str) -> str | None:
-    s = raw.strip().lower()
+    s = re.sub(r"\s*!important\s*$", "", raw.strip(), flags=re.IGNORECASE).strip().lower()
     if not s or s in ("none", "transparent", "currentcolor", "inherit") or s.startswith("url("):
         return None
     if s in _SVG_NAMED_COLORS:
@@ -338,6 +338,12 @@ def _extract_svg_brand_colors(svg_text: str) -> tuple[list[str], list[str]]:
 
     counts: Counter[str] = Counter()
     for elem in root.iter():
+        if elem.tag.rsplit("}", 1)[-1].lower() == "style" and elem.text:
+            css_clean = re.sub(r"/\*.*?\*/", "", elem.text, flags=re.DOTALL)
+            for _, val in re.findall(r"(?<![A-Za-z0-9_-])(fill|stroke|stop-color)\s*:\s*([^;}\n]+)", css_clean, flags=re.IGNORECASE):
+                norm = _normalize_svg_color(val)
+                if norm:
+                    counts[norm] += 1
         for attr in _SVG_COLOR_ATTRS:
             val = elem.attrib.get(attr)
             if val:

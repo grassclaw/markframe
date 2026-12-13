@@ -152,9 +152,9 @@ class TestContrastAndSvgTheme(unittest.TestCase):
                     {
                         "extends": "./brand/bad.json",
                         "hero": {
-                            "kicker": "TEST",
-                            "title": "ContrastDemo",
-                            "subtitle": "Checks AA tokens",
+                            "eyebrow": "TEST",
+                            "headline": ["ContrastDemo"],
+                            "subtitle": ["Checks AA tokens"],
                             "mark": {"svg_file": "./logo.svg"},
                         },
                     }
@@ -218,6 +218,75 @@ class TestContrastAndSvgTheme(unittest.TestCase):
             self.assertIn("light_palette_overrides", spec)
             self.assertEqual(render.validate_spec_contrast(spec, min_ratio=4.5), [])
             self.assertLess(_hue_delta(_hex_hue("#9b1c1c"), _hex_hue(spec["palette_overrides"]["cyan"])), 0.05)
+
+    def test_contrast_guard_edge_cases_light_overrides_extends_and_unfixable(self) -> None:
+        # Blocker 3: light_palette_overrides without light_palette must still be checked and fixed.
+        light_only_ov = {
+            "palette": "github-slate",
+            "light_palette_overrides": {"cyan": "#fefefe", "fg": "#faf8f5"},
+        }
+        errs = render.validate_spec_contrast(light_only_ov, min_ratio=4.5)
+        self.assertTrue(any("light_palette.fg" in e for e in errs))
+        fixed_lo = render.fix_theme_contrast(light_only_ov, min_ratio=4.5)
+        self.assertEqual(render.validate_spec_contrast(fixed_lo, min_ratio=4.5), [])
+
+        # Blocker 4a: unknown palette raises ValueError (never uncaught KeyError).
+        with self.assertRaises(ValueError):
+            render.fix_theme_contrast({"palette": "bogus"})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Blocker 4b: child extending a parent with failing fg must keep its preset-equal fg override.
+            parent = root / "parent.json"
+            parent.write_text(
+                json.dumps(
+                    {
+                        "palette": "github-slate",
+                        "palette_overrides": {"fg": "#161b22", "cyan": "#20242c"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            child = root / "child.json"
+            child.write_text(
+                json.dumps(
+                    {
+                        "extends": "./parent.json",
+                        "palette_overrides": {"fg": "#f0f6fc"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            fixed_child = root / "child.fixed.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_fix = render.main(["theme", "--check", str(child), "--fix-contrast", "-o", str(fixed_child)])
+            self.assertEqual(rc_fix, 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_recheck = render.main(["theme", "--check", str(fixed_child)])
+            self.assertEqual(rc_recheck, 0)
+
+            # Blocker 4c: mathematically unfixable mid-gray surface fails closed (exit 1).
+            unfixable = root / "midgray.json"
+            unfixable.write_text(
+                json.dumps({"palette": "github-slate", "palette_overrides": {"chip": "#777777"}}),
+                encoding="utf-8",
+            )
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                rc_unfix = render.main(["theme", "--check", str(unfixable), "--fix-contrast"])
+            self.assertEqual(rc_unfix, 1)
+            self.assertIn("still fails after --fix-contrast", err_buf.getvalue())
+
+            # Nit: SVG <style> rules and !important named colors extract cleanly.
+            styled_svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+                "<style>.a { fill: crimson !important; }</style>"
+                '<rect class="a" width="32" height="32"/>'
+                "</svg>"
+            )
+            dual = render.extract_dual_palette_from_svg(styled_svg, base_palette="github-slate")
+            self.assertEqual(render.validate_spec_contrast(dual, min_ratio=4.5), [])
+            self.assertLess(_hue_delta(_hex_hue("#dc143c"), _hex_hue(dual["palette_overrides"]["cyan"])), 0.05)
 
 
 if __name__ == "__main__":

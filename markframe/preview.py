@@ -215,13 +215,14 @@ def _render_preview_native_md(md_text: str) -> str:
         if not stripped:
             i += 1
             continue
-        m_fence = re.match(r"^ {0,3}(`{3,})(.*)$", raw)
-        if m_fence and "`" not in m_fence.group(2):
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", raw)
+        if m_fence and not (m_fence.group(1)[0] == "`" and "`" in m_fence.group(2)):
+            fence_char = m_fence.group(1)[0]
             fence_len = len(m_fence.group(1))
             lang = m_fence.group(2).strip()
             code_lines: list[str] = []
             i += 1
-            close_re = re.compile(r"^ {0,3}`{" + str(fence_len) + r",}[ \t]*$")
+            close_re = re.compile(r"^ {0,3}" + re.escape(fence_char) + r"{" + str(fence_len) + r",}[ \t]*$")
             while i < len(lines) and not close_re.fullmatch(lines[i]):
                 code_lines.append(lines[i])
                 i += 1
@@ -273,7 +274,12 @@ def _render_preview_native_md(md_text: str) -> str:
             else:
                 out.append(f"<blockquote>{body_html}</blockquote>")
             continue
-        if stripped.startswith("|") and i + 1 < len(lines) and re.fullmatch(r"\|?[\s:\-|]+\|?", lines[i + 1].strip()):
+        if (
+            stripped.startswith("|")
+            and i + 1 < len(lines)
+            and "-" in lines[i + 1]
+            and re.fullmatch(r"\|?[\s:\-|]+\|?", lines[i + 1].strip())
+        ):
             hdr_cells = _split_gfm_row(lines[i])
             sep_cells = _split_gfm_row(lines[i + 1])
             aligns: list[str] = []
@@ -733,11 +739,12 @@ def build_preview_html(
     else:
         diag_html = f'<div class="mf-diag mf-diag-ok"><strong>All checks passing</strong> &middot; {len(safe_svgs)} SVG module(s) &middot; GitHub-safe XML &amp; pixel bounds verified</div>'
 
+    safe_ver_json = json.dumps(version_token).replace("<", "\\u003c")
     poll_script = (
         ""
         if standalone
         else f"""<script>
-let currentVersion = {json.dumps(version_token)};
+let currentVersion = {safe_ver_json};
 setInterval(async () => {{
   try {{
     const res = await fetch('/api/version', {{ cache: 'no-store' }});

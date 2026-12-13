@@ -136,9 +136,13 @@ def _deep_merge_spec(
                 if child_has_inline and not child_has_file:
                     sub_merged.pop("svg_file", None)
                     sub_merged.pop("preserve_colors", None)
+                    if "light_svg_file" not in val:
+                        sub_merged.pop("light_svg_file", None)
                 elif child_has_file and not child_has_inline:
                     sub_merged.pop("path", None)
                     sub_merged.pop("paths", None)
+                    if "light_svg_file" not in val:
+                        sub_merged.pop("light_svg_file", None)
             merged[key] = sub_merged
         else:
             merged[key] = val
@@ -157,9 +161,9 @@ def _resolve_relative_mark_paths(spec: dict[str, Any], source_dir: Path) -> dict
     updated_mark = dict(mark)
     for key in ("svg_file", "light_svg_file"):
         raw = mark.get(key)
-        if not raw:
+        if not isinstance(raw, str) or not raw.strip():
             continue
-        svg_file = Path(str(raw))
+        svg_file = Path(raw)
         if not svg_file.is_absolute():
             updated_mark[key] = str((source_dir / svg_file).resolve())
             changed = True
@@ -390,12 +394,19 @@ def validate_palette_contrast(
     return errors
 
 
+def has_light_mode(spec: dict[str, Any]) -> bool:
+    """Return True when spec emits light-mode SVG pairs."""
+    if "light_palette" in spec and spec["light_palette"] is None:
+        return False
+    return bool(spec.get("light_palette") or spec.get("light_palette_overrides"))
+
+
 def validate_spec_contrast(spec: dict[str, Any], min_ratio: float = 4.5) -> list[str]:
     """Validate WCAG contrast across dark and (optional) light palettes resolved from spec."""
     errors: list[str] = []
     dark_pal = resolve_palette(spec)
     errors.extend(validate_palette_contrast(dark_pal, label="palette", min_ratio=min_ratio))
-    if spec.get("light_palette") is not None:
+    if has_light_mode(spec):
         light_pal = resolve_palette(
             spec,
             palette_key="light_palette",
@@ -424,12 +435,19 @@ def enforce_palette_contrast(
     return out
 
 
-def fix_theme_contrast(theme: dict[str, Any], min_ratio: float = 4.5) -> dict[str, Any]:
+def fix_theme_contrast(
+    theme: dict[str, Any],
+    min_ratio: float = 4.5,
+    parent_spec: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Return a copy of a theme/spec dict with dark & light overrides adjusted for WCAG contrast."""
     out = dict(theme)
-    base_name = str(out.get("palette") or "spectral-navy")
-    base_dark = PALETTES[base_name]
     resolved_dark = resolve_palette(out)
+    base_dark = (
+        resolve_palette(parent_spec)
+        if parent_spec is not None
+        else PALETTES[str(out.get("palette") or "spectral-navy")]
+    )
     fixed_dark = enforce_palette_contrast(resolved_dark, min_ratio=min_ratio)
     dark_ov = {k: v for k, v in fixed_dark.items() if v.lower() != base_dark[k].lower()}
     if dark_ov:
@@ -437,14 +455,22 @@ def fix_theme_contrast(theme: dict[str, Any], min_ratio: float = 4.5) -> dict[st
     elif "palette_overrides" in out:
         out.pop("palette_overrides", None)
 
-    if out.get("light_palette") is not None:
-        light_name = str(out["light_palette"])
-        base_light = PALETTES[light_name]
+    if has_light_mode(out):
         resolved_light = resolve_palette(
             out,
             palette_key="light_palette",
             overrides_key="light_palette_overrides",
             default_palette="warm-paper",
+        )
+        base_light = (
+            resolve_palette(
+                parent_spec,
+                palette_key="light_palette",
+                overrides_key="light_palette_overrides",
+                default_palette="warm-paper",
+            )
+            if (parent_spec is not None and has_light_mode(parent_spec))
+            else PALETTES[str(out.get("light_palette") or "warm-paper")]
         )
         fixed_light = enforce_palette_contrast(resolved_light, min_ratio=min_ratio)
         light_ov = {k: v for k, v in fixed_light.items() if v.lower() != base_light[k].lower()}
