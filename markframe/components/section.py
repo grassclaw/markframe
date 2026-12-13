@@ -1,11 +1,14 @@
 """Markdown-outwards section divider component for markframe.
 
 Variants:
-- monograph : Booktabs 820px-inner top chapter rule + accent tick + mono kicker/meta + serif heading (open bottom).
+- monograph : Booktabs 820px-inner top chapter rule + accent tick + mono kicker/meta + serif heading (+ optional lead deck).
 - ledger    : Compact 820px-inner inline rule (index + sans title ---- hairline ---- meta).
 - strip     : Recessed 820px-inner calm 44-52px band + inset accent bar + hairline meta pill (spec/terminal/layers sibling).
+- split     : Two-column 820px-inner chapter opener (index/eyebrow + serif title left; vertical rule; editorial lead copy right).
+- kicker    : Pill-badge kicker above Georgia serif heading + optional right meta/CTA pill (+ optional lead deck).
+- inline    : Real selectable GitHub Markdown heading prefixed by a tiny dark/light SVG accent badge (preserves native TOC/Cmd+F).
 - boxed     : Existing 860x62 framed section ribbon (preserved as default for backwards compatibility).
-- native    : Pure GitHub-Flavored Markdown ## heading with optional <sub> kicker/meta (zero SVGs emitted).
+- native    : Pure GitHub-Flavored Markdown ## heading with optional <sub> kicker/meta and lead (zero SVGs emitted).
 """
 
 from __future__ import annotations
@@ -122,6 +125,64 @@ _STRIP_SCALE: dict[int, dict[str, Any]] = {
     },
 }
 
+_SPLIT_SCALE: dict[int, dict[str, Any]] = {
+    1: {"title_size": 25.0, "title_size_str": "25", "kicker_size": 10.5, "kicker_size_str": "10.5", "left_w": 276},
+    2: {"title_size": 22.0, "title_size_str": "22", "kicker_size": 10.0, "kicker_size_str": "10", "left_w": 268},
+    3: {"title_size": 17.5, "title_size_str": "17.5", "kicker_size": 9.5, "kicker_size_str": "9.5", "left_w": 256},
+}
+
+_KICKER_SCALE: dict[int, dict[str, Any]] = {
+    1: {"title_size": 26.0, "title_size_str": "26", "pill_font": 10.0, "pill_font_str": "10", "pill_h": 22},
+    2: {"title_size": 22.0, "title_size_str": "22", "pill_font": 9.5, "pill_font_str": "9.5", "pill_h": 20},
+    3: {"title_size": 17.5, "title_size_str": "17.5", "pill_font": 9.0, "pill_font_str": "9", "pill_h": 18},
+}
+
+
+def _resolve_lead_lines(
+    raw: Any,
+    max_px: float,
+    max_lines: int,
+    font_size: float,
+    measure_fn: MeasureFn,
+) -> list[str]:
+    """Normalize optional section.lead (string or list of strings) into wrapped lines."""
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [_flatten_single_line(x) for x in raw if _flatten_single_line(x)]
+    if not isinstance(raw, str):
+        return []
+    text = _flatten_single_line(raw)
+    if not text:
+        return []
+    words = text.split()
+    lines: list[str] = []
+    cur = ""
+    for word in words:
+        cand = f"{cur} {word}".strip()
+        if not cur or measure_fn(cand, font_size, family="sans") <= max_px:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines[:max_lines] if len(lines) <= max_lines else lines
+
+
+def _inline_badge_width(index: str, measure_fn: MeasureFn) -> int:
+    if not index:
+        return 10
+    return max(26, min(64, round(measure_fn(index, 11.0, family="mono", bold=True, letter_spacing=0.6) + 14)))
+
+
+def _kicker_pill_width(text: str, font_size: float, measure_fn: MeasureFn) -> int:
+    return max(56, round(measure_fn(text.upper(), font_size, family="mono", bold=True, letter_spacing=0.9) + 32))
+
+
+def _kicker_cta_width(meta: str, measure_fn: MeasureFn) -> int:
+    return max(74, round(measure_fn(meta, 11.0, family="mono", bold=True) + 26))
+
 
 def resolve_section_level(section: dict[str, Any], field: str = "section.level") -> int:
     raw = section.get("level")
@@ -229,10 +290,28 @@ def validate_section_layout(
     for field in ("title", "index", "eyebrow", "meta", "alt", "slug", "url", "anchor"):
         _check_no_xml_illegal(sec.get(field), f"{prefix}.{field}", errors)
 
+    raw_lead = sec.get("lead")
+    if raw_lead is not None:
+        if isinstance(raw_lead, str):
+            _check_no_xml_illegal(raw_lead, f"{prefix}.lead", errors)
+        elif isinstance(raw_lead, list) and all(isinstance(x, str) for x in raw_lead):
+            for li, x in enumerate(raw_lead):
+                _check_no_xml_illegal(x, f"{prefix}.lead[{li}]", errors)
+        else:
+            errors.append(f"{prefix}.lead must be a string or list of strings")
+
     title = _flatten_single_line(sec.get("title"))
     if not title:
         errors.append(f"{prefix}.title is required")
     if variant == "native":
+        return errors
+
+    if variant == "inline":
+        idx_str = _flatten_single_line(sec.get("index"))
+        if idx_str:
+            iw = measure_fn(idx_str, 11.0, family="mono", bold=True, letter_spacing=0.6)
+            if iw > 50:
+                errors.append(f"{prefix}.index overflows inline badge (50px max): {idx_str!r}")
         return errors
 
     if variant == "boxed":
@@ -269,6 +348,68 @@ def validate_section_layout(
             tw = measure_fn(title, sc["title_size"], family="serif", bold=True)
             if tw > SECTION_WIDTH:
                 errors.append(f"{prefix}.title overflows {SECTION_WIDTH}px ({tw:.0f}px > {SECTION_WIDTH}px): {title!r}")
+        if raw_lead is not None and isinstance(raw_lead, (str, list)):
+            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.5, measure_fn)
+            if len(lead_lines) > 2:
+                errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 2)")
+            for li, line in enumerate(lead_lines[:2]):
+                lw = measure_fn(line, 13.5, family="sans")
+                if lw > SECTION_WIDTH:
+                    errors.append(f"{prefix}.lead[{li}] overflows {SECTION_WIDTH}px ({lw:.0f}px > {SECTION_WIDTH}px): {line!r}")
+        return errors
+
+    if variant == "split":
+        sc = _SPLIT_SCALE[level]
+        left_w = sc["left_w"]
+        right_w = SECTION_WIDTH - (left_w + 36)
+        kicker_txt = "  ·  ".join(p for p in (index, eyebrow.upper() if eyebrow else "") if p)
+        if kicker_txt:
+            kw = measure_fn(kicker_txt, sc["kicker_size"], family="mono", bold=True, letter_spacing=1.1)
+            if kw > left_w:
+                errors.append(f"{prefix} kicker overflows split left column ({kw:.0f}px > {left_w}px): {kicker_txt!r}")
+        if title:
+            tw = measure_fn(title, sc["title_size"], family="serif", bold=True)
+            if tw > left_w:
+                errors.append(f"{prefix}.title overflows split left column ({tw:.0f}px > {left_w}px): {title!r}")
+        if raw_lead is not None and isinstance(raw_lead, (str, list)):
+            lead_lines = _resolve_lead_lines(raw_lead, right_w, 3, 13.0, measure_fn)
+            if len(lead_lines) > 3:
+                errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 3)")
+            for li, line in enumerate(lead_lines[:3]):
+                lw = measure_fn(line, 13.0, family="sans")
+                if lw > right_w:
+                    errors.append(f"{prefix}.lead[{li}] overflows split right column ({lw:.0f}px > {right_w}px): {line!r}")
+        elif meta:
+            mw = measure_fn(meta, 12.5, family="sans")
+            if mw > right_w:
+                errors.append(f"{prefix}.meta overflows split right column ({mw:.0f}px > {right_w}px): {meta!r}")
+        return errors
+
+    if variant == "kicker":
+        sc = _KICKER_SCALE[level]
+        pill_text = " · ".join(p for p in (index, eyebrow) if p)
+        if pill_text:
+            pw = _kicker_pill_width(pill_text, sc["pill_font"], measure_fn)
+            if pw > 380:
+                errors.append(f"{prefix} kicker pill overflows 380px ({pw}px > 380px): {pill_text!r}")
+        title_avail = SECTION_WIDTH
+        if meta:
+            cw = _kicker_cta_width(meta, measure_fn)
+            if cw > 240:
+                errors.append(f"{prefix}.meta pill overflows 240px ({cw}px > 240px): {meta!r}")
+            title_avail = SECTION_WIDTH - cw - 18
+        if title:
+            tw = measure_fn(title, sc["title_size"], family="serif", bold=True)
+            if tw > title_avail:
+                errors.append(f"{prefix}.title overflows ({tw:.0f}px > {title_avail}px): {title!r}")
+        if raw_lead is not None and isinstance(raw_lead, (str, list)):
+            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.0, measure_fn)
+            if len(lead_lines) > 2:
+                errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 2)")
+            for li, line in enumerate(lead_lines[:2]):
+                lw = measure_fn(line, 13.0, family="sans")
+                if lw > SECTION_WIDTH:
+                    errors.append(f"{prefix}.lead[{li}] overflows {SECTION_WIDTH}px ({lw:.0f}px > {SECTION_WIDTH}px): {line!r}")
         return errors
 
     if variant == "ledger":
@@ -361,6 +502,85 @@ def render_section_native(section: dict[str, Any]) -> str:
     sub_parts = [p for p in (eyebrow, meta) if p]
     if sub_parts:
         out.append(f"<sub>{' · '.join(sub_parts)}</sub>")
+    raw_lead = section.get("lead")
+    if isinstance(raw_lead, str) and raw_lead.strip():
+        out.append(_escape_sub_text(raw_lead))
+    elif isinstance(raw_lead, list):
+        lead_joined = " ".join(_escape_sub_text(x) for x in raw_lead if _escape_sub_text(x))
+        if lead_joined:
+            out.append(lead_joined)
+    return "\n\n".join(out)
+
+
+def render_section_inline_badge_svg(
+    section: dict[str, Any],
+    p: dict[str, str],
+    *,
+    mono: str,
+    measure_fn: MeasureFn,
+    color_fn: ColorFn,
+    esc_fn: EscFn,
+) -> str:
+    """Render a compact dark/light SVG accent badge for an inline real Markdown heading."""
+    index = _flatten_single_line(section.get("index"))
+    accent = color_fn(p, section.get("accent"), "cyan")
+    w = _inline_badge_width(index, measure_fn)
+    h = 20
+    if index:
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">\n'
+            f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="5" fill="{p["chip"]}" stroke="{accent}" stroke-opacity="0.65"/>\n'
+            f'  <text x="{w / 2.0:.1f}" y="13.8" text-anchor="middle" fill="{accent}" font-family="{mono}" '
+            f'font-size="11" font-weight="700" letter-spacing="0.6">{esc_fn(index)}</text>\n'
+            f"</svg>\n"
+        )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">\n'
+        f'  <rect x="3" y="2" width="4" height="16" rx="2" fill="{accent}"/>\n'
+        f"</svg>\n"
+    )
+
+
+def render_section_inline_md(section: dict[str, Any], badge_html: str) -> str:
+    """Render a real selectable Markdown heading prefixed by a dark/light inline SVG badge."""
+    if not isinstance(section, dict):
+        raise ValueError("section must be an object")
+    level = resolve_section_level(section)
+    anchor = resolve_section_anchor(section)
+    for field in ("title", "index", "eyebrow", "meta", "url"):
+        if _has_xml_illegal_char(section.get(field)):
+            raise ValueError(f"section.{field} contains XML-illegal control characters")
+    raw_url = section.get("url")
+    safe_url = ""
+    if raw_url is not None:
+        if not isinstance(raw_url, str):
+            raise ValueError(f"section.url uses disallowed or invalid URL scheme: {raw_url!r}")
+        if raw_url.strip():
+            safe_url = _safe_md_url(raw_url)
+            if not safe_url:
+                raise ValueError(f"section.url uses disallowed or invalid URL scheme: {raw_url!r}")
+    title = _escape_sub_text(section.get("title"))
+    if not title:
+        raise ValueError("section module requires a non-empty 'title'")
+    eyebrow = _escape_sub_text(section.get("eyebrow"))
+    meta = _escape_sub_text(section.get("meta"))
+    heading_md = f"[{_escape_md_label(title)}]({safe_url})" if safe_url else title
+    hashes = "#" * level
+    out: list[str] = []
+    if anchor:
+        out.append(f'<a id="{anchor}"></a>')
+    kicker_parts = [f"<strong>{eyebrow.upper()}</strong>" if eyebrow else "", meta]
+    kicker_line = " &nbsp;·&nbsp; ".join(part for part in kicker_parts if part)
+    if kicker_line:
+        out.append(f"<sub>{kicker_line}</sub>")
+    out.append(f"{hashes} {badge_html} {heading_md}")
+    raw_lead = section.get("lead")
+    if isinstance(raw_lead, str) and raw_lead.strip():
+        out.append(_escape_sub_text(raw_lead))
+    elif isinstance(raw_lead, list):
+        lead_joined = " ".join(_escape_sub_text(x) for x in raw_lead if _escape_sub_text(x))
+        if lead_joined:
+            out.append(lead_joined)
     return "\n\n".join(out)
 
 
@@ -376,12 +596,18 @@ def render_section_svg(
     esc_fn: EscFn,
     surface: Optional[str] = None,
 ) -> str:
-    """Render an 820px/860px Markdown-outwards section divider (monograph, ledger, or strip)."""
+    """Render an 820px/860px section divider (monograph, ledger, strip, split, kicker, or inline badge)."""
     if not isinstance(section, dict):
         raise ValueError("section must be an object")
     variant = resolve_variant("section", section)
-    if variant not in ("monograph", "ledger", "strip"):
-        raise ValueError(f"render_section_svg supports monograph, ledger, or strip, got {variant!r}")
+    if variant == "inline":
+        return render_section_inline_badge_svg(
+            section, p, mono=mono, measure_fn=measure_fn, color_fn=color_fn, esc_fn=esc_fn
+        )
+    if variant not in ("monograph", "ledger", "strip", "split", "kicker"):
+        raise ValueError(
+            f"render_section_svg supports monograph, ledger, strip, split, kicker, or inline, got {variant!r}"
+        )
     level = resolve_section_level(section)
     effective_surface = resolve_surface(section, default_surface=surface, field="section.surface")
     for field in ("title", "index", "eyebrow", "meta"):
@@ -395,10 +621,12 @@ def render_section_svg(
     index = _flatten_single_line(section.get("index"))
     eyebrow = _flatten_single_line(section.get("eyebrow"))
     meta = _flatten_single_line(section.get("meta"))
+    raw_lead = section.get("lead")
 
     if variant == "monograph":
         sc = _MONOGRAPH_SCALE[level]
         has_kicker = bool(index or eyebrow or meta)
+        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.5, measure_fn) if raw_lead is not None else []
         total_h = sc["total_h_kicker"] if has_kicker else sc["total_h_plain"]
         rule_op_attr = f' stroke-opacity="{sc["rule_op"]}"' if sc["rule_op"] != "1" else ""
         parts: list[str] = [
@@ -430,15 +658,109 @@ def render_section_svg(
                     f'  <text x="{SECTION_WIDTH}" y="{ky}" text-anchor="end" fill="{p["dim"]}" font-family="{mono}" '
                     f'font-size="{sc["kicker_size_str"]}" font-weight="600" letter-spacing="0.8">{esc_fn(meta.upper())}</text>'
                 )
+            title_y = sc["title_y_kicker"]
             parts.append(
-                f'  <text x="0" y="{sc["title_y_kicker"]}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
+                f'  <text x="0" y="{title_y}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
                 f'font-weight="700">{esc_fn(title)}</text>'
             )
         else:
+            title_y = sc["title_y_plain"]
             parts.append(
-                f'  <text x="0" y="{sc["title_y_plain"]}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
+                f'  <text x="0" y="{title_y}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
                 f'font-weight="700">{esc_fn(title)}</text>'
             )
+        if lead_lines:
+            lead_y0 = title_y + 22
+            for li, line in enumerate(lead_lines[:2]):
+                parts.append(
+                    f'  <text x="0" y="{lead_y0 + li * 18}" fill="{p["muted"]}" font-family="{sans}" '
+                    f'font-size="13.5">{esc_fn(line)}</text>'
+                )
+            total_h = lead_y0 + (len(lead_lines[:2]) - 1) * 18 + 10
+    elif variant == "split":
+        sc = _SPLIT_SCALE[level]
+        left_w = sc["left_w"]
+        div_x = left_w + 16
+        right_x = div_x + 20
+        right_w = SECTION_WIDTH - right_x
+        kicker_txt = "  ·  ".join(part for part in (index, eyebrow.upper() if eyebrow else "") if part)
+        lead_lines = _resolve_lead_lines(raw_lead, right_w, 3, 13.0, measure_fn) if raw_lead is not None else []
+        if not lead_lines and meta:
+            lead_lines = [meta]
+        title_y = 50 if kicker_txt else 36
+        left_h = title_y + 12
+        right_h = (22 + len(lead_lines[:3]) * 19 + 8) if lead_lines else left_h
+        total_h = max(left_h, right_h, 62)
+        parts = [
+            f'  <line x1="0" y1="0.75" x2="{SECTION_WIDTH}" y2="0.75" stroke="{p["border_light"]}" stroke-width="1"/>',
+            f'  <rect x="0" y="0" width="32" height="2.5" fill="{accent}"/>',
+        ]
+        if kicker_txt:
+            parts.append(
+                f'  <text x="0" y="21" fill="{accent}" font-family="{mono}" font-size="{sc["kicker_size_str"]}" '
+                f'font-weight="700" letter-spacing="1.1">{esc_fn(kicker_txt)}</text>'
+            )
+        parts.append(
+            f'  <text x="0" y="{title_y}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
+            f'font-weight="700">{esc_fn(title)}</text>'
+        )
+        parts.append(
+            f'  <line x1="{div_x}" y1="12" x2="{div_x}" y2="{total_h - 6}" stroke="{p["border"]}" stroke-width="1"/>'
+        )
+        if lead_lines:
+            block_h = (len(lead_lines[:3]) - 1) * 19
+            start_y = max(24, round((total_h - block_h) / 2.0 + 4))
+            for li, line in enumerate(lead_lines[:3]):
+                parts.append(
+                    f'  <text x="{right_x}" y="{start_y + li * 19}" fill="{p["muted"]}" font-family="{sans}" '
+                    f'font-size="13">{esc_fn(line)}</text>'
+                )
+    elif variant == "kicker":
+        sc = _KICKER_SCALE[level]
+        pill_text = " · ".join(part for part in (index, eyebrow) if part)
+        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.0, measure_fn) if raw_lead is not None else []
+        parts = []
+        if pill_text:
+            pw = _kicker_pill_width(pill_text, sc["pill_font"], measure_fn)
+            ph = sc["pill_h"]
+            parts.append(
+                f'  <rect x="0.5" y="0.5" width="{pw - 1}" height="{ph - 1}" rx="{ph / 2.0:.1f}" '
+                f'fill="{p["chip"]}" stroke="{accent}" stroke-opacity="0.55"/>'
+            )
+            parts.append(f'  <circle cx="12" cy="{ph / 2.0:.1f}" r="3" fill="{accent}"/>')
+            parts.append(
+                f'  <text x="21" y="{ph / 2.0 + 3.5:.1f}" fill="{accent}" font-family="{mono}" '
+                f'font-size="{sc["pill_font_str"]}" font-weight="700" letter-spacing="0.9">{esc_fn(pill_text.upper())}</text>'
+            )
+            title_y = ph + 28
+        else:
+            parts.append(f'  <rect x="0" y="0" width="36" height="3" rx="1.5" fill="{accent}"/>')
+            title_y = 30
+        parts.append(
+            f'  <text x="0" y="{title_y}" fill="{p["fg"]}" font-family="{serif}" font-size="{sc["title_size_str"]}" '
+            f'font-weight="700">{esc_fn(title)}</text>'
+        )
+        if meta:
+            cw = _kicker_cta_width(meta, measure_fn)
+            cx = SECTION_WIDTH - cw
+            cy = max(4, title_y - 24)
+            parts.append(
+                f'  <rect x="{cx + 0.5}" y="{cy + 0.5}" width="{cw - 1}" height="27" rx="7" '
+                f'fill="{p["subcard"]}" stroke="{p["border_light"]}"/>'
+            )
+            parts.append(
+                f'  <text x="{cx + cw / 2.0:.1f}" y="{cy + 18}" text-anchor="middle" fill="{accent}" '
+                f'font-family="{mono}" font-size="11" font-weight="600">{esc_fn(meta)}</text>'
+            )
+        total_h = title_y + 12
+        if lead_lines:
+            lead_y0 = title_y + 22
+            for li, line in enumerate(lead_lines[:2]):
+                parts.append(
+                    f'  <text x="0" y="{lead_y0 + li * 18}" fill="{p["muted"]}" font-family="{sans}" '
+                    f'font-size="13">{esc_fn(line)}</text>'
+                )
+            total_h = lead_y0 + (len(lead_lines[:2]) - 1) * 18 + 8
     elif variant == "ledger":
         sc = _LEDGER_SCALE[level]
         total_h = sc["total_h_eyebrow"] if eyebrow else sc["total_h_plain"]

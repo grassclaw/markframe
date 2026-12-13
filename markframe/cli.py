@@ -75,6 +75,8 @@ from markframe.components.section import (
     SECTION_WIDTH,
     collect_section_urls,
     derive_section_alt,
+    render_section_inline_badge_svg,
+    render_section_inline_md,
     render_section_native,
     render_section_svg,
     resolve_section_anchor,

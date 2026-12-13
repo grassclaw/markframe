@@ -88,8 +88,8 @@ register_component(
     ComponentSpec(
         name="section",
         default_variant="boxed",
-        variants=("monograph", "ledger", "strip", "boxed", "native"),
-        summary="Editorial chapter divider: monograph rule, inline ledger, recessed strip, framed ribbon, or native GFM.",
+        variants=("monograph", "ledger", "strip", "split", "kicker", "inline", "boxed", "native"),
+        summary="Editorial chapter divider: monograph, ledger, strip, split, kicker, inline-badge heading, boxed, or native GFM.",
     )
 )
 register_component(

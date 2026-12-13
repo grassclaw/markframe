@@ -251,7 +251,7 @@ def render_section(
         raise ValueError("section must be an object")
     variant = resolve_variant("section", section)
     effective_surface = resolve_surface(section, default_surface=surface, field="section.surface")
-    if variant in ("monograph", "ledger", "strip"):
+    if variant in ("monograph", "ledger", "strip", "split", "kicker", "inline"):
         return render_section_svg(
             section,
             p,

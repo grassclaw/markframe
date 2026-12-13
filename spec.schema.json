@@ -88,7 +88,7 @@
     },
     "sectionVariant": {
       "type": "string",
-      "enum": ["monograph", "ledger", "strip", "boxed", "native"]
+      "enum": ["monograph", "ledger", "strip", "split", "kicker", "inline", "boxed", "native"]
     },
     "sectionLevel": {
       "type": "integer",
@@ -216,6 +216,7 @@
         "index": { "type": "string" },
         "eyebrow": { "type": "string" },
         "title": { "type": "string", "minLength": 1 },
+        "lead": { "$ref": "#/$defs/wrappableLines" },
         "meta": { "type": "string" },
         "accent": { "$ref": "#/$defs/colorToken" },
         "url": { "type": "string" },
@@ -564,6 +565,7 @@
             "index": { "type": "string" },
             "eyebrow": { "type": "string" },
             "title": { "type": "string", "minLength": 1 },
+            "lead": { "$ref": "#/$defs/wrappableLines" },
             "meta": { "type": "string" },
             "accent": { "$ref": "#/$defs/colorToken" },
             "url": { "type": "string" },

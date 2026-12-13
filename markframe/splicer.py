@@ -30,6 +30,7 @@ from markframe.components.hero import (
 )
 from markframe.components.section import (
     derive_section_alt,
+    render_section_inline_md,
     render_section_native,
     resolve_section_anchor,
 )
@@ -188,6 +189,9 @@ def _render_section_html(
     *,
     has_light: bool = False,
 ) -> str:
+    if resolve_variant("section", sec) == "inline":
+        badge_html = _img_tag(prefix, fname, "", has_light=has_light)
+        return render_section_inline_md(sec, badge_html)
     img_html = _render_fullwidth_html(prefix, fname, derive_section_alt(sec), sec.get("url"), has_light=has_light)
     anchor = resolve_section_anchor(sec)
     if anchor:
