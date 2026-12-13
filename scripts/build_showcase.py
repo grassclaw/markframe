@@ -976,7 +976,15 @@ markframe preview spec.json</code></pre>
           }}
         }});
       }});
-      applyTheme("dark");
+      var params = new URLSearchParams(window.location.search);
+      var reqDemo = (params.get("demo") || "").toLowerCase();
+      var validTab = Array.prototype.find.call(
+        document.querySelectorAll(".tab-btn"),
+        function (btn) {{ return btn.getAttribute("data-tab") === reqDemo; }}
+      );
+      if (validTab) {{ applyTab(reqDemo); }}
+      var reqTheme = params.get("theme");
+      applyTheme(reqTheme === "light" ? "light" : "dark");
     }})();
   </script>
 </body>
