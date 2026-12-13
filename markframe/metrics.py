@@ -71,7 +71,7 @@ SERIF_WIDTHS: dict[str, float] = {
 
 MANAGED_SVG_RE = re.compile(
     r"^(?:hero|feature|stats|diagram|callout|table|code|prose|list|"
-    r"(?:nav|card|feature|stats|section|diagram|callout|table|code|prose|list)-[a-z0-9-]+)(?:-light)?\.svg$"
+    r"(?:nav|card|feature|stats|section|diagram|callout|table|code|prose|list|compile)-[a-z0-9-]+)(?:-light)?\.svg$"
 )
 
 

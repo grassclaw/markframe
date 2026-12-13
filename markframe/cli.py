@@ -16,6 +16,17 @@ from pathlib import Path
 from typing import Any
 
 from markframe import __version__
+from markframe.compile import (
+    COMPILE_HEADING_VARIANTS,
+    COMPILE_LINK_MODES,
+    COMPILE_MODES,
+    build_from_markdown,
+    compile_markdown,
+    parse_markdown_blocks,
+    resolve_compile_mode,
+    verify_from_markdown,
+    warn_compile_mobile,
+)
 from markframe.components.boxed import (
     render_callout,
     render_callout_boxed,
@@ -90,6 +101,12 @@ from markframe.components.prose import (
     render_prose_svg,
     resolve_prose_anchor,
     validate_prose_layout,
+)
+from markframe.components.richtext import (
+    RICHTEXT_WIDTH,
+    parse_inline_spans,
+    render_richtext_list_svg,
+    render_richtext_paragraph_svg,
 )
 from markframe.components.section import (
     SECTION_LEVELS,
@@ -325,6 +342,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         epilog=(
             "subcommands:\n"
             "  render <spec.json>   Render SVGs and README (default when a spec path is passed)\n"
+            "  compile <source.md>  Compile Markdown source into dark/light SVGs (--mode hybrid|editorial)\n"
             "  init [repo]          Deterministically scaffold a starter spec.json from repo files\n"
             "  theme --from-css F   Extract a reusable theme JSON from CSS custom properties\n"
             "  preview <spec.json>  Serve a live-reloading GitHub-styled local preview"
@@ -859,10 +877,250 @@ def cmd_render(argv: list[str]) -> int:
     return 0
 
 
+def cmd_compile(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markframe compile",
+        description=(
+            "Compile a Markdown source document into GitHub-safe dark/light SVG modules "
+            "using hybrid (engineering repo) or editorial (full visual) mode."
+        ),
+    )
+    parser.add_argument("source", help="Path to source Markdown file (e.g. README.src.md).")
+    parser.add_argument(
+        "--mode",
+        choices=COMPILE_MODES,
+        default=None,
+        help="Compilation mode: 'hybrid' (default, native prose + styled headers/tables/alerts) or 'editorial' (all bands as SVG).",
+    )
+    parser.add_argument(
+        "--spec",
+        default=None,
+        help="Optional spec.json or theme.json providing palette, hero/nav top block, named blocks, or footer attribution.",
+    )
+    parser.add_argument(
+        "--palette",
+        default=None,
+        help="Dark/base palette name override (default: spec palette or 'spectral-navy').",
+    )
+    parser.add_argument(
+        "--light-palette",
+        default=None,
+        help="Light palette name override, or 'none' to disable light-mode SVGs (default: spec or 'warm-paper').",
+    )
+    parser.add_argument(
+        "--surface",
+        choices=SURFACES,
+        default=None,
+        help="SVG surface backdrop mode override ('canvas' or 'transparent').",
+    )
+    parser.add_argument(
+        "--heading-variant",
+        choices=COMPILE_HEADING_VARIANTS,
+        default=None,
+        help="Section heading variant (default: 'inline' in hybrid mode, 'monograph' in editorial mode).",
+    )
+    parser.add_argument(
+        "--link-mode",
+        choices=COMPILE_LINK_MODES,
+        default="extract",
+        help="Editorial mode inline-link handling: 'extract' (link bar below SVG) or 'native' (keep linked paragraphs native Markdown).",
+    )
+    fb_group = parser.add_mutually_exclusive_group()
+    fb_group.add_argument(
+        "--copy-fallback",
+        action="store_true",
+        default=None,
+        help="Emit collapsible <details> copyable Markdown drawers under all compiled SVG tables, code, prose, and lists.",
+    )
+    fb_group.add_argument(
+        "--no-copy-fallback",
+        action="store_true",
+        help="Suppress collapsible <details> copyable Markdown drawers on compiled SVG blocks.",
+    )
+    parser.add_argument("-o", "--out", default="./assets", help="Directory for generated SVG files.")
+    parser.add_argument(
+        "--readme",
+        default=None,
+        help="Output README path to write or verify (must differ from source; prints compiled Markdown to stdout if omitted).",
+    )
+    parser.add_argument(
+        "--asset-prefix",
+        default="./assets",
+        help="Relative path prefix used inside compiled Markdown (default: ./assets).",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate every generated SVG for XML well-formedness, GitHub safety, and layout bounds.",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Check committed SVGs and --readme match the compiled source byte-for-byte without writing files.",
+    )
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="Remove stale markframe-managed SVGs in --out no longer referenced by the compiled output.",
+    )
+    parser.add_argument(
+        "--check-links",
+        action="store_true",
+        help="Verify local relative URLs and #anchor links resolve in the compiled output.",
+    )
+    parser.add_argument(
+        "--check-contrast",
+        action="store_true",
+        help="Enforce WCAG AA contrast ratios across dark and light surfaces and text/accent tokens.",
+    )
+    parser.add_argument(
+        "--min-contrast",
+        type=float,
+        default=4.5,
+        help="Minimum WCAG contrast ratio enforced by --check-contrast (default: 4.5).",
+    )
+    parser.add_argument(
+        "--warn-mobile",
+        action="store_true",
+        help="Emit non-fatal readability warnings for compiled modules that scale tightly at 390px mobile width.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="Optional root directory for --check-links (defaults to --readme parent or source directory).",
+    )
+    args = parser.parse_args(argv)
+
+    source_path = Path(args.source)
+    if not source_path.is_file():
+        print(f"error: source Markdown file not found: {source_path}", file=sys.stderr)
+        return 2
+
+    if args.min_contrast < 1.0 or args.min_contrast > 21.0:
+        print("error: --min-contrast must be between 1.0 and 21.0", file=sys.stderr)
+        return 2
+
+    spec: dict[str, Any] | None = None
+    base_dir = source_path.resolve().parent
+    if args.spec:
+        spec_path = Path(args.spec)
+        if not spec_path.is_file():
+            print(f"error: spec file not found: {spec_path}", file=sys.stderr)
+            return 2
+        try:
+            spec = load_spec(spec_path)
+            base_dir = spec_path.resolve().parent
+        except (ValueError, json.JSONDecodeError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+    copy_fb: bool | None = True if args.copy_fallback else (False if args.no_copy_fallback else None)
+    out_dir = Path(args.out)
+    readme_path = Path(args.readme) if args.readme else None
+    repo_root = Path(args.repo_root) if args.repo_root else None
+
+    try:
+        eff_mode = resolve_compile_mode(spec, args.mode)
+        if args.verify:
+            if args.warn_mobile:
+                preview_svgs, _md, _notes, preview_spec = compile_markdown(
+                    source_path.read_text(encoding="utf-8"),
+                    mode=eff_mode,
+                    spec=spec,
+                    palette_name=args.palette,
+                    light_palette_name=args.light_palette,
+                    surface=args.surface,
+                    heading_variant=args.heading_variant,
+                    copy_fallback=copy_fb,
+                    link_mode=args.link_mode,
+                    asset_prefix=args.asset_prefix,
+                    check=True,
+                    base_dir=base_dir,
+                )
+                for msg in warn_compile_mobile(
+                    mode=eff_mode,
+                    copy_fallback=copy_fb,
+                    svgs=preview_svgs,
+                    spec=preview_spec if spec is not None else None,
+                ):
+                    print(f"warning: {msg}", file=sys.stderr)
+            drifts = verify_from_markdown(
+                source_path,
+                out_dir,
+                readme_path=readme_path,
+                mode=eff_mode,
+                spec=spec,
+                palette_name=args.palette,
+                light_palette_name=args.light_palette,
+                surface=args.surface,
+                heading_variant=args.heading_variant,
+                copy_fallback=copy_fb,
+                link_mode=args.link_mode,
+                asset_prefix=args.asset_prefix,
+                check=True,
+                check_links=args.check_links,
+                check_contrast=args.check_contrast,
+                min_contrast=args.min_contrast,
+                repo_root=repo_root,
+                base_dir=base_dir,
+            )
+            if drifts:
+                for item in drifts:
+                    print(f"drift: {item}", file=sys.stderr)
+                return 1
+            print(f"verified {out_dir} matches {source_path} ({eff_mode} mode)")
+            return 0
+
+        written, compiled_md, notes, eff_spec = build_from_markdown(
+            source_path,
+            out_dir,
+            readme_path=readme_path,
+            mode=eff_mode,
+            spec=spec,
+            palette_name=args.palette,
+            light_palette_name=args.light_palette,
+            surface=args.surface,
+            heading_variant=args.heading_variant,
+            copy_fallback=copy_fb,
+            link_mode=args.link_mode,
+            asset_prefix=args.asset_prefix,
+            check=args.check,
+            clean=args.clean,
+            check_links=args.check_links,
+            check_contrast=args.check_contrast,
+            min_contrast=args.min_contrast,
+            repo_root=repo_root,
+            base_dir=base_dir,
+        )
+        if args.warn_mobile:
+            svg_names = {p.name: "" for p in written}
+            for msg in warn_compile_mobile(
+                mode=eff_mode,
+                copy_fallback=copy_fb,
+                svgs=svg_names,
+                spec=eff_spec if spec is not None else None,
+            ):
+                print(f"warning: {msg}", file=sys.stderr)
+    except (ValueError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    for note in notes:
+        print(f"note: {note}", file=sys.stderr)
+    if readme_path is None:
+        sys.stdout.write(compiled_md)
+    else:
+        print(f"compiled {source_path} ({eff_mode} mode): rendered {len(written)} SVG(s) into {args.out}")
+        print(f"wrote {readme_path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list and args_list[0] == "preview":
         return cmd_preview(args_list[1:])
+    if args_list and args_list[0] == "compile":
+        return cmd_compile(args_list[1:])
     if args_list and args_list[0] == "init":
         return cmd_init(args_list[1:])
     if args_list and args_list[0] == "theme":

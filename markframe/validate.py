@@ -555,6 +555,11 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     auto_wrap = bool(spec.get("auto_wrap", False))
 
+    if "compile_mode" in spec and spec["compile_mode"] is not None:
+        cm = spec["compile_mode"]
+        if not isinstance(cm, str) or cm not in ("hybrid", "editorial"):
+            errors.append(f"compile_mode must be 'hybrid' or 'editorial', got {cm!r}")
+
     if "hero" in spec:
         hero = spec["hero"]
         if not isinstance(hero, dict):
