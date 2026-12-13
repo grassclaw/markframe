@@ -36,11 +36,9 @@
 <details>
 <summary>Copy text</summary>
 
-<a id="agent-skill"></a>
-
 ### [§ 01 · Agent Skill](./SKILL.md)
 
-<sub><strong>AGENT SKILL</strong></sub>
+<sub>**AGENT SKILL**</sub>
 
 **Encode restraint, pixel bounds, and safe SVG rules once.**
 
@@ -69,9 +67,27 @@ Beyond the top header (`hero`, `nav`, `feature`, `cards`), `markframe` is driven
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/table-modules-table.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/table-modules-table-light.svg"/><img src="./assets/table-modules-table.svg" width="100%" alt="TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'"/></picture>
 </p>
+
+<details>
+<summary>Copy as Markdown</summary>
+
+| Component | Purpose | Variants | Status |
+| :--- | :--- | :--- | ---: |
+| `table` | Booktabs, spec sheet & benchmark matrix | `booktabs, spec, matrix, native` | verified |
+| `code` | Monograph listing, terminal, diff & split | `listing, terminal, diff, split, native` | verified |
+| `prose` | Tufte marginalia spread & editorial text | `marginalia, editorial, native` | verified |
+| `list` | Swiss 2x2 spec grid & ruled rows | `grid, ruled, native` | verified |
+| `stats` | Editorial monograph KPIs, ticker & tiles | `monograph, ticker, tiles, boxed, native` | verified |
+| `section` | Monograph, split, kicker & inline badge | `monograph..inline, boxed, native` | verified |
+| `diagram` | Schematic flow, layer stack & Mermaid | `schematic, layers, boxed, auto, native` | verified |
+| `callout` | Quiet rule, monograph rail & GFM alert | `rule, monograph, notice, boxed, native` | verified |
+
+<sub>TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'</sub>
+
+</details>
 <!-- markframe:block:modules-table:end -->
 
-All eight body components — `table` (`booktabs`, `spec`, `matrix`, `native`), `code` (`listing`, `terminal`, `diff`, `split`, `native`), `prose` (`marginalia`, `editorial`, `native`), `list` (`grid`, `ruled`, `native`), `diagram` (`schematic`, `layers`, `boxed`, `auto`, `native`), `callout` (`rule`, `monograph`, `notice`, `boxed`, `native`), `section` (`monograph`, `ledger`, `strip`, `split`, `kicker`, `inline`, `boxed`, `native`, with `"level": 1 | 2 | 3`, optional `"lead"` deck copy, and optional `"anchor"` HTML jump IDs), and `stats` (`monograph`, `ticker`, `tiles`, `boxed`, `native`) — build from Markdown outwards on an `820px` inner layout wrapped in a fail-safe `860px` palette-matched `"surface": "canvas"` backdrop by default (so ink stays legible even if OS and GitHub theme settings disagree; opt into `"surface": "transparent"` for borderless `820px` blending), with optional `"copy_fallback": true` on tables/code/prose/lists, repo-level `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid drawers on diagrams.
+All eight body components build from Markdown outwards on an `820px` inner layout inside a fail-safe `860px` `"surface": "canvas"` backdrop (or opt into `"surface": "transparent"` for borderless blending), with optional `"copy_fallback": true` drawers, `"diagram_preference"` (`auto` / `svg` / `mermaid`), and `"interactive": true` Mermaid diagrams.
 
 <!-- markframe:block:pipeline:start -->
 <p align="center">
@@ -154,7 +170,9 @@ markframe init /path/to/repo --full --render --update-readme README.md
 
 Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.
 
-Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching, and `"attribution": "footer"` to manage bottom-of-README attribution between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
+- **Editor autocomplete:** add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for schema validation and hover docs in Cursor and VS Code.
+- **Shared themes & dual dark/light:** use `"extends": "../theme.json"` across sibling repos and `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) for automatic GitHub `<picture>` theme switching.
+- **Managed footer attribution:** set `"attribution": "footer"` to manage a bottom-of-README block between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
 
 <!-- markframe:block:sec-github-action:start -->
 <sub><strong>FAIL-CLOSED CI</strong></sub>
@@ -210,7 +228,7 @@ Set `mode: render` to regenerate SVGs and splice `README.md` in automation workf
 `markframe` ships with [AGENTS.md](AGENTS.md) and [SKILL.md](SKILL.md) so AI coding agents (Cursor, Claude Code, Codex, Antigravity) follow strict brand priority: in-repo tokens and marks first, official project brand colors second, tool-native conventions third, and neutral presets (`github-slate` + `warm-paper`) only when a repo has no visual identity yet.
 
 <!-- markframe:block:sec-showcase:start -->
-<sub><strong>BEFORE & AFTER</strong></sub>
+<sub><strong>BEFORE &amp; AFTER</strong></sub>
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="./assets/section-sec-showcase.svg"/><source media="(prefers-color-scheme: light)" srcset="./assets/section-sec-showcase-light.svg"/><img src="./assets/section-sec-showcase.svg" alt=""/></picture> Showcase
 <!-- markframe:block:sec-showcase:end -->

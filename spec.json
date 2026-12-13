@@ -146,6 +146,7 @@
     "modules-table": {
       "type": "table",
       "variant": "booktabs",
+      "copy_fallback": true,
       "caption": "TABLE 1 — REGISTERED BODY COMPONENTS · EVERY COMPONENT ALSO SUPPORTS VARIANT='NATIVE'",
       "columns": [
         { "label": "Component", "style": "mono" },

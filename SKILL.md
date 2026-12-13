@@ -75,7 +75,7 @@ stock Markdown or `shields.io` badge soup.
    `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`, leaving
    surrounding prose, quickstarts, and tables untouched. Unchanged files are skipped on
    render to avoid mtime churn. Define named blocks in `spec.json` under
-   `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|feature|cards", ... } }`
+   `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|prose|list|feature|cards", ... } }`
    to frame entire READMEs instead of only the top header. Set `"divider": true` in
    `spec.json` to include a trailing `---` divider when `footer_lines` and top attribution
    are omitted.
@@ -120,11 +120,11 @@ stock Markdown or `shields.io` badge soup.
   - `kicker` (`820px` inner pill-kicker header): rounded accent-tinted kicker pill above Georgia serif `title`, optional right `meta` pill (`<= 240px`), and optional 1–2 line `lead` deck.
   - `inline`: real selectable GitHub Markdown heading (`#`/`##`/`###`) prefixed by a compact dark/light SVG accent badge (`<= 64×20px` numeral pill or `10×20px` accent bar), preserving GitHub's native Table of Contents and `Cmd+F` searchability.
   - `boxed` (`860px` legacy ribbon, `70px` H1 / `62px` H2 / `52px` H3): optional `index` badge `<= 28px`, optional `meta` pill `<= 300px`; `eyebrow` and `title` fit without colliding with `meta`.
-- Editorial prose (`prose`: `marginalia`, `editorial`, `native`, default `marginalia`; optional `anchor` & `copy_fallback: true`):
+- Editorial prose (`prose`: `marginalia`, `editorial`, `native`, default `marginalia`; optional `anchor` & `copy_fallback: true`): reserve for 1–2 signature overview or manifesto blocks per page (never author running documentation paragraph-by-paragraph in JSON; keep regular paragraphs in native Markdown).
   - `marginalia` (`820px` inner Tufte two-column spread): `184px` left margin rail (`index`/`eyebrow`, wrapped Georgia `title`, `note`, optional recessed `badge`) + vertical hairline + `594px` right editorial column (`lead`, `body`, up to 6 key `points` with colored dots).
   - `editorial` (`820px` inner single-column reading panel): top hairline + accent bar, serif `title`/`lead`, crisp sans `body` (up to 6 lines), optional `points` and `caption`.
-- Editorial list (`list`: `grid`, `ruled`, `native`, default `grid`; optional `anchor` & `copy_fallback: true`):
-  - `grid` (`820px` inner Swiss 2-column numbered spec grid, 2–6 items): borderless hairline-ruled cells (`398px` wide) with accent numerals (`01`..`06`), bold titles, wrapped body lines, and optional right mono `tag` pills.
+- Editorial list (`list`: `grid`, `ruled`, `native`, default `grid`; optional `anchor` & `copy_fallback: true`): reserve for high-signal principle or guarantee grids rather than every bullet list in a README.
+  - `grid` (`820px` inner Swiss 2-column numbered spec grid, 2–6 items): borderless hairline-ruled cells (`398px` wide) with accent numerals (`01`..`06`, `<= 24px`), bold titles, wrapped body lines, and optional right mono `tag` pills.
   - `ruled` (`820px` inner single-column ruled rows, 2–8 items): crisp horizontal hairlines with mono numerals, aligned bold labels, wrapped descriptions, and optional right `tag` pills (optimal on 390px mobile).
 - Architecture diagram (`schematic`, `layers`, `boxed`, `auto`, `native`):
   - `schematic` (`820px` inner / `860px` canvas monograph flow, 2–5 linear stages across `820px` with `40px`/`64px` arrow gaps): header `title` and `meta` do not collide; each node's `title`, `sub`/`sub1`/`sub2` `<= node_w - 22px`; optional `arrow_label` `<= gap - 6px`; optional `status` and `caption` fit within `820px`.
@@ -141,8 +141,8 @@ stock Markdown or `shields.io` badge soup.
   (default `booktabs`); 2–6 columns and 1–20 rows; auto-computed column widths must fit within the
   `820px` budget (`20px` column gaps); optional `groups` column spanners must be non-overlapping and
   fit their span; optional `bar` values must be in `[0.0, 1.0]`; optional `copy_fallback: true`
-  emits a collapsible `<details>` GFM table. All six Markdown-outwards SVG components (`table`,
-  `code`, `diagram`, `callout`, `section`, `stats`) default to `"surface": "canvas"` (painting a
+  emits a collapsible `<details>` GFM table. All eight Markdown-outwards SVG components (`table`,
+  `code`, `prose`, `list`, `diagram`, `callout`, `section`, `stats`) default to `"surface": "canvas"` (painting a
   palette-matched `860px` backdrop with `20px` side padding so ink stays legible even when OS
   `prefers-color-scheme` disagrees with GitHub's manual theme setting); set `"surface": "transparent"`
   (top-level or per component) for borderless `820px` host-canvas blending (`surface` is a valid no-op on
