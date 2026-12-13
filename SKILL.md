@@ -12,11 +12,11 @@ stock Markdown or `shields.io` badge soup.
 ## Core Design Rules
 
 1. **Match the project's real brand -- never rebrand it.** Before choosing any palette or accent color, resolve the repository's real identity in strict priority order:
-   1. **In-repo brand assets and CSS tokens first** (`brand/`, `assets/`, `tokens.css`, `theme.css`, `globals.css`, `docs/` CSS, or `brand/theme.json`). Run `markframe init <repo>` (which auto-discovers local SVG marks and CSS token files) or `markframe theme --from-css <file> --dual -o theme.json`.
+   1. **In-repo brand assets and CSS tokens first** (`brand/`, `assets/`, `tokens.css`, `theme.css`, `globals.css`, `docs/` CSS, or `brand/theme.json`). Run `markframe init <repo>` (which auto-discovers local SVG marks, CSS token files, and chromatic brand hues from owned SVG logos), `markframe theme --from-css <file> --dual --fix-contrast -o theme.json`, or `markframe theme --from-svg <logo.svg> --dual -o theme.json`.
    2. **Official website or published brand guidelines second** (e.g. `curl.se/logo` `#093754` / `#0F564D`; OpenSSL `#721412`).
    3. **Tool-native visual conventions third** when no formal brand exists (e.g. `jqlang.org` monochrome + `JQ_COLORS`, or `rg` terminal output colors).
    4. **Neutral fallback last** (`github-slate` + `warm-paper`) only when the repo truly has no existing visual identity.
-   Keep dark (`palette_overrides`) and light (`light_palette_overrides`) modes inside the **same brand hue family** at WCAG AA contrast (`>= 4.5:1`), and never copy or alter third-party trademarked logos without permission (use a typographic `hero.wordmark` lockup instead).
+   Keep dark (`palette_overrides`) and light (`light_palette_overrides`) modes inside the **same brand hue family** at WCAG AA contrast (`>= 4.5:1`, enforced via `--check-contrast` and auto-adjusted with `markframe theme --check <file> --fix-contrast`), and never copy or alter third-party trademarked logos without permission (use a typographic `hero.wordmark` lockup instead). When dark and light canvases need distinct emblem ink or tiles, set optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_from` / `light_tile_to` / `light_tile_border`.
 2. **Lead with the project name at the top.** For project READMEs, set `hero.wordmark` (rendered beside `hero.mark` or as a top-left accent-bar lockup when `mark` is omitted) so readers immediately see the project name above the fold.
 3. **Self-hosted SVGs only.** Commit generated SVGs under `./assets/` in the target repo.
    Never depend on third-party stat cards (e.g. Vercel widgets) or external badge servers
@@ -41,11 +41,14 @@ stock Markdown or `shields.io` badge soup.
 ## Workflow
 
 1. **Extract brand tokens and scaffold deterministically first (zero AI guesswork).**
-   - Extract shared dark+light org tokens once if a brand CSS file exists:
-     `markframe theme --from-css tokens.css --dual -o theme.json`
-   - Scaffold a valid starter `spec.json` from repo manifests, README headings, docs, local brand SVG marks, and discovered CSS token files (`--from-css` optional override):
+   - Extract shared dark+light WCAG AA org tokens once from CSS or an owned SVG logo:
+     `markframe theme --from-css tokens.css --dual --fix-contrast -o theme.json`
+     `markframe theme --from-svg assets/logo.svg --dual -o theme.json`
+     Audit or auto-fix any existing theme or spec with `markframe theme --check theme.json [--fix-contrast -o theme.json]`.
+   - Scaffold a valid starter `spec.json` from repo manifests, README headings (preserving exact `readme.md` / `README.md` filename casing), docs, local brand SVG marks, and discovered CSS/SVG brand tokens (`--from-css` optional override):
      `markframe init /path/to/repo --extends ../theme.json`
-     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`; without `--extends`, `markframe init` automatically checks for `brand/theme.json` and common CSS token files in the repo).
+     Pass `--full` (`markframe init /path/to/repo --full --render --update-readme README.md`) to promote README `##` headings into `monograph` H2 blocks (with matching `<a id>` anchors), promote compact GFM tables into `booktabs` blocks with `copy_fallback: true`, and place managed attribution in a bottom footer block.
+     (`--extends` is written verbatim and resolved relative to the generated `spec.json`, e.g. `../theme.json` from `brand/readme/spec.json` points to `brand/theme.json`; without `--extends`, `markframe init` automatically checks for `brand/theme.json`, common CSS token files, and chromatic brand hues in an owned SVG mark).
    - Reference `"$schema"` ([spec.schema.json](spec.schema.json)) for editor validation, and use plain strings (or `"auto_wrap": true`) for subtitles, card descriptions, and feature pillar bodies so `markframe` wraps lines deterministically using proportional glyph metrics instead of manual char counting.
    - Pair `"light_palette": "warm-paper"` (with brand-matched `"light_palette_overrides"`) so GitHub switches dark and light `<picture>` modules natively.
 2. **Polish copy only where needed.** Refine the headline, subtitle, schematic labels, or showcase card prose while keeping real verified repo links.
@@ -54,35 +57,42 @@ stock Markdown or `shields.io` badge soup.
    # Full README generation (e.g. GitHub profile README):
    python3 scripts/render.py spec.json -o ./assets --readme README.md --check --clean
 
-   # Non-destructive header update for an existing project README:
+   # Non-destructive header & block update for an existing project README:
    python3 scripts/render.py brand/readme/spec.json \
      -o ./brand/readme --asset-prefix ./brand/readme \
-     --update-readme README.md --check --clean --check-links
+     --update-readme README.md --check --clean --check-links --check-contrast --warn-mobile
 
    # Non-mutating CI drift gate:
    python3 scripts/render.py brand/readme/spec.json \
      -o ./brand/readme --asset-prefix ./brand/readme \
-     --update-readme README.md --verify --check-links
+     --update-readme README.md --verify --check-links --check-contrast
    ```
    `--update-readme` manages the top block between `<!-- markframe:start -->` and
-   `<!-- markframe:end -->` (prepending it on first run) plus any named mid-README slots
+   `<!-- markframe:end -->` (prepending it on first run), any named mid-README slots
    marked with `<!-- markframe:block:<id> -->` (which expand on first run into paired
    `<!-- markframe:block:<id>:start -->` / `<!-- markframe:block:<id>:end -->` blocks),
-   leaving surrounding prose, quickstarts, and tables untouched. Define named blocks in
-   `spec.json` under `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|feature|cards", ... } }`
+   and when `"attribution": "footer"` is set, the bottom-of-README block between
+   `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`, leaving
+   surrounding prose, quickstarts, and tables untouched. Unchanged files are skipped on
+   render to avoid mtime churn. Define named blocks in `spec.json` under
+   `"blocks": { "<id>": { "type": "stats|section|diagram|callout|table|code|feature|cards", ... } }`
    to frame entire READMEs instead of only the top header. Set `"divider": true` in
-   `spec.json` to include a trailing `---` divider when `footer_lines` and `attribution`
+   `spec.json` to include a trailing `---` divider when `footer_lines` and top attribution
    are omitted.
    `--check` enforces XML well-formedness, GitHub SVG safety rules, and deterministic
    pixel-width layout bounds (catching schematic collisions, card overflows, and nav row
-   overflows) before returning exit code `0`.
-4. **Preview before pushing.** Run `python3 scripts/render.py preview spec.json` for a
-   live-reloading GitHub-styled local preview (`896px` desktop / `640px` split / `390px`
-   mobile + Dark/Dimmed/Light canvas switchers), or inspect `README.md` directly in VS Code /
-   Cursor's built-in Markdown Preview (`bierner.markdown-preview-github-styles` matches
+   overflows) before returning exit code `0`. Add `--check-contrast` (optional `--min-contrast`,
+   default `4.5`) to enforce WCAG AA contrast across dark and light palettes, and `--warn-mobile`
+   for non-fatal 390px mobile readability lint warnings.
+4. **Preview before pushing.** Run `python3 scripts/render.py preview spec.json --readme README.md`
+   (or `--export-html preview.html`) for a live-reloading GitHub-styled local preview weaving
+   actual README Markdown prose around live SVG modules (`896px` desktop / `640px` split /
+   `390px` mobile + Dark/Dimmed/Light canvas switchers), or inspect `README.md` directly in
+   VS Code / Cursor's built-in Markdown Preview (`bierner.markdown-preview-github-styles` matches
    GitHub's styling).
-5. **Credit cleanly (optional).** Set `"attribution": true` in `spec.json` to emit a
-   subtle `Built with markframe` footer line.
+5. **Credit cleanly (optional).** Set `"attribution": "footer"` for a managed bottom-of-README
+   attribution block (`<!-- markframe:footer:start/end -->`), `"attribution": true` (or `"top"`)
+   to include `Built with markframe` inside the top block, or `false` to omit it.
 
 ## Layout Bounds (Enforced by `--check`)
 

@@ -810,6 +810,7 @@
           "description": "Optional 40x42 emblem tile rendered in the hero header.",
           "properties": {
             "svg_file": { "type": "string", "description": "Local SVG file path (resolved relative to declaring spec/theme)." },
+            "light_svg_file": { "type": "string", "description": "Optional light-mode SVG file override used when rendering hero-light.svg." },
             "view_box": { "type": "string", "pattern": "^\\s*-?\\d+(?:\\.\\d+)?(?:\\s+-?\\d+(?:\\.\\d+)?){3}\\s*$" },
             "path": { "type": "string" },
             "paths": {
@@ -830,12 +831,16 @@
               }
             },
             "fill": { "$ref": "#/$defs/colorToken" },
+            "light_fill": { "$ref": "#/$defs/colorToken", "description": "Optional light-mode monochrome path fill override for hero-light.svg." },
             "fill_rule": { "type": "string", "enum": ["evenodd", "nonzero"] },
             "preserve_colors": { "type": "boolean" },
             "full_bleed": { "type": "boolean" },
             "tile_from": { "$ref": "#/$defs/colorToken" },
             "tile_to": { "$ref": "#/$defs/colorToken" },
             "tile_border": { "$ref": "#/$defs/colorToken" },
+            "light_tile_from": { "$ref": "#/$defs/colorToken", "description": "Optional light-mode tile gradient start override for hero-light.svg." },
+            "light_tile_to": { "$ref": "#/$defs/colorToken", "description": "Optional light-mode tile gradient end override for hero-light.svg." },
+            "light_tile_border": { "$ref": "#/$defs/colorToken", "description": "Optional light-mode tile border override for hero-light.svg." },
             "tile_sheen": {
               "oneOf": [
                 { "type": "boolean" },
@@ -944,9 +949,12 @@
       "description": "Real Markdown footer links rendered beneath a horizontal rule."
     },
     "attribution": {
-      "type": "boolean",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "string", "enum": ["top", "footer"] }
+      ],
       "default": true,
-      "description": "Include subtle 'Built with markframe' footer line."
+      "description": "Include subtle 'Built with markframe' attribution: true/'top' inside the top block, 'footer' in a managed bottom-of-README block (<!-- markframe:footer:start/end -->), or false to omit."
     },
     "divider": {
       "type": "boolean",
