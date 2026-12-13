@@ -22,7 +22,13 @@ from markframe.metrics import (
     wrap_text_lines,
 )
 from markframe.palettes import PALETTES, _is_light_preset, load_spec, resolve_palette
-from markframe.theme import extract_dual_palette_from_css, extract_palette_from_css
+from markframe.theme import (
+    _extract_svg_brand_colors,
+    extract_dual_palette_from_css,
+    extract_dual_palette_from_svg,
+    extract_palette_from_css,
+    extract_palette_from_svg,
+)
 from markframe.validate import (
     SAFE_VIEWBOX_RE,
     _local_tag,
@@ -622,6 +628,20 @@ def scaffold_spec_from_repo(
             if auto_css is not None:
                 _, extracted = auto_css
                 spec.update(extracted)
+            elif mark_info is not None:
+                mark_path_for_pal, _ = mark_info
+                try:
+                    svg_txt = mark_path_for_pal.read_text(encoding="utf-8")
+                    chromatic, _ = _extract_svg_brand_colors(svg_txt)
+                except (OSError, ValueError):
+                    chromatic = []
+                if chromatic:
+                    if _is_light_preset(palette):
+                        spec.update(extract_palette_from_svg(svg_txt, base_palette=palette))
+                    else:
+                        spec.update(extract_dual_palette_from_svg(svg_txt, base_palette=palette))
+                else:
+                    spec["palette"] = palette
             else:
                 spec["palette"] = palette
     spec["hero"] = hero

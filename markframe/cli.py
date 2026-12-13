@@ -143,6 +143,8 @@ from markframe.native import (
     render_nav_native,
 )
 from markframe.palettes import (
+    CONTRAST_SURFACE_TOKENS,
+    CONTRAST_TEXT_TOKENS,
     PALETTES,
     _deep_merge_spec,
     _hex_luminance,
@@ -150,10 +152,16 @@ from markframe.palettes import (
     _looks_dark_palette,
     _looks_light_palette,
     _resolve_relative_mark_paths,
+    adjust_color_for_contrast,
     color_of,
+    contrast_ratio,
+    enforce_palette_contrast,
+    fix_theme_contrast,
     load_spec,
     load_spec_with_deps,
     resolve_palette,
+    validate_palette_contrast,
+    validate_spec_contrast,
 )
 from markframe.preview import (
     _render_preview_body,
@@ -223,12 +231,15 @@ from markframe.surface import (
 )
 from markframe.theme import (
     CSS_TOKEN_ALIASES,
+    _extract_svg_brand_colors,
     _parse_css_var_call,
     _parse_css_vars,
     _partition_css_blocks,
     _resolve_css_vars,
     extract_dual_palette_from_css,
+    extract_dual_palette_from_svg,
     extract_palette_from_css,
+    extract_palette_from_svg,
     normalize_css_color,
 )
 from markframe.validate import (
@@ -302,6 +313,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--check-links",
         action="store_true",
         help="Verify local relative URLs and README heading anchors exist.",
+    )
+    parser.add_argument(
+        "--check-contrast",
+        action="store_true",
+        help="Enforce WCAG AA contrast ratios across dark and light surfaces and text/accent tokens.",
+    )
+    parser.add_argument(
+        "--min-contrast",
+        type=float,
+        default=4.5,
+        help="Minimum WCAG contrast ratio enforced by --check-contrast (default: 4.5).",
     )
     parser.add_argument(
         "--repo-root",
@@ -490,9 +512,17 @@ def cmd_init(argv: list[str]) -> int:
 def cmd_theme(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe theme",
-        description="Extract a reusable Markframe theme JSON from CSS custom properties.",
+        description="Extract or audit a reusable Markframe theme JSON from CSS custom properties or an SVG mark.",
     )
-    parser.add_argument("--from-css", required=True, help="Path to a CSS file containing :root custom properties.")
+    src_group = parser.add_mutually_exclusive_group(required=True)
+    src_group.add_argument("--from-css", default=None, help="Path to a CSS file containing :root custom properties.")
+    src_group.add_argument("--from-svg", default=None, help="Path to an SVG logo/icon to extract brand hues from.")
+    src_group.add_argument(
+        "--check",
+        dest="check_file",
+        default=None,
+        help="Path to an existing theme.json or spec.json to audit (and optionally --fix-contrast).",
+    )
     parser.add_argument(
         "--base",
         default="spectral-navy",
@@ -508,9 +538,28 @@ def cmd_theme(argv: list[str]) -> int:
         default=None,
         help="Built-in light palette used with --dual (default: warm-paper).",
     )
+    parser.add_argument(
+        "--check-contrast",
+        action="store_true",
+        help="Fail non-zero if any resolved dark/light text or accent token falls below --min-contrast.",
+    )
+    parser.add_argument(
+        "--fix-contrast",
+        action="store_true",
+        help="Hue-preserve adjust failing text/accent tokens until dark & light palettes clear --min-contrast.",
+    )
+    parser.add_argument(
+        "--min-contrast",
+        type=float,
+        default=4.5,
+        help="Minimum WCAG contrast ratio for --check-contrast / --fix-contrast (default: 4.5).",
+    )
     parser.add_argument("-o", "--out", default=None, help="Optional output path for theme JSON (prints to stdout if omitted).")
     args = parser.parse_args(argv)
 
+    if args.min_contrast < 1.0 or args.min_contrast > 21.0:
+        print("error: --min-contrast must be between 1.0 and 21.0", file=sys.stderr)
+        return 2
     if args.light_base is not None and not args.dual:
         print("error: --light-base requires --dual", file=sys.stderr)
         return 2
@@ -524,23 +573,102 @@ def cmd_theme(argv: list[str]) -> int:
         print(f"error: unknown light palette {light_base!r}; expected one of: {valid}", file=sys.stderr)
         return 2
 
-    css_path = Path(args.from_css)
-    if not css_path.is_file():
-        print(f"error: CSS file not found: {css_path}", file=sys.stderr)
-        return 2
-    try:
-        css_text = css_path.read_text(encoding="utf-8")
-        if args.dual:
-            theme = extract_dual_palette_from_css(
-                css_text,
-                base_palette=args.base,
-                light_palette=light_base,
-            )
-        else:
-            theme = extract_palette_from_css(css_text, base_palette=args.base)
-    except (ValueError, OSError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
+    if args.check_file:
+        check_path = Path(args.check_file)
+        if not check_path.is_file():
+            print(f"error: theme/spec file not found: {check_path}", file=sys.stderr)
+            return 2
+        try:
+            loaded = load_spec(check_path)
+            if args.fix_contrast:
+                raw_data = json.loads(check_path.read_text(encoding="utf-8"))
+                if not isinstance(raw_data, dict):
+                    raise ValueError(f"{check_path}: expected a JSON object")
+                fixed_resolved = fix_theme_contrast(loaded, min_ratio=args.min_contrast)
+                output_obj = dict(raw_data)
+                if "palette_overrides" in fixed_resolved:
+                    output_obj["palette_overrides"] = fixed_resolved["palette_overrides"]
+                else:
+                    output_obj.pop("palette_overrides", None)
+                if loaded.get("light_palette") is not None:
+                    if "light_palette_overrides" in fixed_resolved:
+                        output_obj["light_palette_overrides"] = fixed_resolved["light_palette_overrides"]
+                    else:
+                        output_obj.pop("light_palette_overrides", None)
+                rendered_json = json.dumps(output_obj, indent=2) + "\n"
+                if args.out:
+                    out_path = Path(args.out)
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                    out_path.write_text(rendered_json, encoding="utf-8")
+                    print(f"wrote contrast-fixed theme to {out_path}")
+                else:
+                    sys.stdout.write(rendered_json)
+                return 0
+            errors = validate_spec_contrast(loaded, min_ratio=args.min_contrast)
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        if errors:
+            print("error: contrast check failed:", file=sys.stderr)
+            for err in errors:
+                print(f"  - {err}", file=sys.stderr)
+            return 1
+        print(f"contrast OK (>= {args.min_contrast:.2f}:1): {check_path}")
+        return 0
+
+    if args.from_svg:
+        svg_path = Path(args.from_svg)
+        if not svg_path.is_file():
+            print(f"error: SVG file not found: {svg_path}", file=sys.stderr)
+            return 2
+        try:
+            svg_text = svg_path.read_text(encoding="utf-8")
+            if args.dual:
+                theme = extract_dual_palette_from_svg(
+                    svg_text,
+                    base_palette=args.base,
+                    light_palette=light_base,
+                    fix_contrast=True,
+                    min_ratio=args.min_contrast,
+                )
+            else:
+                theme = extract_palette_from_svg(
+                    svg_text,
+                    base_palette=args.base,
+                    fix_contrast=True,
+                    min_ratio=args.min_contrast,
+                )
+        except (ValueError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    else:
+        css_path = Path(args.from_css)
+        if not css_path.is_file():
+            print(f"error: CSS file not found: {css_path}", file=sys.stderr)
+            return 2
+        try:
+            css_text = css_path.read_text(encoding="utf-8")
+            if args.dual:
+                theme = extract_dual_palette_from_css(
+                    css_text,
+                    base_palette=args.base,
+                    light_palette=light_base,
+                )
+            else:
+                theme = extract_palette_from_css(css_text, base_palette=args.base)
+            if args.fix_contrast:
+                theme = fix_theme_contrast(theme, min_ratio=args.min_contrast)
+        except (ValueError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+    if args.check_contrast:
+        contrast_errors = validate_spec_contrast(theme, min_ratio=args.min_contrast)
+        if contrast_errors:
+            print("error: contrast check failed:", file=sys.stderr)
+            for err in contrast_errors:
+                print(f"  - {err}", file=sys.stderr)
+            return 1
 
     rendered_json = json.dumps(theme, indent=2) + "\n"
     if args.out:
@@ -586,6 +714,10 @@ def cmd_render(argv: list[str]) -> int:
         repo_root = Path(args.repo_root) if args.repo_root else None
         base_dir = spec_path.resolve().parent
 
+        if args.min_contrast < 1.0 or args.min_contrast > 21.0:
+            print("error: --min-contrast must be between 1.0 and 21.0", file=sys.stderr)
+            return 2
+
         if args.verify:
             drifts = verify_from_spec(
                 spec,
@@ -597,6 +729,8 @@ def cmd_render(argv: list[str]) -> int:
                 base_dir=base_dir,
                 check_links=args.check_links,
                 repo_root=repo_root,
+                check_contrast=args.check_contrast,
+                min_contrast=args.min_contrast,
             )
             if drifts:
                 for item in drifts:
@@ -616,6 +750,8 @@ def cmd_render(argv: list[str]) -> int:
             clean=args.clean,
             check_links=args.check_links,
             repo_root=repo_root,
+            check_contrast=args.check_contrast,
+            min_contrast=args.min_contrast,
         )
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -56,7 +56,7 @@ from markframe.native import (
     render_hero_native,
     render_nav_native,
 )
-from markframe.palettes import load_spec, resolve_palette
+from markframe.palettes import load_spec, resolve_palette, validate_spec_contrast
 from markframe.registry import resolve_variant
 from markframe.surface import resolve_surface, validate_surface
 from markframe.validate import validate_layout, validate_links, validate_svg
@@ -910,6 +910,8 @@ def verify_from_spec(
     base_dir: Path | None = None,
     check_links: bool = False,
     repo_root: Path | None = None,
+    check_contrast: bool = False,
+    min_contrast: float = 4.5,
 ) -> list[str]:
     """Verify rendered SVGs and README match spec.json byte-for-byte without writing."""
     if readme_path is not None and update_readme_path is not None:
@@ -918,6 +920,11 @@ def verify_from_spec(
     svgs, readme_block, block_snippets = _render_bundle_full(
         spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
     )
+    if check_contrast:
+        contrast_errors = validate_spec_contrast(spec, min_ratio=min_contrast)
+        if contrast_errors:
+            joined = "\n  - ".join(contrast_errors)
+            raise ValueError(f"contrast check failed:\n  - {joined}")
     protected_mark = _protected_mark_path(spec, base_dir)
     drifts: list[str] = []
 
@@ -971,6 +978,8 @@ def build_from_spec(
     clean: bool = False,
     check_links: bool = False,
     repo_root: Path | None = None,
+    check_contrast: bool = False,
+    min_contrast: float = 4.5,
 ) -> list[Path]:
     if readme_path is not None and update_readme_path is not None:
         raise ValueError("pass either readme_path or update_readme_path, not both")
@@ -978,6 +987,11 @@ def build_from_spec(
     svgs, rendered_block, block_snippets = _render_bundle_full(
         spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
     )
+    if check_contrast:
+        contrast_errors = validate_spec_contrast(spec, min_ratio=min_contrast)
+        if contrast_errors:
+            joined = "\n  - ".join(contrast_errors)
+            raise ValueError(f"contrast check failed:\n  - {joined}")
 
     final_readme: str | None = None
     if readme_path is not None:

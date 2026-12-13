@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import colorsys
 import re
+import xml.etree.ElementTree as ET
+from collections import Counter
 from typing import Any
 
 from markframe.palettes import (
@@ -11,7 +14,11 @@ from markframe.palettes import (
     _is_light_preset,
     _looks_dark_palette,
     _looks_light_palette,
+    adjust_color_for_contrast,
+    fix_theme_contrast,
+    resolve_palette,
 )
+from markframe.validate import validate_svg
 
 CSS_TOKEN_ALIASES: dict[str, tuple[str, ...]] = {
     "bg": ("bg", "background", "bg-primary", "canvas", "surface-0", "page-bg"),
@@ -269,5 +276,188 @@ def extract_dual_palette_from_css(
     if light_ov:
         out["light_palette"] = light_palette
         out["light_palette_overrides"] = light_ov
+    return out
+
+
+_SVG_NAMED_COLORS: dict[str, str] = {
+    "crimson": "#dc143c",
+    "maroon": "#800000",
+    "darkred": "#8b0000",
+    "firebrick": "#b22222",
+    "red": "#ff0000",
+    "tomato": "#ff6347",
+    "coral": "#ff7f50",
+    "orange": "#ffa500",
+    "darkorange": "#ff8c00",
+    "gold": "#ffd700",
+    "amber": "#ffbf00",
+    "olive": "#808000",
+    "green": "#008000",
+    "forestgreen": "#228b22",
+    "seagreen": "#2e8b57",
+    "teal": "#008080",
+    "darkcyan": "#008b8b",
+    "cyan": "#00ffff",
+    "aqua": "#00ffff",
+    "steelblue": "#4682b4",
+    "royalblue": "#4169e1",
+    "blue": "#0000ff",
+    "mediumblue": "#0000cd",
+    "darkblue": "#00008b",
+    "navy": "#000080",
+    "midnightblue": "#191970",
+    "indigo": "#4b0082",
+    "purple": "#800080",
+    "blueviolet": "#8a2be2",
+    "violet": "#ee82ee",
+    "magenta": "#ff00ff",
+    "deeppink": "#ff1493",
+}
+
+_SVG_COLOR_ATTRS = ("fill", "stroke", "stop-color")
+_SVG_STYLE_COLOR_RE = re.compile(r"(?:^|;)\s*(fill|stroke|stop-color)\s*:\s*([^;]+)", re.IGNORECASE)
+_SVG_ACCENT_SLOTS = ("cyan", "blue", "teal", "violet", "amber")
+
+
+def _normalize_svg_color(raw: str) -> str | None:
+    s = raw.strip().lower()
+    if not s or s in ("none", "transparent", "currentcolor", "inherit") or s.startswith("url("):
+        return None
+    if s in _SVG_NAMED_COLORS:
+        return _SVG_NAMED_COLORS[s]
+    return normalize_css_color(s)
+
+
+def _extract_svg_brand_colors(svg_text: str) -> tuple[list[str], list[str]]:
+    """Extract ranked distinct chromatic brand hex colors and neutral colors from an SVG."""
+    validate_svg(svg_text, "<svg-theme>")
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError as exc:
+        raise ValueError(f"invalid SVG XML: {exc}") from exc
+
+    counts: Counter[str] = Counter()
+    for elem in root.iter():
+        for attr in _SVG_COLOR_ATTRS:
+            val = elem.attrib.get(attr)
+            if val:
+                norm = _normalize_svg_color(val)
+                if norm:
+                    counts[norm] += 2 if attr in ("fill", "stop-color") else 1
+        style = elem.attrib.get("style")
+        if style:
+            for _, val in _SVG_STYLE_COLOR_RE.findall(style):
+                norm = _normalize_svg_color(val)
+                if norm:
+                    counts[norm] += 1
+
+    chromatic_scored: list[tuple[float, float, str]] = []
+    neutrals: list[tuple[int, str]] = []
+    for hex_c, cnt in counts.items():
+        r = int(hex_c[1:3], 16) / 255.0
+        g = int(hex_c[3:5], 16) / 255.0
+        b = int(hex_c[5:7], 16) / 255.0
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        if s >= 0.18 and 0.06 <= l <= 0.94:
+            chromatic_scored.append((cnt * (0.5 + s), h, hex_c))
+        else:
+            neutrals.append((cnt, hex_c))
+
+    chromatic_scored.sort(key=lambda item: (-item[0], item[2]))
+    selected_chromatic: list[str] = []
+    selected_hues: list[float] = []
+    for _, h, hex_c in chromatic_scored:
+        too_close = any(min(abs(h - sh), 1.0 - abs(h - sh)) < (24.0 / 360.0) for sh in selected_hues)
+        if not too_close:
+            selected_chromatic.append(hex_c)
+            selected_hues.append(h)
+        if len(selected_chromatic) >= len(_SVG_ACCENT_SLOTS):
+            break
+
+    neutrals.sort(key=lambda item: (-item[0], item[1]))
+    return selected_chromatic, [c for _, c in neutrals]
+
+
+def extract_palette_from_svg(
+    svg_text: str,
+    base_palette: str = "github-slate",
+    *,
+    fix_contrast: bool = True,
+    min_ratio: float = 4.5,
+) -> dict[str, Any]:
+    """Deterministically extract a single-mode Markframe theme JSON from an SVG logo/icon."""
+    if base_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
+    chromatic, _ = _extract_svg_brand_colors(svg_text)
+    theme: dict[str, Any] = {"palette": base_palette}
+    if chromatic:
+        base_pal = PALETTES[base_palette]
+        surfaces = [base_pal[k] for k in ("bg", "card", "subcard", "chip")]
+        prefer_lighter = not _is_light_preset(base_palette)
+        ov: dict[str, str] = {}
+        for slot, hex_c in zip(_SVG_ACCENT_SLOTS, chromatic):
+            ov[slot] = (
+                adjust_color_for_contrast(hex_c, surfaces, min_ratio=min_ratio, prefer_lighter=prefer_lighter)
+                if fix_contrast
+                else hex_c
+            )
+        if ov:
+            theme["palette_overrides"] = ov
+    if fix_contrast:
+        theme = fix_theme_contrast(theme, min_ratio=min_ratio)
+    return theme
+
+
+def extract_dual_palette_from_svg(
+    svg_text: str,
+    base_palette: str = "github-slate",
+    light_palette: str = "warm-paper",
+    *,
+    fix_contrast: bool = True,
+    min_ratio: float = 4.5,
+) -> dict[str, Any]:
+    """Extract hue-matched dark and light WCAG AA Markframe theme tokens from an SVG logo/icon."""
+    if base_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown base palette {base_palette!r}; expected one of: {valid}")
+    if light_palette not in PALETTES:
+        valid = ", ".join(sorted(PALETTES))
+        raise ValueError(f"unknown light palette {light_palette!r}; expected one of: {valid}")
+    if _is_light_preset(base_palette):
+        raise ValueError(f"dual SVG extraction requires a dark base palette, got light palette {base_palette!r}")
+    if not _is_light_preset(light_palette):
+        raise ValueError(f"dual SVG extraction requires a light palette for --light-base, got dark palette {light_palette!r}")
+
+    chromatic, _ = _extract_svg_brand_colors(svg_text)
+    dark_base = PALETTES[base_palette]
+    light_base = PALETTES[light_palette]
+    dark_surfaces = [dark_base[k] for k in ("bg", "card", "subcard", "chip")]
+    light_surfaces = [light_base[k] for k in ("bg", "card", "subcard", "chip")]
+
+    dark_ov: dict[str, str] = {}
+    light_ov: dict[str, str] = {}
+    for slot, hex_c in zip(_SVG_ACCENT_SLOTS, chromatic):
+        dark_ov[slot] = (
+            adjust_color_for_contrast(hex_c, dark_surfaces, min_ratio=min_ratio, prefer_lighter=True)
+            if fix_contrast
+            else hex_c
+        )
+        light_ov[slot] = (
+            adjust_color_for_contrast(hex_c, light_surfaces, min_ratio=min_ratio, prefer_lighter=False)
+            if fix_contrast
+            else hex_c
+        )
+
+    out: dict[str, Any] = {
+        "palette": base_palette,
+        "light_palette": light_palette,
+    }
+    if dark_ov:
+        out["palette_overrides"] = dark_ov
+    if light_ov:
+        out["light_palette_overrides"] = light_ov
+    if fix_contrast:
+        out = fix_theme_contrast(out, min_ratio=min_ratio)
     return out
 

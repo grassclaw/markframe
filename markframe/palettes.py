@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import colorsys
 import json
 import re
 from pathlib import Path
@@ -259,4 +260,190 @@ def _looks_dark_palette(overrides: dict[str, str]) -> bool:
     if fg:
         return _hex_luminance(fg) >= 0.55
     return False
+
+
+CONTRAST_SURFACE_TOKENS: tuple[str, ...] = ("bg", "card", "subcard", "chip")
+CONTRAST_TEXT_TOKENS: tuple[str, ...] = (
+    "fg",
+    "muted",
+    "dim",
+    "cyan",
+    "blue",
+    "violet",
+    "teal",
+    "amber",
+    "coral",
+)
+
+
+def contrast_ratio(hex_a: str, hex_b: str) -> float:
+    """Compute WCAG 2.1 contrast ratio between two 6-digit hex colors (1.0 to 21.0)."""
+    la = _hex_luminance(hex_a)
+    lb = _hex_luminance(hex_b)
+    lighter, darker = (la, lb) if la >= lb else (lb, la)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
+    return (
+        int(hex_color[1:3], 16) / 255.0,
+        int(hex_color[3:5], 16) / 255.0,
+        int(hex_color[5:7], 16) / 255.0,
+    )
+
+
+def _rgb01_to_hex(r: float, g: float, b: float) -> str:
+    ri = max(0, min(255, int(round(r * 255.0))))
+    gi = max(0, min(255, int(round(g * 255.0))))
+    bi = max(0, min(255, int(round(b * 255.0))))
+    return f"#{ri:02x}{gi:02x}{bi:02x}"
+
+
+def adjust_color_for_contrast(
+    hex_color: str,
+    bg_hexes: list[str] | tuple[str, ...],
+    min_ratio: float = 4.5,
+    prefer_lighter: bool | None = None,
+) -> str:
+    """Shift a 6-digit hex color in HLS lightness to meet min_ratio against every bg_hexes surface.
+
+    Preserves the original hue and saturation as closely as possible so brand colors stay
+    inside their real hue family across dark and light modes.
+    """
+    if not bg_hexes:
+        return hex_color.lower()
+    hex_norm = hex_color.lower()
+    if all(contrast_ratio(hex_norm, bg) >= min_ratio for bg in bg_hexes):
+        return hex_norm
+
+    r, g, b = _hex_to_rgb01(hex_norm)
+    h, l_orig, s = colorsys.rgb_to_hls(r, g, b)
+
+    if prefer_lighter is None:
+        avg_lum = sum(_hex_luminance(bg) for bg in bg_hexes) / len(bg_hexes)
+        prefer_lighter = avg_lum <= 0.45
+
+    def _search(go_lighter: bool) -> str | None:
+        lo = l_orig if go_lighter else 0.0
+        hi = 1.0 if go_lighter else l_orig
+        best: str | None = None
+        for _ in range(28):
+            mid = (lo + hi) / 2.0
+            cand = _rgb01_to_hex(*colorsys.hls_to_rgb(h, mid, s))
+            ok = all(contrast_ratio(cand, bg) >= min_ratio for bg in bg_hexes)
+            if ok:
+                best = cand
+                if go_lighter:
+                    hi = mid
+                else:
+                    lo = mid
+            else:
+                if go_lighter:
+                    lo = mid
+                else:
+                    hi = mid
+        if best is not None:
+            return best
+        extreme = _rgb01_to_hex(*colorsys.hls_to_rgb(h, 1.0 if go_lighter else 0.0, s))
+        if all(contrast_ratio(extreme, bg) >= min_ratio for bg in bg_hexes):
+            return extreme
+        return None
+
+    res = _search(prefer_lighter)
+    if res is not None:
+        return res
+    alt = _search(not prefer_lighter)
+    if alt is not None:
+        return alt
+    return "#ffffff" if prefer_lighter else "#000000"
+
+
+def validate_palette_contrast(
+    palette: dict[str, str],
+    label: str = "palette",
+    min_ratio: float = 4.5,
+    surfaces: tuple[str, ...] = CONTRAST_SURFACE_TOKENS,
+    text_tokens: tuple[str, ...] = CONTRAST_TEXT_TOKENS,
+) -> list[str]:
+    """Return WCAG contrast errors for any (text_token, surface) pair below min_ratio."""
+    errors: list[str] = []
+    for surf in surfaces:
+        bg_hex = palette.get(surf)
+        if not bg_hex:
+            continue
+        for tok in text_tokens:
+            fg_hex = palette.get(tok)
+            if not fg_hex:
+                continue
+            ratio = contrast_ratio(fg_hex, bg_hex)
+            if ratio < min_ratio:
+                errors.append(
+                    f"{label}.{tok} ({fg_hex}) on {surf} ({bg_hex}) contrast {ratio:.2f}:1 < {min_ratio:.2f}:1"
+                )
+    return errors
+
+
+def validate_spec_contrast(spec: dict[str, Any], min_ratio: float = 4.5) -> list[str]:
+    """Validate WCAG contrast across dark and (optional) light palettes resolved from spec."""
+    errors: list[str] = []
+    dark_pal = resolve_palette(spec)
+    errors.extend(validate_palette_contrast(dark_pal, label="palette", min_ratio=min_ratio))
+    if spec.get("light_palette") is not None:
+        light_pal = resolve_palette(
+            spec,
+            palette_key="light_palette",
+            overrides_key="light_palette_overrides",
+            default_palette="warm-paper",
+        )
+        errors.extend(validate_palette_contrast(light_pal, label="light_palette", min_ratio=min_ratio))
+    return errors
+
+
+def enforce_palette_contrast(
+    palette: dict[str, str],
+    min_ratio: float = 4.5,
+    surfaces: tuple[str, ...] = CONTRAST_SURFACE_TOKENS,
+    text_tokens: tuple[str, ...] = CONTRAST_TEXT_TOKENS,
+) -> dict[str, str]:
+    """Return a copy of palette with text/accent tokens hue-adjusted to clear min_ratio."""
+    out = dict(palette)
+    bg_hexes = [out[s] for s in surfaces if s in out]
+    if not bg_hexes:
+        return out
+    prefer_lighter = _hex_luminance(out.get("bg", bg_hexes[0])) <= 0.45
+    for tok in text_tokens:
+        if tok in out:
+            out[tok] = adjust_color_for_contrast(out[tok], bg_hexes, min_ratio=min_ratio, prefer_lighter=prefer_lighter)
+    return out
+
+
+def fix_theme_contrast(theme: dict[str, Any], min_ratio: float = 4.5) -> dict[str, Any]:
+    """Return a copy of a theme/spec dict with dark & light overrides adjusted for WCAG contrast."""
+    out = dict(theme)
+    base_name = str(out.get("palette") or "spectral-navy")
+    base_dark = PALETTES[base_name]
+    resolved_dark = resolve_palette(out)
+    fixed_dark = enforce_palette_contrast(resolved_dark, min_ratio=min_ratio)
+    dark_ov = {k: v for k, v in fixed_dark.items() if v.lower() != base_dark[k].lower()}
+    if dark_ov:
+        out["palette_overrides"] = dark_ov
+    elif "palette_overrides" in out:
+        out.pop("palette_overrides", None)
+
+    if out.get("light_palette") is not None:
+        light_name = str(out["light_palette"])
+        base_light = PALETTES[light_name]
+        resolved_light = resolve_palette(
+            out,
+            palette_key="light_palette",
+            overrides_key="light_palette_overrides",
+            default_palette="warm-paper",
+        )
+        fixed_light = enforce_palette_contrast(resolved_light, min_ratio=min_ratio)
+        light_ov = {k: v for k, v in fixed_light.items() if v.lower() != base_light[k].lower()}
+        if light_ov:
+            out["light_palette_overrides"] = light_ov
+        elif "light_palette_overrides" in out:
+            out.pop("light_palette_overrides", None)
+    return out
 
