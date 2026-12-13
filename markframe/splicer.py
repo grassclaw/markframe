@@ -1052,6 +1052,19 @@ def verify_from_spec(
     return drifts
 
 
+def _write_if_changed(dest: Path, content: str) -> bool:
+    """Write UTF-8 text to dest only when missing or byte contents differ."""
+    payload = content.encode("utf-8")
+    try:
+        if dest.is_file() and dest.read_bytes() == payload:
+            return False
+    except OSError:
+        pass
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(payload)
+    return True
+
+
 def build_from_spec(
     spec: dict[str, Any],
     out_dir: Path,
@@ -1102,7 +1115,7 @@ def build_from_spec(
     written: list[Path] = []
     for fname, svg_text in svgs.items():
         dest = out_dir / fname
-        dest.write_text(svg_text, encoding="utf-8")
+        _write_if_changed(dest, svg_text)
         written.append(dest)
 
     if clean:
@@ -1112,11 +1125,9 @@ def build_from_spec(
                 existing.unlink()
 
     if readme_path is not None and final_readme is not None:
-        readme_path.parent.mkdir(parents=True, exist_ok=True)
-        readme_path.write_text(final_readme, encoding="utf-8")
+        _write_if_changed(readme_path, final_readme)
     elif update_readme_path is not None and final_readme is not None:
-        update_readme_path.parent.mkdir(parents=True, exist_ok=True)
-        update_readme_path.write_text(final_readme, encoding="utf-8")
+        _write_if_changed(update_readme_path, final_readme)
 
     return written
 
