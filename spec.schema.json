@@ -944,9 +944,12 @@
       "description": "Real Markdown footer links rendered beneath a horizontal rule."
     },
     "attribution": {
-      "type": "boolean",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "string", "enum": ["top", "footer"] }
+      ],
       "default": true,
-      "description": "Include subtle 'Built with markframe' footer line."
+      "description": "Include subtle 'Built with markframe' attribution: true/'top' inside the top block, 'footer' in a managed bottom-of-README block (<!-- markframe:footer:start/end -->), or false to omit."
     },
     "divider": {
       "type": "boolean",

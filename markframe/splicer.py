@@ -39,7 +39,10 @@ from markframe.metrics import (
     BLOCK_ANY_MARKER_RE,
     BLOCK_ID_RE,
     BLOCK_TYPES,
+    FOOTER_MARKER_RE,
     README_END_MARKER,
+    README_FOOTER_END_MARKER,
+    README_FOOTER_START_MARKER,
     README_START_MARKER,
     TOP_MARKER_RE,
     _opt_str,
@@ -275,6 +278,26 @@ def render_block_snippets(
     return out
 
 
+ATTRIBUTION_LINE = "<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>"
+
+
+def resolve_attribution_mode(spec: dict[str, Any]) -> str:
+    """Resolve spec['attribution'] into 'top', 'footer', or 'none'."""
+    raw = spec.get("attribution", True)
+    if isinstance(raw, bool):
+        return "top" if raw else "none"
+    if raw in ("top", "footer"):
+        return str(raw)
+    raise ValueError(f"attribution must be true, false, 'top', or 'footer', got {raw!r}")
+
+
+def render_footer_block(spec: dict[str, Any]) -> str:
+    """Render the managed bottom-of-README attribution snippet when attribution == 'footer'."""
+    if resolve_attribution_mode(spec) != "footer":
+        return ""
+    return f"---\n\n<div align=\"center\">\n\n{ATTRIBUTION_LINE}\n\n</div>\n"
+
+
 def render_readme(
     spec: dict[str, Any],
     asset_prefix: str,
@@ -371,8 +394,8 @@ def render_readme(
         sections.append(_render_cards_html(prefix, card_files, has_light=has_light))
 
     footer_lines: list[str] = list(spec.get("footer_lines") or [])
-    if spec.get("attribution", True):
-        footer_lines.append("<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>")
+    if resolve_attribution_mode(spec) == "top":
+        footer_lines.append(ATTRIBUTION_LINE)
 
     if footer_lines:
         body = "\n\n".join(footer_lines)
@@ -548,17 +571,46 @@ def splice_named_blocks(existing: str, block_snippets: dict[str, str]) -> str:
     return "".join(out)
 
 
+def splice_footer_markers(existing: str, footer_block: str) -> str:
+    """Replace or append the managed bottom-of-README attribution block."""
+    markers = _scan_markdown_markers(existing, FOOTER_MARKER_RE)
+    if markers:
+        if len(markers) != 2 or markers[0][2] != "start" or markers[1][2] != "end":
+            raise ValueError("unbalanced markframe footer markers")
+        start_idx = markers[0][0]
+        after_end = markers[1][1]
+        if not footer_block.strip():
+            prefix = existing[:start_idx].rstrip("\n")
+            suffix = existing[after_end:].lstrip("\n")
+            if prefix and suffix:
+                return prefix + "\n\n" + suffix
+            if prefix:
+                return prefix + "\n"
+            return suffix
+        wrapped = f"{README_FOOTER_START_MARKER}\n{footer_block.strip()}\n{README_FOOTER_END_MARKER}"
+        return existing[:start_idx] + wrapped + existing[after_end:]
+
+    if not footer_block.strip():
+        return existing
+    wrapped = f"{README_FOOTER_START_MARKER}\n{footer_block.strip()}\n{README_FOOTER_END_MARKER}"
+    if not existing.strip():
+        return wrapped + "\n"
+    return existing.rstrip("\n") + "\n\n" + wrapped + "\n"
+
+
 def _apply_readme_updates(
     existing: str,
     rendered_block: str,
     block_snippets: dict[str, str],
+    footer_block: str = "",
 ) -> str:
     has_top_markers = bool(_scan_markdown_markers(existing, TOP_MARKER_RE))
     if rendered_block.strip() or has_top_markers or not block_snippets:
         updated = splice_readme_markers(existing, rendered_block)
     else:
         updated = existing
-    return splice_named_blocks(updated, block_snippets)
+    updated = splice_named_blocks(updated, block_snippets)
+    return splice_footer_markers(updated, footer_block)
 
 
 def _has_light_mode(spec: dict[str, Any]) -> bool:
@@ -940,20 +992,26 @@ def verify_from_spec(
             if _is_orphan_candidate(existing, svgs, protected_mark):
                 drifts.append(f"orphaned SVG: {existing}")
 
+    footer_block = render_footer_block(spec)
     readme_text: str | None = None
     if readme_path is not None:
         if not readme_path.is_file():
             drifts.append(f"missing README: {readme_path}")
         else:
             readme_text = readme_path.read_text(encoding="utf-8")
-            if readme_text != readme_block:
+            expected_standalone = (
+                (readme_block.rstrip("\n") + "\n\n" + footer_block) if (footer_block and readme_block) else (readme_block or footer_block)
+            )
+            if readme_text != expected_standalone:
                 drifts.append(f"drifted README: {readme_path}")
     elif update_readme_path is not None:
         if not update_readme_path.is_file():
             drifts.append(f"missing README: {update_readme_path}")
         else:
             readme_text = update_readme_path.read_text(encoding="utf-8")
-            expected_readme = _apply_readme_updates(readme_text, readme_block, block_snippets)
+            expected_readme = _apply_readme_updates(
+                readme_text, readme_block, block_snippets, footer_block=footer_block
+            )
             if readme_text != expected_readme:
                 drifts.append(f"drifted README block: {update_readme_path}")
 
@@ -993,12 +1051,15 @@ def build_from_spec(
             joined = "\n  - ".join(contrast_errors)
             raise ValueError(f"contrast check failed:\n  - {joined}")
 
+    footer_block = render_footer_block(spec)
     final_readme: str | None = None
     if readme_path is not None:
-        final_readme = rendered_block
+        final_readme = (
+            (rendered_block.rstrip("\n") + "\n\n" + footer_block) if (footer_block and rendered_block) else (rendered_block or footer_block)
+        )
     elif update_readme_path is not None:
         existing = update_readme_path.read_text(encoding="utf-8") if update_readme_path.is_file() else ""
-        final_readme = _apply_readme_updates(existing, rendered_block, block_snippets)
+        final_readme = _apply_readme_updates(existing, rendered_block, block_snippets, footer_block=footer_block)
 
     if check_links:
         link_root = repo_root

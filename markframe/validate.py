@@ -824,6 +824,13 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                             cards_list, f"blocks.{bid}.cards", bwrap, errors, variant=bvar or "boxed"
                         )
 
+    if "attribution" in spec:
+        attr_val = spec["attribution"]
+        if not (isinstance(attr_val, bool) or attr_val in ("top", "footer")):
+            errors.append(
+                f"attribution must be true, false, 'top', or 'footer', got {attr_val!r}"
+            )
+
     return errors
 
 

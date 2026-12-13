@@ -17,6 +17,9 @@ MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 README_START_MARKER = "<!-- markframe:start -->"
 README_END_MARKER = "<!-- markframe:end -->"
 TOP_MARKER_RE = re.compile(r"<!--\s*markframe:(start|end)\s*-->")
+README_FOOTER_START_MARKER = "<!-- markframe:footer:start -->"
+README_FOOTER_END_MARKER = "<!-- markframe:footer:end -->"
+FOOTER_MARKER_RE = re.compile(r"<!--\s*markframe:footer:(start|end)\s*-->")
 BLOCK_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BLOCK_ANY_MARKER_RE = re.compile(r"<!--\s*markframe:block:([^\s>]+)\s*-->")
 

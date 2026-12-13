@@ -107,9 +107,12 @@ from markframe.metrics import (
     BLOCK_TYPES,
     CROSS_PLATFORM_MARGIN,
     MANAGED_SVG_RE,
+    FOOTER_MARKER_RE,
     MONO,
     MONO_ADVANCE_EM,
     README_END_MARKER,
+    README_FOOTER_END_MARKER,
+    README_FOOTER_START_MARKER,
     README_START_MARKER,
     SANS,
     SANS_WIDTHS,
@@ -195,10 +198,14 @@ from markframe.scaffold import (
     _fit_wrapped_lines,
     _is_within_dir,
     _parse_readme_summary,
+    _parse_readme_tables,
     _strip_markdown_inline,
+    find_readme_file,
+    insert_full_init_markers,
     scaffold_spec_from_repo,
 )
 from markframe.splicer import (
+    ATTRIBUTION_LINE,
     _apply_readme_updates,
     _find_markers_outside_code_spans,
     _has_light_mode,
@@ -218,7 +225,10 @@ from markframe.splicer import (
     build_from_spec,
     render_block_snippets,
     render_bundle,
+    render_footer_block,
     render_readme,
+    resolve_attribution_mode,
+    splice_footer_markers,
     splice_named_blocks,
     splice_readme_markers,
     verify_from_spec,
@@ -418,6 +428,11 @@ def cmd_init(argv: list[str]) -> int:
         default=None,
         help="Optional CSS file containing :root custom properties to extract project brand colors from.",
     )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Scaffold full-page blocks (monograph H2 headers, compact booktabs tables) and managed footer attribution.",
+    )
     parser.add_argument("--force", action="store_true", help="Overwrite existing spec.json if present.")
     parser.add_argument("--render", action="store_true", help="Immediately render SVGs with --check after scaffolding.")
     parser.add_argument(
@@ -457,6 +472,7 @@ def cmd_init(argv: list[str]) -> int:
             extends=args.extends,
             spec_out=spec_out,
             from_css=from_css_path,
+            full=args.full,
         )
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -480,10 +496,11 @@ def cmd_init(argv: list[str]) -> int:
             print(f"detected repo brand CSS ({dark_n} dark, {light_n} light token override(s))")
 
     if args.render:
+        orig_readme_text: str | None = None
+        update_md = Path(args.update_readme) if args.update_readme else None
         try:
             loaded = load_spec(spec_out)
             out_dir = spec_out.resolve().parent
-            update_md = Path(args.update_readme) if args.update_readme else None
             prefix_anchor = update_md.resolve().parent if update_md is not None else repo_dir
             rel_raw = Path(os.path.relpath(out_dir, prefix_anchor)).as_posix()
             if rel_raw == ".":
@@ -492,6 +509,11 @@ def cmd_init(argv: list[str]) -> int:
                 rel_prefix = rel_raw
             else:
                 rel_prefix = f"./{rel_raw}"
+            if args.full and update_md is not None and update_md.is_file():
+                orig_readme_text = update_md.read_text(encoding="utf-8")
+                marked = insert_full_init_markers(orig_readme_text, loaded)
+                if marked != orig_readme_text:
+                    update_md.write_text(marked, encoding="utf-8")
             written = build_from_spec(
                 loaded,
                 out_dir,
@@ -504,6 +526,8 @@ def cmd_init(argv: list[str]) -> int:
             )
             print(f"rendered {len(written)} SVG module(s) into {out_dir}")
         except ValueError as exc:
+            if orig_readme_text is not None and update_md is not None:
+                update_md.write_text(orig_readme_text, encoding="utf-8")
             print(f"error: {exc}", file=sys.stderr)
             return 1
     return 0

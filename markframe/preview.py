@@ -521,7 +521,9 @@ def _render_preview_body(
                 sections.append(preview_cards(block["cards"], block_prefix=f"{bid}-", variant=bvar))
 
     footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
-    if spec.get("attribution", True):
+    attr_raw = spec.get("attribution", True)
+    attr_enabled = (attr_raw is True) or (attr_raw in ("top", "footer"))
+    if attr_enabled:
         footer_lines.append("<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>")
 
     if footer_lines:

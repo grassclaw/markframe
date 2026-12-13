@@ -9,13 +9,19 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from markframe.components.section import validate_section_layout
+from markframe.components.table import validate_table_layout
 from markframe.metrics import (
+    BLOCK_ID_RE,
     README_END_MARKER,
+    README_FOOTER_END_MARKER,
+    README_FOOTER_START_MARKER,
     README_START_MARKER,
     _strip_inline_code_spans,
     chip_width,
     github_heading_slug,
     is_managed_svg_name,
+    is_safe_url,
     measure_text_px,
     nav_pill_width,
     slugify,
@@ -118,6 +124,10 @@ def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, 
     end_idx = text.find(README_END_MARKER)
     if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
         text = text[:start_idx] + text[end_idx + len(README_END_MARKER) :]
+    f_start = text.find(README_FOOTER_START_MARKER)
+    f_end = text.find(README_FOOTER_END_MARKER)
+    if f_start != -1 and f_end != -1 and f_end > f_start:
+        text = text[:f_start] + text[f_end + len(README_FOOTER_END_MARKER) :]
 
     h1 = ""
     h2s: list[tuple[str, str]] = []
@@ -403,17 +413,407 @@ def _discover_brand_theme(repo_dir: Path, spec_out: Path | None) -> str | None:
         return None
 
 
+_SECTION_ANCHOR_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_GFM_SEP_CELL_RE = re.compile(r"^:?-{3,}:?$")
+
+
+def find_readme_file(repo_dir: Path) -> Path | None:
+    """Locate the repository README file while preserving exact on-disk filename casing.
+
+    Important on case-insensitive filesystems (macOS APFS) where checking
+    ``repo_dir / 'README.md'`` matches a git-tracked ``readme.md``.
+    """
+    if not repo_dir.is_dir():
+        return None
+    matches: list[Path] = []
+    try:
+        for entry in repo_dir.iterdir():
+            if entry.is_file() and entry.name.lower() in ("readme.md", "readme.markdown"):
+                matches.append(entry)
+    except OSError:
+        return None
+    if not matches:
+        return None
+
+    def _rank(p: Path) -> tuple[int, str]:
+        if p.name == "README.md":
+            return (0, p.name)
+        if p.name == "readme.md":
+            return (1, p.name)
+        if p.name.lower() == "readme.md":
+            return (2, p.name)
+        return (3, p.name)
+
+    matches.sort(key=_rank)
+    return matches[0]
+
+
+def _split_gfm_row(line: str) -> list[str] | None:
+    """Split a GFM pipe-table row respecting backtick code spans and escaped pipes."""
+    stripped = line.strip()
+    if "|" not in stripped:
+        return None
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|") and not stripped.endswith("\\|"):
+        stripped = stripped[:-1]
+    cells: list[str] = []
+    buf: list[str] = []
+    in_code = False
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        if ch == "\\" and i + 1 < n and stripped[i + 1] == "|" and not in_code:
+            buf.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def _parse_gfm_separator(line: str, expected_cols: int) -> list[str] | None:
+    cells = _split_gfm_row(line)
+    if cells is None or len(cells) != expected_cols:
+        return None
+    aligns: list[str] = []
+    for cell in cells:
+        tok = cell.strip()
+        if not _GFM_SEP_CELL_RE.fullmatch(tok):
+            return None
+        if tok.startswith(":") and tok.endswith(":"):
+            aligns.append("center")
+        elif tok.endswith(":"):
+            aligns.append("right")
+        else:
+            aligns.append("left")
+    return aligns
+
+
+def _parse_readme_tables(text: str) -> list[dict[str, Any]]:
+    """Parse compact GFM pipe tables outside fenced code blocks and Markframe markers."""
+    lines = text.splitlines()
+    n = len(lines)
+    tables: list[dict[str, Any]] = []
+    fence_char = ""
+    fence_len = 0
+    in_mf_region = False
+    current_h2 = ""
+    current_h2_slug = ""
+    i = 0
+
+    while i < n:
+        raw_line = lines[i]
+        stripped = raw_line.strip()
+        if stripped in (README_START_MARKER, README_FOOTER_START_MARKER) or re.match(
+            r"^<!--\s*markframe:block:[a-z0-9-]+:start\s*-->$", stripped
+        ):
+            in_mf_region = True
+            i += 1
+            continue
+        if stripped in (README_END_MARKER, README_FOOTER_END_MARKER) or re.match(
+            r"^<!--\s*markframe:block:[a-z0-9-]+:end\s*-->$", stripped
+        ):
+            in_mf_region = False
+            i += 1
+            continue
+        if in_mf_region:
+            i += 1
+            continue
+
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
+                fence_char, fence_len = "", 0
+            i += 1
+            continue
+        if fence_char:
+            i += 1
+            continue
+
+        m_h2 = re.match(r"^ {0,3}##\s+(.+?)\s*#*\s*$", raw_line)
+        if m_h2:
+            current_h2 = _strip_markdown_inline(m_h2.group(1))
+            current_h2_slug = github_heading_slug(m_h2.group(1))
+            i += 1
+            continue
+
+        if i + 2 < n and "|" in raw_line and "|" in lines[i + 1]:
+            hdr_cells = _split_gfm_row(raw_line)
+            if hdr_cells and 2 <= len(hdr_cells) <= 4 and all(c.strip() for c in hdr_cells):
+                aligns = _parse_gfm_separator(lines[i + 1], len(hdr_cells))
+                if aligns is not None:
+                    row_start = i + 2
+                    j = row_start
+                    raw_rows: list[list[str]] = []
+                    while j < n and "|" in lines[j] and lines[j].strip():
+                        r_cells = _split_gfm_row(lines[j])
+                        if r_cells is None or len(r_cells) != len(hdr_cells):
+                            break
+                        raw_rows.append(r_cells)
+                        j += 1
+                    if 1 <= len(raw_rows) <= 10:
+                        has_links_or_html = any(
+                            ("](" in cell or "<" in cell)
+                            for row in ([hdr_cells] + raw_rows)
+                            for cell in row
+                        )
+                        if not has_links_or_html:
+                            clean_headers = [_strip_markdown_inline(c) for c in hdr_cells]
+                            clean_rows = [[_strip_markdown_inline(c) for c in r] for r in raw_rows]
+                            if all(clean_headers) and all(any(c for c in r) for r in clean_rows):
+                                tables.append(
+                                    {
+                                        "start_line": i,
+                                        "end_line": j,
+                                        "heading": current_h2,
+                                        "heading_slug": current_h2_slug,
+                                        "headers": clean_headers,
+                                        "aligns": aligns,
+                                        "rows": clean_rows,
+                                    }
+                                )
+                        i = j
+                        continue
+        i += 1
+    return tables
+
+
+def _make_unique_block_id(prefix: str, base: str, used: set[str]) -> str:
+    stem = slugify(base)
+    if stem.endswith("-light"):
+        stem = stem + "-item"
+    cand = f"{prefix}-{stem}"
+    if not BLOCK_ID_RE.fullmatch(cand):
+        cand = f"{prefix}-item"
+    if cand not in used:
+        used.add(cand)
+        return cand
+    idx = 2
+    while f"{cand}-{idx}" in used:
+        idx += 1
+    final = f"{cand}-{idx}"
+    used.add(final)
+    return final
+
+
+def _build_full_page_blocks(
+    readme_text: str,
+    h2s: list[tuple[str, str]],
+) -> dict[str, Any]:
+    """Promote README ## headings and compact GFM tables to layout-valid Markframe blocks."""
+    blocks: dict[str, Any] = {}
+    used_ids: set[str] = set()
+    accents = ("cyan", "teal", "blue", "violet", "amber")
+
+    sec_idx = 0
+    for heading, slug in h2s:
+        if sec_idx >= 8:
+            break
+        if not _SECTION_ANCHOR_RE.fullmatch(slug):
+            continue
+        title = _fit_single_line(heading, 680, 22.0, family="serif", bold=True)
+        if not title:
+            continue
+        sec_block: dict[str, Any] = {
+            "type": "section",
+            "variant": "monograph",
+            "level": 2,
+            "index": f"{sec_idx + 1:02d}",
+            "title": title,
+            "anchor": slug,
+            "accent": accents[sec_idx % len(accents)],
+        }
+        sec_errs = validate_section_layout(
+            sec_block,
+            measure_fn=measure_text_px,
+            safe_url_fn=is_safe_url,
+            boxed_validate_fn=lambda *_: None,
+            prefix="section",
+        )
+        if not sec_errs:
+            bid = _make_unique_block_id("sec", slug, used_ids)
+            blocks[bid] = sec_block
+            sec_idx += 1
+
+    table_count = 0
+    for tbl in _parse_readme_tables(readme_text):
+        if table_count >= 3:
+            break
+        cols = [
+            {"label": lbl, "align": aln}
+            for lbl, aln in zip(tbl["headers"], tbl["aligns"])
+        ]
+        tbl_title = _fit_single_line(tbl["heading"] or "Overview", 680, 15.0, family="serif", bold=True)
+        tbl_block: dict[str, Any] = {
+            "type": "table",
+            "variant": "booktabs",
+            "title": tbl_title or "Overview",
+            "columns": cols,
+            "rows": tbl["rows"],
+            "copy_fallback": True,
+        }
+        tbl_errs: list[str] = []
+        validate_table_layout(
+            tbl_block,
+            "table",
+            tbl_errs,
+            measure_fn=measure_text_px,
+            is_safe_url_fn=is_safe_url,
+        )
+        if not tbl_errs:
+            base = tbl["heading_slug"] or f"t{table_count + 1}"
+            bid = _make_unique_block_id("table", base, used_ids)
+            blocks[bid] = tbl_block
+            table_count += 1
+
+    return blocks
+
+
+def insert_full_init_markers(readme_text: str, spec: dict[str, Any]) -> str:
+    """Replace matched ## headings and promoted GFM tables with Markframe block markers.
+
+    Safe and idempotent: skips fenced/indented code, existing Markframe regions, and any
+    block ID already referenced in the README.
+    """
+    blocks = spec.get("blocks")
+    if not isinstance(blocks, dict) or not blocks:
+        return readme_text
+
+    section_by_anchor: dict[str, str] = {}
+    table_by_sig: list[tuple[str, list[str], list[list[str]]]] = []
+    for bid, block in blocks.items():
+        if not isinstance(block, dict):
+            continue
+        if f"markframe:block:{bid}" in readme_text:
+            continue
+        if block.get("type") == "section" and isinstance(block.get("anchor"), str):
+            section_by_anchor[block["anchor"]] = bid
+        elif block.get("type") == "table":
+            cols = block.get("columns") or []
+            rows = block.get("rows") or []
+            hdrs = [str(c.get("label") if isinstance(c, dict) else c) for c in cols]
+            norm_rows = [
+                [str(cell.get("text") if isinstance(cell, dict) else cell) for cell in r]
+                for r in rows
+                if isinstance(r, list)
+            ]
+            table_by_sig.append((bid, hdrs, norm_rows))
+
+    table_spans: dict[int, tuple[int, str]] = {}
+    used_table_bids: set[str] = set()
+    for tbl in _parse_readme_tables(readme_text):
+        for bid, hdrs, norm_rows in table_by_sig:
+            if bid in used_table_bids:
+                continue
+            if tbl["headers"] == hdrs and tbl["rows"] == norm_rows:
+                table_spans[tbl["start_line"]] = (tbl["end_line"], bid)
+                used_table_bids.add(bid)
+                break
+
+    lines = readme_text.splitlines(keepends=True)
+    out: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    in_mf_region = False
+    heading_counts: dict[str, int] = {}
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        raw_line = lines[i]
+        stripped = raw_line.strip()
+        if stripped in (README_START_MARKER, README_FOOTER_START_MARKER) or re.match(
+            r"^<!--\s*markframe:block:[a-z0-9-]+:start\s*-->$", stripped
+        ):
+            in_mf_region = True
+            out.append(raw_line)
+            i += 1
+            continue
+        if stripped in (README_END_MARKER, README_FOOTER_END_MARKER) or re.match(
+            r"^<!--\s*markframe:block:[a-z0-9-]+:end\s*-->$", stripped
+        ):
+            in_mf_region = False
+            out.append(raw_line)
+            i += 1
+            continue
+        if in_mf_region:
+            out.append(raw_line)
+            i += 1
+            continue
+
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
+                fence_char, fence_len = "", 0
+            out.append(raw_line)
+            i += 1
+            continue
+        if fence_char:
+            out.append(raw_line)
+            i += 1
+            continue
+
+        if i in table_spans:
+            end_line, bid = table_spans[i]
+            out.append(f"<!-- markframe:block:{bid} -->\n")
+            i = end_line
+            continue
+
+        m_any_h = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", raw_line.rstrip("\r\n"))
+        if m_any_h:
+            hashes, raw_heading = m_any_h.group(1), m_any_h.group(2)
+            base_slug = github_heading_slug(raw_heading)
+            unique_slug = ""
+            if base_slug:
+                seen = heading_counts.get(base_slug, 0)
+                heading_counts[base_slug] = seen + 1
+                unique_slug = base_slug if seen == 0 else f"{base_slug}-{seen}"
+            if len(hashes) == 2 and unique_slug in section_by_anchor:
+                bid = section_by_anchor.pop(unique_slug)
+                out.append(f"<!-- markframe:block:{bid} -->\n")
+                i += 1
+                continue
+
+        out.append(raw_line)
+        i += 1
+
+    return "".join(out)
+
+
 def scaffold_spec_from_repo(
     repo_dir: Path,
     palette: str = "spectral-navy",
     extends: str | None = None,
     spec_out: Path | None = None,
     from_css: Path | None = None,
+    full: bool = False,
 ) -> dict[str, Any]:
     """Deterministically build a layout- and link-valid starter spec.json from a repo."""
     resolved_repo = repo_dir.resolve()
     meta = _detect_repo_metadata(resolved_repo)
-    h1, first_para, h2s = _parse_readme_summary(resolved_repo / "README.md")
+    readme_file = find_readme_file(resolved_repo)
+    readme_name = readme_file.name if readme_file is not None else "README.md"
+    readme_text = readme_file.read_text(encoding="utf-8", errors="ignore") if readme_file is not None else ""
+    h1, first_para, h2s = _parse_readme_summary(readme_file) if readme_file is not None else ("", "", [])
 
     project_name = h1 or meta["pkg_name"] or resolved_repo.name
     stacks: list[str] = meta["stacks"]
@@ -599,7 +999,7 @@ def scaffold_spec_from_repo(
                     "title": _fit_single_line(heading, 378, 19, family="serif", bold=True),
                     "url": f"#{slug}",
                     "accent": nav_accents[len(cards) % len(nav_accents)],
-                    "lines": _fit_wrapped_lines(f"Jump directly to the {heading} section in README.md.", 378, 2, 12.5, family="sans"),
+                    "lines": _fit_wrapped_lines(f"Jump directly to the {heading} section in {readme_name}.", 378, 2, 12.5, family="sans"),
                     "footer": _fit_single_line(f"README  ·  #{slug}", 378, 10.5, family="mono"),
                 }
             )
@@ -649,7 +1049,14 @@ def scaffold_spec_from_repo(
         spec["nav"] = nav
     if cards:
         spec["cards"] = cards
-    spec["attribution"] = False
-    spec["divider"] = True
+    if full:
+        full_blocks = _build_full_page_blocks(readme_text, h2s)
+        if full_blocks:
+            spec["blocks"] = full_blocks
+        spec["attribution"] = "footer"
+        spec["divider"] = True
+    else:
+        spec["attribution"] = False
+        spec["divider"] = True
     return spec
 
