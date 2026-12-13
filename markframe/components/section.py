@@ -13,6 +13,7 @@ Variants:
 
 from __future__ import annotations
 
+import html
 import re
 from typing import Any, Callable, Optional
 
@@ -579,8 +580,8 @@ def render_section_inline_md(section: dict[str, Any], badge_html: str) -> str:
     title = _escape_sub_text(section.get("title"))
     if not title:
         raise ValueError("section module requires a non-empty 'title'")
-    eyebrow = _escape_sub_text(section.get("eyebrow")).upper().replace("&", "&amp;")
-    meta = _escape_sub_text(section.get("meta")).replace("&", "&amp;")
+    eyebrow = html.escape(_flatten_single_line(section.get("eyebrow")).upper(), quote=False)
+    meta = html.escape(_flatten_single_line(section.get("meta")), quote=False)
     heading_md = f"[{_escape_md_label(title)}]({safe_url})" if safe_url else title
     hashes = "#" * level
     out: list[str] = []

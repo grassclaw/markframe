@@ -282,10 +282,6 @@ class TestEditorialComponents(unittest.TestCase):
             self.assertTrue(any("meta overflows split right column" in e for e in errs), f"failed for lead={empty_lead!r}: {errs}")
 
         # Construct a meta string that would fit at 12.5px (<= 516px) yet overflows at 13.0px (> 516px).
-        probe = "M" * 47
-        w125 = render.measure_text_px(probe, 12.5, family="sans")
-        w130 = render.measure_text_px(probe, 13.0, family="sans")
-        # Adjust length until w125 <= 516 < w130.
         n = 1
         while render.measure_text_px("a" * n, 13.0, family="sans") <= 516:
             n += 1
@@ -577,6 +573,22 @@ class TestEditorialComponents(unittest.TestCase):
             render.build_from_spec(clean_spec, out_dir, clean=True, base_dir=root, repo_root=root)
             self.assertFalse(orphan_prose.exists())
             self.assertFalse(orphan_list.exists())
+
+
+    def test_section_inline_md_escapes_amp_and_angle_brackets_without_double_escaping(self) -> None:
+        md = render.render_section_inline_md(
+            {"variant": "inline", "title": "Check", "eyebrow": "a < b & c", "meta": "Python >= 3.9 & < 4"},
+            '<img src="b.svg" alt=""/>',
+        )
+        self.assertIn("<sub><strong>A &lt; B &amp; C</strong> &nbsp;·&nbsp; Python &gt;= 3.9 &amp; &lt; 4</sub>", md)
+        self.assertNotIn("&amp;gt;", md)
+        self.assertNotIn("&amp;lt;", md)
+        self.assertNotIn("&amp;LT;", md)
+
+        # Prose native eyebrow uppercases before entity escaping too.
+        prose_md = render.render_prose_native({"eyebrow": "a < b", "title": "T"})
+        self.assertIn("<sub>**A &lt; B**</sub>", prose_md)
+        self.assertNotIn("&LT;", prose_md)
 
 
 if __name__ == "__main__":

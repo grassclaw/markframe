@@ -420,14 +420,14 @@ def render_prose_native(prose: dict[str, Any], *, include_anchor: bool = True) -
     if anchor:
         out.append(f'<a id="{anchor}"></a>')
     idx = _escape_sub_text(prose.get("index"))
-    eb = _escape_sub_text(prose.get("eyebrow"))
+    eb = _escape_sub_text(_flatten_single_line(prose.get("eyebrow")).upper())
     title = _escape_sub_text(prose.get("title"))
     if title:
         heading_txt = f"{idx} · {title}" if idx else title
         heading_md = f"[{_escape_md_label(heading_txt)}]({safe_url})" if safe_url else heading_txt
         out.append(f"### {heading_md}")
     if eb:
-        out.append(f"<sub>**{eb.upper()}**</sub>")
+        out.append(f"<sub>**{eb}**</sub>")
 
     for field, bold_wrap in (("lead", True), ("body", False), ("note", False)):
         raw = prose.get(field)
