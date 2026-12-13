@@ -141,7 +141,6 @@ _KICKER_SCALE: dict[int, dict[str, Any]] = {
 def _resolve_lead_lines(
     raw: Any,
     max_px: float,
-    max_lines: int,
     font_size: float,
     measure_fn: MeasureFn,
 ) -> list[str]:
@@ -167,7 +166,17 @@ def _resolve_lead_lines(
             cur = word
     if cur:
         lines.append(cur)
-    return lines[:max_lines] if len(lines) <= max_lines else lines
+    return lines
+
+
+def _check_lead_control_chars(raw_lead: Any) -> None:
+    if isinstance(raw_lead, str):
+        if _has_xml_illegal_char(raw_lead):
+            raise ValueError("section.lead contains XML-illegal control characters")
+    elif isinstance(raw_lead, list):
+        for idx, item in enumerate(raw_lead):
+            if _has_xml_illegal_char(item):
+                raise ValueError(f"section.lead[{idx}] contains XML-illegal control characters")
 
 
 def _inline_badge_width(index: str, measure_fn: MeasureFn) -> int:
@@ -349,7 +358,7 @@ def validate_section_layout(
             if tw > SECTION_WIDTH:
                 errors.append(f"{prefix}.title overflows {SECTION_WIDTH}px ({tw:.0f}px > {SECTION_WIDTH}px): {title!r}")
         if raw_lead is not None and isinstance(raw_lead, (str, list)):
-            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.5, measure_fn)
+            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 13.5, measure_fn)
             if len(lead_lines) > 2:
                 errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 2)")
             for li, line in enumerate(lead_lines[:2]):
@@ -371,8 +380,12 @@ def validate_section_layout(
             tw = measure_fn(title, sc["title_size"], family="serif", bold=True)
             if tw > left_w:
                 errors.append(f"{prefix}.title overflows split left column ({tw:.0f}px > {left_w}px): {title!r}")
-        if raw_lead is not None and isinstance(raw_lead, (str, list)):
-            lead_lines = _resolve_lead_lines(raw_lead, right_w, 3, 13.0, measure_fn)
+        lead_lines = (
+            _resolve_lead_lines(raw_lead, right_w, 13.0, measure_fn)
+            if isinstance(raw_lead, (str, list))
+            else []
+        )
+        if lead_lines:
             if len(lead_lines) > 3:
                 errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 3)")
             for li, line in enumerate(lead_lines[:3]):
@@ -380,7 +393,7 @@ def validate_section_layout(
                 if lw > right_w:
                     errors.append(f"{prefix}.lead[{li}] overflows split right column ({lw:.0f}px > {right_w}px): {line!r}")
         elif meta:
-            mw = measure_fn(meta, 12.5, family="sans")
+            mw = measure_fn(meta, 13.0, family="sans")
             if mw > right_w:
                 errors.append(f"{prefix}.meta overflows split right column ({mw:.0f}px > {right_w}px): {meta!r}")
         return errors
@@ -403,7 +416,7 @@ def validate_section_layout(
             if tw > title_avail:
                 errors.append(f"{prefix}.title overflows ({tw:.0f}px > {title_avail}px): {title!r}")
         if raw_lead is not None and isinstance(raw_lead, (str, list)):
-            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.0, measure_fn)
+            lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 13.0, measure_fn)
             if len(lead_lines) > 2:
                 errors.append(f"{prefix}.lead wraps to {len(lead_lines)} lines (max 2)")
             for li, line in enumerate(lead_lines[:2]):
@@ -477,6 +490,7 @@ def render_section_native(section: dict[str, Any]) -> str:
     for field in ("title", "index", "eyebrow", "meta", "url"):
         if _has_xml_illegal_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
+    _check_lead_control_chars(section.get("lead"))
     raw_url = section.get("url")
     safe_url = ""
     if raw_url is not None:
@@ -522,6 +536,8 @@ def render_section_inline_badge_svg(
     esc_fn: EscFn,
 ) -> str:
     """Render a compact dark/light SVG accent badge for an inline real Markdown heading."""
+    if _has_xml_illegal_char(section.get("index")):
+        raise ValueError("section.index contains XML-illegal control characters")
     index = _flatten_single_line(section.get("index"))
     accent = color_fn(p, section.get("accent"), "cyan")
     w = _inline_badge_width(index, measure_fn)
@@ -550,6 +566,7 @@ def render_section_inline_md(section: dict[str, Any], badge_html: str) -> str:
     for field in ("title", "index", "eyebrow", "meta", "url"):
         if _has_xml_illegal_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
+    _check_lead_control_chars(section.get("lead"))
     raw_url = section.get("url")
     safe_url = ""
     if raw_url is not None:
@@ -562,14 +579,14 @@ def render_section_inline_md(section: dict[str, Any], badge_html: str) -> str:
     title = _escape_sub_text(section.get("title"))
     if not title:
         raise ValueError("section module requires a non-empty 'title'")
-    eyebrow = _escape_sub_text(section.get("eyebrow"))
-    meta = _escape_sub_text(section.get("meta"))
+    eyebrow = _escape_sub_text(section.get("eyebrow")).upper().replace("&", "&amp;")
+    meta = _escape_sub_text(section.get("meta")).replace("&", "&amp;")
     heading_md = f"[{_escape_md_label(title)}]({safe_url})" if safe_url else title
     hashes = "#" * level
     out: list[str] = []
     if anchor:
         out.append(f'<a id="{anchor}"></a>')
-    kicker_parts = [f"<strong>{eyebrow.upper()}</strong>" if eyebrow else "", meta]
+    kicker_parts = [f"<strong>{eyebrow}</strong>" if eyebrow else "", meta]
     kicker_line = " &nbsp;·&nbsp; ".join(part for part in kicker_parts if part)
     if kicker_line:
         out.append(f"<sub>{kicker_line}</sub>")
@@ -613,6 +630,7 @@ def render_section_svg(
     for field in ("title", "index", "eyebrow", "meta"):
         if _has_xml_illegal_char(section.get(field)):
             raise ValueError(f"section.{field} contains XML-illegal control characters")
+    _check_lead_control_chars(section.get("lead"))
 
     title = _flatten_single_line(section.get("title"))
     if not title:
@@ -626,7 +644,7 @@ def render_section_svg(
     if variant == "monograph":
         sc = _MONOGRAPH_SCALE[level]
         has_kicker = bool(index or eyebrow or meta)
-        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.5, measure_fn) if raw_lead is not None else []
+        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 13.5, measure_fn) if raw_lead is not None else []
         total_h = sc["total_h_kicker"] if has_kicker else sc["total_h_plain"]
         rule_op_attr = f' stroke-opacity="{sc["rule_op"]}"' if sc["rule_op"] != "1" else ""
         parts: list[str] = [
@@ -684,7 +702,7 @@ def render_section_svg(
         right_x = div_x + 20
         right_w = SECTION_WIDTH - right_x
         kicker_txt = "  ·  ".join(part for part in (index, eyebrow.upper() if eyebrow else "") if part)
-        lead_lines = _resolve_lead_lines(raw_lead, right_w, 3, 13.0, measure_fn) if raw_lead is not None else []
+        lead_lines = _resolve_lead_lines(raw_lead, right_w, 13.0, measure_fn) if raw_lead is not None else []
         if not lead_lines and meta:
             lead_lines = [meta]
         title_y = 50 if kicker_txt else 36
@@ -718,7 +736,7 @@ def render_section_svg(
     elif variant == "kicker":
         sc = _KICKER_SCALE[level]
         pill_text = " · ".join(part for part in (index, eyebrow) if part)
-        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 2, 13.0, measure_fn) if raw_lead is not None else []
+        lead_lines = _resolve_lead_lines(raw_lead, SECTION_WIDTH, 13.0, measure_fn) if raw_lead is not None else []
         parts = []
         if pill_text:
             pw = _kicker_pill_width(pill_text, sc["pill_font"], measure_fn)

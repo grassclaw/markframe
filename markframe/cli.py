@@ -245,6 +245,8 @@ from markframe.splicer import (
     _render_code_html,
     _render_diagram_html,
     _render_fullwidth_html,
+    _render_list_html,
+    _render_prose_html,
     _render_section_html,
     _render_single_block_html,
     _render_table_html,

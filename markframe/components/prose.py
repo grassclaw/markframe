@@ -119,6 +119,34 @@ def _normalize_points(raw_points: Any) -> list[dict[str, Optional[str]]]:
     return out
 
 
+def _check_nested_prose_control_chars(prose: dict[str, Any]) -> None:
+    for field in ("index", "eyebrow", "title", "caption", "url"):
+        if _has_xml_illegal_char(prose.get(field)):
+            raise ValueError(f"prose.{field} contains XML-illegal control characters")
+    for wrappable in ("note", "lead", "body"):
+        val = prose.get(wrappable)
+        if isinstance(val, str) and _has_xml_illegal_char(val):
+            raise ValueError(f"prose.{wrappable} contains XML-illegal control characters")
+        if isinstance(val, list):
+            for idx, item in enumerate(val):
+                if _has_xml_illegal_char(item):
+                    raise ValueError(f"prose.{wrappable}[{idx}] contains XML-illegal control characters")
+    badge = prose.get("badge")
+    if isinstance(badge, dict):
+        for bfield in ("label", "value", "detail"):
+            if _has_xml_illegal_char(badge.get(bfield)):
+                raise ValueError(f"prose.badge.{bfield} contains XML-illegal control characters")
+    pts = prose.get("points")
+    if isinstance(pts, list):
+        for pi, pt in enumerate(pts):
+            if isinstance(pt, str) and _has_xml_illegal_char(pt):
+                raise ValueError(f"prose.points[{pi}] contains XML-illegal control characters")
+            if isinstance(pt, dict):
+                for pfield in ("label", "text"):
+                    if _has_xml_illegal_char(pt.get(pfield)):
+                        raise ValueError(f"prose.points[{pi}].{pfield} contains XML-illegal control characters")
+
+
 def derive_prose_alt(prose: dict[str, Any]) -> str:
     raw_alt = prose.get("alt")
     if isinstance(raw_alt, str):
@@ -127,7 +155,11 @@ def derive_prose_alt(prose: dict[str, Any]) -> str:
             return clean_alt
     title = _flatten_single_line(prose.get("title"))
     lead_raw = prose.get("lead")
-    lead = _flatten_single_line(" ".join(lead_raw) if isinstance(lead_raw, list) else lead_raw)
+    lead = (
+        _flatten_single_line(" ".join(_flatten_single_line(x) for x in lead_raw if _flatten_single_line(x)))
+        if isinstance(lead_raw, list)
+        else _flatten_single_line(lead_raw)
+    )
     if title and lead:
         return f"{title} -- {lead}"
     return title or lead or "Editorial prose"
@@ -368,14 +400,12 @@ def _validate_points_bounds(
                 errors.append(f"{prefix}.points[{pi}].text[{wi}] overflows ({ww:.0f}px > {text_avail:.0f}px): {wl!r}")
 
 
-def render_prose_native(prose: dict[str, Any]) -> str:
+def render_prose_native(prose: dict[str, Any], *, include_anchor: bool = True) -> str:
     """Render any prose block as clean selectable GitHub-Flavored Markdown (zero SVGs)."""
     if not isinstance(prose, dict):
         raise ValueError("prose must be an object")
-    anchor = resolve_prose_anchor(prose)
-    for field in ("index", "eyebrow", "title", "caption", "url"):
-        if _has_xml_illegal_char(prose.get(field)):
-            raise ValueError(f"prose.{field} contains XML-illegal control characters")
+    anchor = resolve_prose_anchor(prose) if include_anchor else None
+    _check_nested_prose_control_chars(prose)
     raw_url = prose.get("url")
     safe_url = ""
     if raw_url is not None:
@@ -397,7 +427,7 @@ def render_prose_native(prose: dict[str, Any]) -> str:
         heading_md = f"[{_escape_md_label(heading_txt)}]({safe_url})" if safe_url else heading_txt
         out.append(f"### {heading_md}")
     if eb:
-        out.append(f"<sub><strong>{eb.upper()}</strong></sub>")
+        out.append(f"<sub>**{eb.upper()}**</sub>")
 
     for field, bold_wrap in (("lead", True), ("body", False), ("note", False)):
         raw = prose.get(field)
@@ -494,9 +524,7 @@ def render_prose_svg(
     if variant not in ("marginalia", "editorial"):
         raise ValueError(f"render_prose_svg supports marginalia or editorial, got {variant!r}")
     effective_surface = resolve_surface(prose, default_surface=surface, field="prose.surface")
-    for field in ("index", "eyebrow", "title", "caption"):
-        if _has_xml_illegal_char(prose.get(field)):
-            raise ValueError(f"prose.{field} contains XML-illegal control characters")
+    _check_nested_prose_control_chars(prose)
 
     accent = color_fn(p, prose.get("accent"), "cyan")
     index = _flatten_single_line(prose.get("index"))

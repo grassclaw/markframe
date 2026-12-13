@@ -216,7 +216,7 @@ def _render_prose_html(
     anchor = resolve_prose_anchor(prose)
     html = f'<a id="{anchor}"></a>\n{img_html}' if anchor else img_html
     if prose.get("copy_fallback"):
-        native_md = render_prose_native(prose)
+        native_md = render_prose_native(prose, include_anchor=False)
         html += f"\n\n<details>\n<summary>Copy text</summary>\n\n{native_md}\n\n</details>"
     return html
 
@@ -234,7 +234,7 @@ def _render_list_html(
     anchor = resolve_list_anchor(elist)
     html = f'<a id="{anchor}"></a>\n{img_html}' if anchor else img_html
     if elist.get("copy_fallback"):
-        native_md = render_list_native(elist)
+        native_md = render_list_native(elist, include_anchor=False)
         html += f"\n\n<details>\n<summary>Copy list</summary>\n\n{native_md}\n\n</details>"
     return html
 

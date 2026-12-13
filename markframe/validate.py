@@ -973,10 +973,40 @@ def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> lis
                 f"{prefix}: side-by-side 'split' code block lacks copy_fallback: true for {viewport_px}px mobile readers"
             )
 
+    def _check_prose(prose: Any, prefix: str) -> None:
+        if not isinstance(prose, dict):
+            return
+        try:
+            var = resolve_variant("prose", prose)
+        except ValueError:
+            return
+        if var == "marginalia" and not prose.get("copy_fallback"):
+            rail_px = 10.5 * scale
+            warnings.append(
+                f"{prefix}: two-column 'marginalia' prose scales margin text to ~{rail_px:.1f}px at {viewport_px}px "
+                "mobile width and lacks copy_fallback: true"
+            )
+
+    def _check_list(elist: Any, prefix: str) -> None:
+        if not isinstance(elist, dict):
+            return
+        try:
+            var = resolve_variant("list", elist)
+        except ValueError:
+            return
+        if var == "grid" and not elist.get("copy_fallback"):
+            cell_px = 12.5 * scale
+            warnings.append(
+                f"{prefix}: 2-column 'grid' list scales cell copy to ~{cell_px:.1f}px at {viewport_px}px "
+                "mobile width and lacks copy_fallback: true"
+            )
+
     _check_diagram(spec.get("diagram"), "diagram")
     _check_table(spec.get("table"), "table")
     _check_stats(spec.get("stats"), "stats")
     _check_code(spec.get("code"), "code")
+    _check_prose(spec.get("prose"), "prose")
+    _check_list(spec.get("list"), "list")
 
     blocks = spec.get("blocks")
     if isinstance(blocks, dict):
@@ -992,6 +1022,10 @@ def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> lis
                 _check_stats(block, f"blocks.{bid}")
             elif btype == "code":
                 _check_code(block, f"blocks.{bid}")
+            elif btype == "prose":
+                _check_prose(block, f"blocks.{bid}")
+            elif btype == "list":
+                _check_list(block, f"blocks.{bid}")
 
     return warnings
 

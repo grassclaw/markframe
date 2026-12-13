@@ -475,7 +475,7 @@ def _render_preview_parts(
         prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
         html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, prose.get("url"))}\n</p>'
         if prose.get("copy_fallback"):
-            fallback_html = _render_preview_native_md(render_prose_native(prose))
+            fallback_html = _render_preview_native_md(render_prose_native(prose, include_anchor=False))
             html += f"\n<details><summary>Copy text</summary>{fallback_html}</details>"
         return html
 
@@ -487,7 +487,7 @@ def _render_preview_parts(
         prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
         html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, elist.get("url"))}\n</p>'
         if elist.get("copy_fallback"):
-            fallback_html = _render_preview_native_md(render_list_native(elist))
+            fallback_html = _render_preview_native_md(render_list_native(elist, include_anchor=False))
             html += f"\n<details><summary>Copy list</summary>{fallback_html}</details>"
         return html
 

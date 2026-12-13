@@ -3,7 +3,7 @@
 Variants:
 - grid   : 820px-inner borderless Swiss 2-column numbered spec grid (2-6 items) with hairlines and mono tags.
 - ruled  : 820px-inner single-column hairline-ruled list (2-8 items), crisp on desktop and 390px mobile.
-- native : Pure GitHub-Flavored Markdown bold-lead bullet list with optional <kbd> tags (zero SVGs).
+- native : Pure GitHub-Flavored Markdown bold-lead bullet list with optional inline code tags (zero SVGs).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional
 
-from markframe.native import _escape_md_label, _escape_sub_text, _flatten_single_line, _safe_md_url
+from markframe.native import _escape_md_label, _escape_sub_text, _flatten_single_line, _md_code_span, _safe_md_url
 from markframe.registry import get_component, resolve_variant
 from markframe.surface import resolve_surface, validate_surface, wrap_svg_surface
 
@@ -167,15 +167,16 @@ def validate_list_layout(
             _check_no_xml_illegal(item.get(ifield), f"{prefix}.items[{idx}].{ifield}", errors)
         if not _flatten_single_line(item.get("title")):
             errors.append(f"{prefix}.items[{idx}].title is required")
-        raw_desc = item.get("text") if item.get("text") is not None else item.get("lines")
-        if raw_desc is not None:
-            if isinstance(raw_desc, str):
-                _check_no_xml_illegal(raw_desc, f"{prefix}.items[{idx}].text", errors)
-            elif isinstance(raw_desc, list) and all(isinstance(x, str) for x in raw_desc):
-                for li, x in enumerate(raw_desc):
-                    _check_no_xml_illegal(x, f"{prefix}.items[{idx}].lines[{li}]", errors)
-            else:
-                errors.append(f"{prefix}.items[{idx}].text must be a string or list of strings")
+        for dfield in ("text", "lines"):
+            raw_desc = item.get(dfield)
+            if raw_desc is not None:
+                if isinstance(raw_desc, str):
+                    _check_no_xml_illegal(raw_desc, f"{prefix}.items[{idx}].{dfield}", errors)
+                elif isinstance(raw_desc, list) and all(isinstance(x, str) for x in raw_desc):
+                    for li, x in enumerate(raw_desc):
+                        _check_no_xml_illegal(x, f"{prefix}.items[{idx}].{dfield}[{li}]", errors)
+                else:
+                    errors.append(f"{prefix}.items[{idx}].{dfield} must be a string or list of strings")
 
     if variant == "native":
         return errors
@@ -184,11 +185,14 @@ def validate_list_layout(
     title = _flatten_single_line(elist.get("title"))
     meta = _flatten_single_line(elist.get("meta"))
     caption = _flatten_single_line(elist.get("caption"))
-    if eyebrow and meta:
-        ew = measure_fn(eyebrow.upper(), 10.0, family="mono", bold=True, letter_spacing=1.1)
-        mw = measure_fn(meta.upper(), 10.0, family="mono", bold=True, letter_spacing=0.8)
-        if ew + 20 + mw > LIST_WIDTH:
-            errors.append(f"{prefix}.eyebrow collides with meta ({ew + 20 + mw:.0f}px > {LIST_WIDTH}px)")
+    ew = measure_fn(eyebrow.upper(), 10.0, family="mono", bold=True, letter_spacing=1.1) if eyebrow else 0.0
+    mw = measure_fn(meta.upper(), 10.0, family="mono", bold=True, letter_spacing=0.8) if meta else 0.0
+    if ew > LIST_WIDTH:
+        errors.append(f"{prefix}.eyebrow overflows {LIST_WIDTH}px ({ew:.0f}px > {LIST_WIDTH}px): {eyebrow!r}")
+    if mw > LIST_WIDTH:
+        errors.append(f"{prefix}.meta overflows {LIST_WIDTH}px ({mw:.0f}px > {LIST_WIDTH}px): {meta!r}")
+    if eyebrow and meta and ew + 20 + mw > LIST_WIDTH:
+        errors.append(f"{prefix}.eyebrow collides with meta ({ew + 20 + mw:.0f}px > {LIST_WIDTH}px)")
     if title:
         tw = measure_fn(title, 20.0, family="serif", bold=True)
         if tw > LIST_WIDTH:
@@ -205,8 +209,8 @@ def validate_list_layout(
                 continue
             num = _flatten_single_line(item.get("index")) or f"{idx + 1:02d}"
             nw = measure_fn(num, 11.0, family="mono", bold=True, letter_spacing=0.8)
-            if nw > 34:
-                errors.append(f"{prefix}.items[{idx}].index overflows 34px ({nw:.0f}px > 34px): {num!r}")
+            if nw > 24:
+                errors.append(f"{prefix}.items[{idx}].index overflows 24px ({nw:.0f}px > 24px): {num!r}")
             tag = _flatten_single_line(item.get("tag"))
             tag_w = _tag_pill_width(tag, measure_fn) if tag else 0
             if tag_w > 130:
@@ -270,14 +274,34 @@ def validate_list_layout(
     return errors
 
 
-def render_list_native(elist: dict[str, Any]) -> str:
-    """Render any editorial list spec as pure GitHub-Flavored Markdown (zero SVGs)."""
-    if not isinstance(elist, dict):
-        raise ValueError("list must be an object")
-    anchor = resolve_list_anchor(elist)
+def _check_nested_list_control_chars(elist: dict[str, Any]) -> None:
     for field in ("eyebrow", "title", "meta", "caption", "url"):
         if _has_xml_illegal_char(elist.get(field)):
             raise ValueError(f"list.{field} contains XML-illegal control characters")
+    items = elist.get("items")
+    if isinstance(items, list):
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            for ifield in ("index", "title", "tag"):
+                if _has_xml_illegal_char(item.get(ifield)):
+                    raise ValueError(f"list.items[{idx}].{ifield} contains XML-illegal control characters")
+            for dfield in ("text", "lines"):
+                val = item.get(dfield)
+                if isinstance(val, str) and _has_xml_illegal_char(val):
+                    raise ValueError(f"list.items[{idx}].{dfield} contains XML-illegal control characters")
+                if isinstance(val, list):
+                    for li, x in enumerate(val):
+                        if _has_xml_illegal_char(x):
+                            raise ValueError(f"list.items[{idx}].{dfield}[{li}] contains XML-illegal control characters")
+
+
+def render_list_native(elist: dict[str, Any], *, include_anchor: bool = True) -> str:
+    """Render any editorial list spec as pure GitHub-Flavored Markdown (zero SVGs)."""
+    if not isinstance(elist, dict):
+        raise ValueError("list must be an object")
+    anchor = resolve_list_anchor(elist) if include_anchor else None
+    _check_nested_list_control_chars(elist)
     raw_url = elist.get("url")
     safe_url = ""
     if raw_url is not None:
@@ -313,7 +337,7 @@ def render_list_native(elist: dict[str, Any]) -> str:
         else:
             desc = _escape_sub_text(raw_desc)
         tag = _flatten_single_line(item.get("tag"))
-        tag_md = f" (`{_escape_sub_text(tag)}`)" if tag else ""
+        tag_md = f" ({_md_code_span(tag)})" if tag else ""
         if ititle and desc:
             lines.append(f"- **{ititle}** — {desc}{tag_md}")
         elif ititle:
@@ -345,9 +369,7 @@ def render_list_svg(
     if variant not in ("grid", "ruled"):
         raise ValueError(f"render_list_svg supports grid or ruled, got {variant!r}")
     effective_surface = resolve_surface(elist, default_surface=surface, field="list.surface")
-    for field in ("eyebrow", "title", "meta", "caption"):
-        if _has_xml_illegal_char(elist.get(field)):
-            raise ValueError(f"list.{field} contains XML-illegal control characters")
+    _check_nested_list_control_chars(elist)
 
     items = elist.get("items")
     if not isinstance(items, list) or len(items) < 2:
