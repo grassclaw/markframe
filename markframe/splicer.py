@@ -10,6 +10,8 @@ from markframe.components.boxed import (
     render_callout,
     render_code,
     render_diagram,
+    render_list,
+    render_prose,
     render_section,
     render_stats,
     render_table,
@@ -22,12 +24,14 @@ from markframe.components.diagram import (
     resolve_diagram_variant,
     validate_diagram_preference,
 )
+from markframe.components.elist import derive_list_alt, render_list_native, resolve_list_anchor
 from markframe.components.hero import (
     render_card,
     render_feature,
     render_hero,
     render_nav_pill,
 )
+from markframe.components.prose import derive_prose_alt, render_prose_native, resolve_prose_anchor
 from markframe.components.section import (
     derive_section_alt,
     render_section_inline_md,
@@ -199,6 +203,42 @@ def _render_section_html(
     return img_html
 
 
+def _render_prose_html(
+    prefix: str,
+    fname: str,
+    prose: dict[str, Any],
+    *,
+    has_light: bool = False,
+) -> str:
+    if resolve_variant("prose", prose) == "native":
+        return render_prose_native(prose)
+    img_html = _render_fullwidth_html(prefix, fname, derive_prose_alt(prose), prose.get("url"), has_light=has_light)
+    anchor = resolve_prose_anchor(prose)
+    html = f'<a id="{anchor}"></a>\n{img_html}' if anchor else img_html
+    if prose.get("copy_fallback"):
+        native_md = render_prose_native(prose)
+        html += f"\n\n<details>\n<summary>Copy text</summary>\n\n{native_md}\n\n</details>"
+    return html
+
+
+def _render_list_html(
+    prefix: str,
+    fname: str,
+    elist: dict[str, Any],
+    *,
+    has_light: bool = False,
+) -> str:
+    if resolve_variant("list", elist) == "native":
+        return render_list_native(elist)
+    img_html = _render_fullwidth_html(prefix, fname, derive_list_alt(elist), elist.get("url"), has_light=has_light)
+    anchor = resolve_list_anchor(elist)
+    html = f'<a id="{anchor}"></a>\n{img_html}' if anchor else img_html
+    if elist.get("copy_fallback"):
+        native_md = render_list_native(elist)
+        html += f"\n\n<details>\n<summary>Copy list</summary>\n\n{native_md}\n\n</details>"
+    return html
+
+
 def _render_single_block_html(
     block_id: str,
     block: dict[str, Any],
@@ -235,6 +275,10 @@ def _render_single_block_html(
         return _render_table_html(prefix, f"table-{block_id}.svg", block, has_light=has_light)
     if btype == "code":
         return _render_code_html(prefix, f"code-{block_id}.svg", block, has_light=has_light)
+    if btype == "prose":
+        return _render_prose_html(prefix, f"prose-{block_id}.svg", block, has_light=has_light)
+    if btype == "list":
+        return _render_list_html(prefix, f"list-{block_id}.svg", block, has_light=has_light)
     if btype == "feature":
         if resolve_variant("feature", block) == "native":
             return render_feature_native(block)
@@ -385,6 +429,12 @@ def render_readme(
 
     if "code" in spec:
         sections.append(_render_code_html(prefix, "code.svg", spec["code"], has_light=has_light))
+
+    if "prose" in spec:
+        sections.append(_render_prose_html(prefix, "prose.svg", spec["prose"], has_light=has_light))
+
+    if "list" in spec:
+        sections.append(_render_list_html(prefix, "list.svg", spec["list"], has_light=has_light))
 
     if section_files:
         for sec, fname in section_files:
@@ -730,6 +780,30 @@ def _render_bundle_full(
                 lambda lp: render_code(code, lp, surface=default_surface),
             )
 
+    if "prose" in spec:
+        prose = spec["prose"]
+        if not isinstance(prose, dict):
+            raise ValueError("prose must be a JSON object")
+        resolve_surface(prose, default_surface=default_surface, field="prose.surface")
+        if resolve_variant("prose", prose) != "native":
+            emit_pair(
+                "prose.svg",
+                render_prose(prose, palette, surface=default_surface),
+                lambda lp: render_prose(prose, lp, surface=default_surface),
+            )
+
+    if "list" in spec:
+        elist = spec["list"]
+        if not isinstance(elist, dict):
+            raise ValueError("list must be a JSON object")
+        resolve_surface(elist, default_surface=default_surface, field="list.surface")
+        if resolve_variant("list", elist) != "native":
+            emit_pair(
+                "list.svg",
+                render_list(elist, palette, surface=default_surface),
+                lambda lp: render_list(elist, lp, surface=default_surface),
+            )
+
     section_files: list[tuple[dict[str, Any], str]] = []
     raw_sections = spec.get("sections", [])
     if not isinstance(raw_sections, list):
@@ -836,6 +910,24 @@ def _render_bundle_full(
                         fname,
                         render_code(block, palette, surface=default_surface),
                         lambda lp, b=block: render_code(b, lp, surface=default_surface),
+                    )
+            elif btype == "prose":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
+                if resolve_variant("prose", block) != "native":
+                    fname = f"prose-{bid}.svg"
+                    emit_pair(
+                        fname,
+                        render_prose(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_prose(b, lp, surface=default_surface),
+                    )
+            elif btype == "list":
+                resolve_surface(block, default_surface=default_surface, field=f"blocks.{bid}.surface")
+                if resolve_variant("list", block) != "native":
+                    fname = f"list-{bid}.svg"
+                    emit_pair(
+                        fname,
+                        render_list(block, palette, surface=default_surface),
+                        lambda lp, b=block: render_list(b, lp, surface=default_surface),
                     )
             elif btype == "feature":
                 if resolve_variant("feature", block) != "native":

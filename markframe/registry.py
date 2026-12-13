@@ -126,6 +126,22 @@ register_component(
 )
 register_component(
     ComponentSpec(
+        name="prose",
+        default_variant="marginalia",
+        variants=("marginalia", "editorial", "native"),
+        summary="Editorial prose block: Tufte marginalia two-column spread, single-column editorial block, or native GFM.",
+    )
+)
+register_component(
+    ComponentSpec(
+        name="list",
+        default_variant="grid",
+        variants=("grid", "ruled", "native"),
+        summary="Editorial numbered list: Swiss 2-column spec grid, single-column ruled rows, or native GFM.",
+    )
+)
+register_component(
+    ComponentSpec(
         name="feature",
         default_variant="boxed",
         variants=("boxed", "native"),

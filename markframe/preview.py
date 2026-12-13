@@ -20,6 +20,8 @@ from markframe.components.diagram import (
     resolve_diagram_variant,
     validate_diagram_preference,
 )
+from markframe.components.elist import derive_list_alt, render_list_native, resolve_list_anchor
+from markframe.components.prose import derive_prose_alt, render_prose_native, resolve_prose_anchor
 from markframe.components.section import (
     derive_section_alt,
     render_section_native,
@@ -465,6 +467,30 @@ def _render_preview_parts(
         prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
         return f'{prefix_anchor}<p align="center">\n  {wrap_link(img, sec.get("url"))}\n</p>'
 
+    def preview_prose(prose: dict[str, Any], fname: str) -> str:
+        if resolve_variant("prose", prose) == "native":
+            return _render_preview_native_md(render_prose_native(prose))
+        img = preview_img(fname, derive_prose_alt(prose), width="100%")
+        anchor = resolve_prose_anchor(prose)
+        prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
+        html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, prose.get("url"))}\n</p>'
+        if prose.get("copy_fallback"):
+            fallback_html = _render_preview_native_md(render_prose_native(prose))
+            html += f"\n<details><summary>Copy text</summary>{fallback_html}</details>"
+        return html
+
+    def preview_list(elist: dict[str, Any], fname: str) -> str:
+        if resolve_variant("list", elist) == "native":
+            return _render_preview_native_md(render_list_native(elist))
+        img = preview_img(fname, derive_list_alt(elist), width="100%")
+        anchor = resolve_list_anchor(elist)
+        prefix_anchor = f'<a id="{anchor}"></a>\n' if anchor else ""
+        html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, elist.get("url"))}\n</p>'
+        if elist.get("copy_fallback"):
+            fallback_html = _render_preview_native_md(render_list_native(elist))
+            html += f"\n<details><summary>Copy list</summary>{fallback_html}</details>"
+        return html
+
     def preview_cards(cards_list: list[Any], block_prefix: str = "", variant: str = "boxed") -> str:
         valid_cards = [c for c in cards_list if isinstance(c, dict)]
         if variant == "native":
@@ -539,6 +565,12 @@ def _render_preview_parts(
     if "code" in spec and isinstance(spec["code"], dict):
         sections.append(preview_code(spec["code"], "code.svg"))
 
+    if "prose" in spec and isinstance(spec["prose"], dict):
+        sections.append(preview_prose(spec["prose"], "prose.svg"))
+
+    if "list" in spec and isinstance(spec["list"], dict):
+        sections.append(preview_list(spec["list"], "list.svg"))
+
     sec_items = spec.get("sections", [])
     if isinstance(sec_items, list):
         for sec in sec_items:
@@ -599,6 +631,10 @@ def _render_preview_parts(
                 b_html = preview_table(block, f"table-{bid}.svg")
             elif btype == "code":
                 b_html = preview_code(block, f"code-{bid}.svg")
+            elif btype == "prose":
+                b_html = preview_prose(block, f"prose-{bid}.svg")
+            elif btype == "list":
+                b_html = preview_list(block, f"list-{bid}.svg")
             elif btype == "feature":
                 if resolve_variant("feature", block) == "native":
                     b_html = _render_preview_native_md(render_feature_native(block))

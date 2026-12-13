@@ -105,6 +105,14 @@
       "type": "string",
       "enum": ["monograph", "ticker", "tiles", "boxed", "native"]
     },
+    "proseVariant": {
+      "type": "string",
+      "enum": ["marginalia", "editorial", "native"]
+    },
+    "listVariant": {
+      "type": "string",
+      "enum": ["grid", "ruled", "native"]
+    },
     "diagramPreference": {
       "type": "string",
       "enum": ["auto", "svg", "mermaid"],
@@ -199,6 +207,95 @@
           "minItems": 2,
           "maxItems": 5,
           "items": { "$ref": "#/$defs/statItem" }
+        }
+      }
+    },
+    "prosePoint": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string" },
+            "text": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" }
+          }
+        }
+      ]
+    },
+    "proseBadge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string" },
+        "detail": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" }
+      }
+    },
+    "proseModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Editorial prose block: Tufte marginalia two-column spread, single-column editorial reading block, or native GFM.",
+      "properties": {
+        "variant": { "$ref": "#/$defs/proseVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
+        "anchor": { "$ref": "#/$defs/sectionAnchor" },
+        "index": { "type": "string" },
+        "eyebrow": { "type": "string" },
+        "title": { "type": "string" },
+        "note": { "$ref": "#/$defs/wrappableLines" },
+        "badge": { "$ref": "#/$defs/proseBadge" },
+        "lead": { "$ref": "#/$defs/wrappableLines" },
+        "body": { "$ref": "#/$defs/wrappableLines" },
+        "points": {
+          "type": "array",
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/prosePoint" }
+        },
+        "caption": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "copy_fallback": { "type": "boolean", "default": false },
+        "url": { "type": "string" },
+        "alt": { "type": "string" }
+      }
+    },
+    "listItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "index": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
+        "text": { "$ref": "#/$defs/wrappableLines" },
+        "lines": { "$ref": "#/$defs/wrappableLines" },
+        "tag": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" }
+      }
+    },
+    "listModule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "description": "Editorial numbered list: Swiss 2-column spec grid, single-column ruled rows, or native GFM.",
+      "properties": {
+        "variant": { "$ref": "#/$defs/listVariant" },
+        "surface": { "$ref": "#/$defs/surfaceMode" },
+        "anchor": { "$ref": "#/$defs/sectionAnchor" },
+        "eyebrow": { "type": "string" },
+        "title": { "type": "string" },
+        "meta": { "type": "string" },
+        "caption": { "type": "string" },
+        "accent": { "$ref": "#/$defs/colorToken" },
+        "copy_fallback": { "type": "boolean", "default": false },
+        "url": { "type": "string" },
+        "alt": { "type": "string" },
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/listItem" }
         }
       }
     },
@@ -742,6 +839,59 @@
               "items": { "$ref": "#/$defs/cardItem" }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "prose" },
+            "variant": { "$ref": "#/$defs/proseVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
+            "anchor": { "$ref": "#/$defs/sectionAnchor" },
+            "index": { "type": "string" },
+            "eyebrow": { "type": "string" },
+            "title": { "type": "string" },
+            "note": { "$ref": "#/$defs/wrappableLines" },
+            "badge": { "$ref": "#/$defs/proseBadge" },
+            "lead": { "$ref": "#/$defs/wrappableLines" },
+            "body": { "$ref": "#/$defs/wrappableLines" },
+            "points": {
+              "type": "array",
+              "maxItems": 6,
+              "items": { "$ref": "#/$defs/prosePoint" }
+            },
+            "caption": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "copy_fallback": { "type": "boolean", "default": false },
+            "url": { "type": "string" },
+            "alt": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "items"],
+          "properties": {
+            "type": { "const": "list" },
+            "variant": { "$ref": "#/$defs/listVariant" },
+            "surface": { "$ref": "#/$defs/surfaceMode" },
+            "anchor": { "$ref": "#/$defs/sectionAnchor" },
+            "eyebrow": { "type": "string" },
+            "title": { "type": "string" },
+            "meta": { "type": "string" },
+            "caption": { "type": "string" },
+            "accent": { "$ref": "#/$defs/colorToken" },
+            "copy_fallback": { "type": "boolean", "default": false },
+            "url": { "type": "string" },
+            "alt": { "type": "string" },
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/listItem" }
+            }
+          }
         }
       ]
     }
@@ -928,6 +1078,8 @@
     "callout": { "$ref": "#/$defs/calloutModule" },
     "table": { "$ref": "#/$defs/tableModule" },
     "code": { "$ref": "#/$defs/codeModule" },
+    "prose": { "$ref": "#/$defs/proseModule" },
+    "list": { "$ref": "#/$defs/listModule" },
     "sections": {
       "type": "array",
       "description": "Optional editorial section ribbons rendered in the main README block.",

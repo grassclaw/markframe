@@ -26,6 +26,16 @@ from markframe.components.diagram import (
     validate_diagram_layout,
     validate_diagram_preference,
 )
+from markframe.components.elist import (
+    LIST_VARIANTS,
+    collect_list_urls,
+    validate_list_layout,
+)
+from markframe.components.prose import (
+    PROSE_VARIANTS,
+    collect_prose_urls,
+    validate_prose_layout,
+)
 from markframe.components.section import (
     SECTION_LEVELS,
     SECTION_VARIANTS,
@@ -770,6 +780,26 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             )
         )
 
+    if "prose" in spec:
+        errors.extend(
+            validate_prose_layout(
+                spec["prose"],
+                measure_fn=measure_text_px,
+                safe_url_fn=is_safe_url,
+                prefix="prose",
+            )
+        )
+
+    if "list" in spec:
+        errors.extend(
+            validate_list_layout(
+                spec["list"],
+                measure_fn=measure_text_px,
+                safe_url_fn=is_safe_url,
+                prefix="list",
+            )
+        )
+
     if "sections" in spec:
         secs = spec["sections"]
         if not isinstance(secs, list):
@@ -819,6 +849,24 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 elif btype == "code":
                     errors.extend(
                         validate_code_layout(
+                            block,
+                            measure_fn=measure_text_px,
+                            safe_url_fn=is_safe_url,
+                            prefix=f"blocks.{bid}",
+                        )
+                    )
+                elif btype == "prose":
+                    errors.extend(
+                        validate_prose_layout(
+                            block,
+                            measure_fn=measure_text_px,
+                            safe_url_fn=is_safe_url,
+                            prefix=f"blocks.{bid}",
+                        )
+                    )
+                elif btype == "list":
+                    errors.extend(
+                        validate_list_layout(
                             block,
                             measure_fn=measure_text_px,
                             safe_url_fn=is_safe_url,
@@ -973,6 +1021,10 @@ def validate_links(
         urls.extend(collect_table_urls(spec["table"], "table"))
     if "code" in spec and isinstance(spec["code"], dict):
         urls.extend(collect_code_urls(spec["code"], "code"))
+    if "prose" in spec and isinstance(spec["prose"], dict):
+        urls.extend(collect_prose_urls(spec["prose"], "prose"))
+    if "list" in spec and isinstance(spec["list"], dict):
+        urls.extend(collect_list_urls(spec["list"], "list"))
     for idx, sec in enumerate(spec.get("sections", [])):
         if isinstance(sec, dict):
             urls.extend(collect_section_urls(sec, f"sections[{idx}]"))
@@ -988,6 +1040,10 @@ def validate_links(
                 urls.extend(collect_table_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "code":
                 urls.extend(collect_code_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "prose":
+                urls.extend(collect_prose_urls(block, f"blocks.{bid}"))
+            elif block.get("type") == "list":
+                urls.extend(collect_list_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "diagram":
                 urls.extend(collect_diagram_urls(block, f"blocks.{bid}"))
             elif block.get("type") == "callout":
