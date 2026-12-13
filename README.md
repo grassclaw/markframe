@@ -108,15 +108,23 @@ markframe spec.json -o ./assets --update-readme README.md --verify --check-links
 </details>
 <!-- markframe:block:quickstart-cli:end -->
 
-Optional shared org theme extraction from CSS tokens:
+Optional shared org theme extraction from CSS tokens or an owned SVG logo, plus WCAG AA contrast audit/auto-fix:
 
 ```bash
-markframe theme --from-css ./site/tokens.css --dual -o ./theme.json
+markframe theme --from-css ./site/tokens.css --dual --fix-contrast -o ./theme.json
+markframe theme --from-svg ./assets/logo.svg --dual -o ./theme.json
+markframe theme --check ./theme.json --fix-contrast -o ./theme.json
+```
+
+Scaffold a full-page README (`##` headings promoted to `monograph` blocks, compact tables promoted to `booktabs` with `copy_fallback: true`, and managed bottom-of-README `"attribution": "footer"`):
+
+```bash
+markframe init /path/to/repo --full --render --update-readme README.md
 ```
 
 Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.
 
-Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, and `"light_palette": "warm-paper"` to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching.
+Add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for native autocomplete, hex validation, and hover docs in Cursor and VS Code. Use `"extends": "../theme.json"` to share palettes and emblem tile defaults across sibling repositories, `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) to emit paired `*-light.svg` modules with native GitHub `<picture>` dark/light switching, and `"attribution": "footer"` to manage bottom-of-README attribution between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
 
 ## GitHub Action
 
@@ -144,8 +152,8 @@ Set `mode: render` to regenerate SVGs and splice `README.md` in automation workf
 
 `markframe` ships with [AGENTS.md](AGENTS.md) and [SKILL.md](SKILL.md) so AI coding agents (Cursor, Claude Code, Codex, Antigravity) style a repository **according to its real brand** instead of inventing an arbitrary color scheme:
 
-- **Automatic brand detection:** `markframe init /path/to/repo` discovers local brand SVG marks (`brand/`, `assets/`), shared `brand/theme.json` files, and project CSS custom-property stylesheets (`tokens.css`, `theme.css`, `globals.css`, `docs/theme.css`, etc.), or accepts `--from-css <file>` explicitly.
-- **Dual-mode CSS extraction:** `markframe theme --from-css tokens.css --dual -o theme.json` extracts both dark and light custom properties without leaking light backgrounds into dark SVGs.
+- **Automatic brand detection:** `markframe init /path/to/repo` discovers local brand SVG marks (`brand/`, `assets/`), shared `brand/theme.json` files, project CSS custom-property stylesheets (`tokens.css`, `theme.css`, `globals.css`, `docs/theme.css`, etc.), and chromatic brand hues from an owned SVG logo, or accepts `--from-css <file>` explicitly (while preserving exact `readme.md` / `README.md` filename casing).
+- **Dual-mode CSS & SVG theme extraction + WCAG AA gating:** `markframe theme --from-css tokens.css --dual --fix-contrast -o theme.json` and `markframe theme --from-svg logo.svg --dual -o theme.json` extract hue-matched dark and light tokens meeting WCAG AA contrast (`>= 4.5:1`), enforced in CI via `--check-contrast` and audited via `markframe theme --check <file>`.
 - **Strict brand priority & trademark guardrails:** use in-repo tokens/marks first, official project brand colors second, tool-native visual conventions third, and neutral presets (`github-slate` + `warm-paper`) only when a repo has no visual identity yet. Never copy or alter third-party trademarked logos without permission -- use `hero.wordmark` for a clean typographic top lockup instead.
 
 ## Showcase
@@ -160,7 +168,7 @@ Explore the interactive **Before & After Showcase** (generated in [docs/index.ht
 
 - **No custom plugin is required to view rendered READMEs.** Because `markframe` emits standard HTML and self-hosted GitHub-safe SVGs, Cursor and VS Code's built-in Markdown Preview (`Cmd+Shift+V` / `Cmd+K V`) renders them out of the box.
 - **Match GitHub's exact dark/light canvas:** install the free **`bierner.markdown-preview-github-styles`** extension (available on both VS Code Marketplace and Open VSX for Cursor).
-- **Live authoring preview:** run `python3 scripts/render.py preview spec.json` for a live-reloading local browser preview with GitHub Desktop (`896px`), Split (`640px`), and Mobile (`390px`) viewport toggles plus live layout diagnostics, or pass `--export-html preview.html` for a standalone offline snapshot.
+- **Live authoring preview:** run `python3 scripts/render.py preview spec.json --readme README.md` for a live-reloading local browser preview weaving real README Markdown prose around live SVG modules with GitHub Desktop (`896px`), Split (`640px`), and Mobile (`390px`) viewport toggles plus live layout diagnostics, or pass `--export-html preview.html` for a standalone offline snapshot.
 
 ## Palettes
 
@@ -177,7 +185,7 @@ Any token can be overridden per spec via `"palette_overrides": { "cyan": "#..." 
 
 ## Safety & Verification Gate
 
-Every `--check` run (and `make check`) validates deterministic pixel-width layout bounds (catching chip/subtitle collisions with the schematic box and card overflows), parses every generated SVG with `xml.etree.ElementTree`, and rejects constructs GitHub strips or blocks (`<script>`, `<foreignObject>`, `javascript:` URIs, inline `on*=` handlers, and external `@import`). Add `--verify --check-links` in CI to catch stale SVGs, orphaned files, and broken relative links or anchors.
+Every `--check` run (and `make check`) validates deterministic pixel-width layout bounds (catching chip/subtitle collisions with the schematic box and card overflows), parses every generated SVG with `xml.etree.ElementTree`, and rejects constructs GitHub strips or blocks (`<script>`, `<foreignObject>`, `javascript:` URIs, inline `on*=` handlers, and external `@import`). Add `--verify --check-links --check-contrast` in CI to catch stale SVGs, orphaned files, broken relative links or anchors, and sub-WCAG AA palette pairs, plus `--warn-mobile` for 390px mobile readability lint warnings. Unchanged SVGs and READMEs are skipped on render to avoid mtime churn.
 
 ```bash
 make check
