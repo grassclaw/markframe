@@ -51,7 +51,7 @@ class TestPreviewReadme(unittest.TestCase):
             readme_path = root / "README.md"
             readme_path.write_text(
                 "<!-- markframe:start -->\nold top\n<!-- markframe:end -->\n\n"
-                "Intro paragraph with **bold** and `code` and [bad](javascript:alert(1)).\n\n"
+                "Intro paragraph with **bold** and `code` and **bold `variant`** and [bad](javascript:alert(1)).\n\n"
                 "<script>alert('xss')</script>\n\n"
                 "<!-- markframe:block:sec-usage -->\n\n"
                 "1. First step\n"
@@ -69,7 +69,7 @@ class TestPreviewReadme(unittest.TestCase):
             self.assertIn("hero.svg", svgs)
             self.assertIn("section-sec-usage.svg", svgs)
             self.assertIn("spec.json + README.md", html_doc)
-            self.assertIn("Intro paragraph with <strong>bold</strong> and <code>code</code>", html_doc)
+            self.assertIn("Intro paragraph with <strong>bold</strong> and <code>code</code> and <strong>bold <code>variant</code></strong>", html_doc)
             self.assertIn('<a id="usage"></a>', html_doc)
             self.assertIn("<ol><li>First step</li><li>Second step</li></ol>", html_doc)
             self.assertIn('<h3 id="deep-section">Deep Section</h3>', html_doc)

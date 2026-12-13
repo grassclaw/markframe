@@ -164,19 +164,31 @@ def _render_preview_inline_md(text: str) -> str:
         else:
             idx += 1
 
-    out: list[str] = []
+    if not spans:
+        return _render_preview_bold_and_links(text)
+
+    sentinel = "\x00MFCODE"
+    while sentinel in text:
+        sentinel += "_"
+    codes: list[str] = []
+    parts: list[str] = []
     cursor = 0
     for start_pos, end_pos, run_len in spans:
         if start_pos > cursor:
-            out.append(_render_preview_bold_and_links(text[cursor:start_pos]))
+            parts.append(text[cursor:start_pos])
         inner = text[start_pos + run_len : end_pos - run_len]
         if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
             inner = inner[1:-1]
-        out.append(f"<code>{esc(inner)}</code>")
+        c_idx = len(codes)
+        codes.append(f"<code>{esc(inner)}</code>")
+        parts.append(f"{sentinel}{c_idx}\x00")
         cursor = end_pos
     if cursor < len(text):
-        out.append(_render_preview_bold_and_links(text[cursor:]))
-    return "".join(out)
+        parts.append(text[cursor:])
+
+    rendered = _render_preview_bold_and_links("".join(parts))
+    token_re = re.compile(re.escape(sentinel) + r"(\d+)\x00")
+    return token_re.sub(lambda m: codes[int(m.group(1))], rendered)
 
 
 def _split_gfm_row(line: str) -> list[str]:
