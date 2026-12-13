@@ -288,6 +288,7 @@ from markframe.validate import (
     validate_layout,
     validate_links,
     validate_svg,
+    warn_mobile_readability,
 )
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -336,6 +337,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=float,
         default=4.5,
         help="Minimum WCAG contrast ratio enforced by --check-contrast (default: 4.5).",
+    )
+    parser.add_argument(
+        "--warn-mobile",
+        action="store_true",
+        help="Emit non-fatal readability warnings for modules that scale tightly at 390px mobile width.",
     )
     parser.add_argument(
         "--repo-root",
@@ -752,6 +758,10 @@ def cmd_render(argv: list[str]) -> int:
         if args.min_contrast < 1.0 or args.min_contrast > 21.0:
             print("error: --min-contrast must be between 1.0 and 21.0", file=sys.stderr)
             return 2
+
+        if args.warn_mobile:
+            for msg in warn_mobile_readability(spec):
+                print(f"warning: {msg}", file=sys.stderr)
 
         if args.verify:
             drifts = verify_from_spec(

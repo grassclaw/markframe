@@ -22,6 +22,7 @@ from markframe.components.code import (
 from markframe.components.diagram import (
     DIAGRAM_VARIANTS,
     collect_diagram_urls,
+    resolve_diagram_variant,
     validate_diagram_layout,
     validate_diagram_preference,
 )
@@ -844,6 +845,107 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
             )
 
     return errors
+
+
+def warn_mobile_readability(spec: dict[str, Any], viewport_px: int = 390) -> list[str]:
+    """Return non-fatal readability warnings for modules that scale tightly on mobile viewports."""
+    warnings: list[str] = []
+    effective_w = max(240, viewport_px - 32)
+    scale = effective_w / 860.0
+    try:
+        diagram_pref = validate_diagram_preference(spec.get("diagram_preference"))
+    except ValueError:
+        diagram_pref = None
+
+    def _check_diagram(diag: Any, prefix: str) -> None:
+        if not isinstance(diag, dict):
+            return
+        try:
+            eff = resolve_diagram_variant(diag, preference=diagram_pref)
+        except ValueError:
+            return
+        if eff in ("schematic", "boxed"):
+            nodes = diag.get("nodes") or []
+            if isinstance(nodes, list) and len(nodes) >= 5:
+                sub_px = 10.5 * scale
+                warnings.append(
+                    f"{prefix}: {len(nodes)}-node horizontal {eff} diagram scales subtitles to ~{sub_px:.1f}px "
+                    f"at {viewport_px}px mobile width; consider 3-4 nodes or variant 'layers'"
+                )
+
+    def _check_table(tbl: Any, prefix: str) -> None:
+        if not isinstance(tbl, dict):
+            return
+        try:
+            var = resolve_variant("table", tbl)
+        except ValueError:
+            return
+        if var == "native":
+            return
+        cols = tbl.get("columns") or []
+        if not isinstance(cols, list):
+            return
+        if len(cols) >= 5:
+            cell_px = 12.5 * scale
+            warnings.append(
+                f"{prefix}: {len(cols)}-column SVG table scales text to ~{cell_px:.1f}px at {viewport_px}px mobile width; "
+                "consider 3-4 columns and copy_fallback: true"
+            )
+        elif len(cols) == 4 and not tbl.get("copy_fallback"):
+            warnings.append(
+                f"{prefix}: 4-column SVG table lacks copy_fallback: true for small {viewport_px}px mobile screens"
+            )
+
+    def _check_stats(st: Any, prefix: str) -> None:
+        if not isinstance(st, dict):
+            return
+        try:
+            var = resolve_variant("stats", st)
+        except ValueError:
+            return
+        if var == "native":
+            return
+        items = st.get("items") or []
+        if isinstance(items, list) and len(items) >= 5:
+            lbl_px = 10.0 * scale
+            warnings.append(
+                f"{prefix}: {len(items)}-item stats strip scales labels to ~{lbl_px:.1f}px at {viewport_px}px mobile width; "
+                "consider 3-4 KPIs"
+            )
+
+    def _check_code(code: Any, prefix: str) -> None:
+        if not isinstance(code, dict):
+            return
+        try:
+            var = resolve_variant("code", code)
+        except ValueError:
+            return
+        if var == "split" and not code.get("copy_fallback"):
+            warnings.append(
+                f"{prefix}: side-by-side 'split' code block lacks copy_fallback: true for {viewport_px}px mobile readers"
+            )
+
+    _check_diagram(spec.get("diagram"), "diagram")
+    _check_table(spec.get("table"), "table")
+    _check_stats(spec.get("stats"), "stats")
+    _check_code(spec.get("code"), "code")
+
+    blocks = spec.get("blocks")
+    if isinstance(blocks, dict):
+        for bid, block in blocks.items():
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            if btype == "diagram":
+                _check_diagram(block, f"blocks.{bid}")
+            elif btype == "table":
+                _check_table(block, f"blocks.{bid}")
+            elif btype == "stats":
+                _check_stats(block, f"blocks.{bid}")
+            elif btype == "code":
+                _check_code(block, f"blocks.{bid}")
+
+    return warnings
 
 
 def validate_links(
