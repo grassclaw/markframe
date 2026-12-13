@@ -24,9 +24,14 @@ from markframe.components.section import derive_section_alt, render_section_nati
 from markframe.components.stats import derive_stats_alt, render_stats_native
 from markframe.components.table import derive_table_alt, render_table_native
 from markframe.metrics import (
+    BLOCK_ANY_MARKER_RE,
+    BLOCK_ID_RE,
+    FOOTER_MARKER_RE,
+    TOP_MARKER_RE,
     _opt_str,
     derive_hero_alt,
     esc,
+    github_heading_slug,
     is_safe_url,
     slugify,
 )
@@ -38,10 +43,17 @@ from markframe.native import (
 )
 from markframe.palettes import load_spec, load_spec_with_deps, resolve_palette
 from markframe.registry import resolve_variant
-from markframe.splicer import _has_light_mode, _light_svg_name, render_bundle
+from markframe.splicer import (
+    ATTRIBUTION_LINE,
+    _has_light_mode,
+    _light_svg_name,
+    _scan_markdown_markers,
+    render_bundle,
+    resolve_attribution_mode,
+)
 from markframe.validate import validate_layout, validate_svg
 
-def _spec_watch_paths(spec_path: Path) -> list[Path]:
+def _spec_watch_paths(spec_path: Path, readme_path: Path | None = None) -> list[Path]:
     paths: list[Path] = [spec_path.resolve()]
     try:
         spec, deps = load_spec_with_deps(spec_path)
@@ -57,6 +69,8 @@ def _spec_watch_paths(spec_path: Path) -> list[Path]:
                     paths.append(p)
     except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError, OSError):
         pass
+    if readme_path is not None:
+        paths.append(readme_path.resolve())
     return paths
 
 
@@ -227,10 +241,16 @@ def _render_preview_native_md(md_text: str) -> str:
             out.append(f"<p><sub>{_render_preview_inline_md(sub_inner)}</sub></p>")
             i += 1
             continue
-        m_hdr = re.match(r"^(#{1,3})\s+(.+)$", stripped)
+        m_hdr = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", stripped)
         if m_hdr:
             lvl = len(m_hdr.group(1))
-            out.append(f"<h{lvl}>{_render_preview_inline_md(m_hdr.group(2))}</h{lvl}>")
+            slug = github_heading_slug(m_hdr.group(2))
+            id_attr = f' id="{esc(slug)}"' if slug else ""
+            out.append(f"<h{lvl}{id_attr}>{_render_preview_inline_md(m_hdr.group(2))}</h{lvl}>")
+            i += 1
+            continue
+        if re.fullmatch(r"(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}", stripped):
+            out.append("<hr/>")
             i += 1
             continue
         if stripped.startswith(">"):
@@ -283,25 +303,33 @@ def _render_preview_native_md(md_text: str) -> str:
                 tr_html_list.append(f"<tr>{tds}</tr>")
             out.append(f'<table><thead><tr>{th_html}</tr></thead><tbody>{"".join(tr_html_list)}</tbody></table>')
             continue
-        if stripped.startswith("- "):
+        if stripped.startswith("- ") or stripped.startswith("* "):
             items: list[str] = []
-            while i < len(lines) and lines[i].strip().startswith("- "):
+            while i < len(lines) and (lines[i].strip().startswith("- ") or lines[i].strip().startswith("* ")):
                 items.append(f"<li>{_render_preview_inline_md(lines[i].strip()[2:])}</li>")
                 i += 1
             out.append(f"<ul>{''.join(items)}</ul>")
+            continue
+        if re.match(r"^\d+\.\s+", stripped):
+            items = []
+            while i < len(lines) and re.match(r"^\d+\.\s+", lines[i].strip()):
+                item_txt = re.sub(r"^\d+\.\s+", "", lines[i].strip())
+                items.append(f"<li>{_render_preview_inline_md(item_txt)}</li>")
+                i += 1
+            out.append(f"<ol>{''.join(items)}</ol>")
             continue
         out.append(f"<p>{_render_preview_inline_md(stripped)}</p>")
         i += 1
     return "\n".join(out)
 
 
-def _render_preview_body(
+def _render_preview_parts(
     spec: dict[str, Any],
     svgs: dict[str, str],
     standalone: bool,
     version_token: str,
-) -> str:
-    """Build sanitized HTML preview sections directly from validated SVGs and spec."""
+) -> tuple[str, dict[str, str], str]:
+    """Build sanitized HTML parts: (top_html, named_block_html_map, footer_html)."""
     has_light = _has_light_mode(spec)
 
     def asset_uri(fname: str) -> str | None:
@@ -476,76 +504,196 @@ def _render_preview_body(
     if isinstance(cards, list) and cards:
         sections.append(preview_cards(cards, variant=cards_variant))
 
-    blocks = spec.get("blocks")
-    if isinstance(blocks, dict) and blocks:
-        sections.append('<div class="mf-blocks-hdr">Named mid-README blocks</div>')
-        for bid, block in blocks.items():
-            if not isinstance(block, dict):
-                continue
-            btype = block.get("type")
-            sections.append(f'<div class="mf-slot-tag">&lt;!-- markframe:block:{esc(str(bid))} --&gt;</div>')
-            if btype == "stats":
-                if resolve_variant("stats", block) == "native":
-                    sections.append(_render_preview_native_md(render_stats_native(block)))
-                else:
-                    img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
-                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
-            elif btype == "section":
-                if resolve_variant("section", block) == "native":
-                    sections.append(_render_preview_native_md(render_section_native(block)))
-                else:
-                    img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
-                    sec_anchor = resolve_section_anchor(block)
-                    prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
-                    sections.append(f'{prefix_anchor}<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
-            elif btype == "diagram":
-                sections.append(preview_diagram(block, f"diagram-{bid}.svg"))
-            elif btype == "callout":
-                if resolve_variant("callout", block) == "native":
-                    sections.append(_render_preview_native_md(render_callout_native(block)))
-                else:
-                    img = preview_img(f"callout-{bid}.svg", derive_callout_alt(block), width="100%")
-                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
-            elif btype == "table":
-                sections.append(preview_table(block, f"table-{bid}.svg"))
-            elif btype == "code":
-                sections.append(preview_code(block, f"code-{bid}.svg"))
-            elif btype == "feature":
-                if resolve_variant("feature", block) == "native":
-                    sections.append(_render_preview_native_md(render_feature_native(block)))
-                else:
-                    alt = str(block.get("alt") or block.get("title", "Featured work"))
-                    img = preview_img(f"feature-{bid}.svg", alt, width="100%")
-                    sections.append(f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>')
-            elif btype == "cards" and isinstance(block.get("cards"), list):
-                bvar = resolve_variant("cards", block)
-                sections.append(preview_cards(block["cards"], block_prefix=f"{bid}-", variant=bvar))
+    try:
+        attr_mode = resolve_attribution_mode(spec)
+    except ValueError:
+        attr_mode = "none"
 
-    footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
-    attr_raw = spec.get("attribution", True)
-    attr_enabled = (attr_raw is True) or (attr_raw in ("top", "footer"))
-    if attr_enabled:
-        footer_lines.append("<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>")
+    top_footer_lines: list[str] = [str(line) for line in (spec.get("footer_lines") or [])]
+    if attr_mode == "top":
+        top_footer_lines.append(ATTRIBUTION_LINE)
 
-    if footer_lines:
-        rendered_footer = "\n".join(f"<p>{_render_preview_footer_line(line)}</p>" for line in footer_lines)
+    if top_footer_lines:
+        rendered_footer = "\n".join(f"<p>{_render_preview_footer_line(line)}</p>" for line in top_footer_lines)
         sections.append(f'<hr/>\n<div align="center">\n{rendered_footer}\n</div>')
     elif spec.get("divider", False):
         sections.append("<hr/>")
 
-    return "\n\n".join(sections)
+    top_html = "\n\n".join(sections)
+
+    block_html_map: dict[str, str] = {}
+    blocks = spec.get("blocks")
+    if isinstance(blocks, dict) and blocks:
+        for bid, block in blocks.items():
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            b_html = ""
+            if btype == "stats":
+                if resolve_variant("stats", block) == "native":
+                    b_html = _render_preview_native_md(render_stats_native(block))
+                else:
+                    img = preview_img(f"stats-{bid}.svg", derive_stats_alt(block), width="100%")
+                    b_html = f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
+            elif btype == "section":
+                if resolve_variant("section", block) == "native":
+                    b_html = _render_preview_native_md(render_section_native(block))
+                else:
+                    img = preview_img(f"section-{bid}.svg", derive_section_alt(block), width="100%")
+                    sec_anchor = resolve_section_anchor(block)
+                    prefix_anchor = f'<a id="{sec_anchor}"></a>\n' if sec_anchor else ""
+                    b_html = f'{prefix_anchor}<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
+            elif btype == "diagram":
+                b_html = preview_diagram(block, f"diagram-{bid}.svg")
+            elif btype == "callout":
+                if resolve_variant("callout", block) == "native":
+                    b_html = _render_preview_native_md(render_callout_native(block))
+                else:
+                    img = preview_img(f"callout-{bid}.svg", derive_callout_alt(block), width="100%")
+                    b_html = f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
+            elif btype == "table":
+                b_html = preview_table(block, f"table-{bid}.svg")
+            elif btype == "code":
+                b_html = preview_code(block, f"code-{bid}.svg")
+            elif btype == "feature":
+                if resolve_variant("feature", block) == "native":
+                    b_html = _render_preview_native_md(render_feature_native(block))
+                else:
+                    alt = str(block.get("alt") or block.get("title", "Featured work"))
+                    img = preview_img(f"feature-{bid}.svg", alt, width="100%")
+                    b_html = f'<p align="center">\n  {wrap_link(img, block.get("url"))}\n</p>'
+            elif btype == "cards" and isinstance(block.get("cards"), list):
+                bvar = resolve_variant("cards", block)
+                b_html = preview_cards(block["cards"], block_prefix=f"{bid}-", variant=bvar)
+            if b_html:
+                block_html_map[str(bid)] = b_html
+
+    footer_html = ""
+    if attr_mode == "footer":
+        footer_html = f'<hr/>\n<div align="center">\n<p>{_render_preview_footer_line(ATTRIBUTION_LINE)}</p>\n</div>'
+
+    return top_html, block_html_map, footer_html
+
+
+def _render_preview_body(
+    spec: dict[str, Any],
+    svgs: dict[str, str],
+    standalone: bool,
+    version_token: str,
+) -> str:
+    """Build sanitized HTML preview sections directly from validated SVGs and spec."""
+    top_html, block_html_map, footer_html = _render_preview_parts(
+        spec, svgs, standalone=standalone, version_token=version_token
+    )
+    parts: list[str] = []
+    if top_html:
+        parts.append(top_html)
+    if block_html_map:
+        parts.append('<div class="mf-blocks-hdr">Named mid-README blocks</div>')
+        for bid, b_html in block_html_map.items():
+            parts.append(f'<div class="mf-slot-tag">&lt;!-- markframe:block:{esc(bid)} --&gt;</div>')
+            parts.append(b_html)
+    if footer_html:
+        parts.append(footer_html)
+    return "\n\n".join(parts)
+
+
+def _collect_preview_spans(
+    readme_text: str,
+    top_html: str,
+    block_html_map: dict[str, str],
+    footer_html: str,
+) -> tuple[list[tuple[int, int, str]], bool, bool]:
+    """Locate Markframe marker regions in README text outside code blocks/spans."""
+    spans: list[tuple[int, int, str]] = []
+    has_top = False
+    has_footer = False
+
+    top_markers = _scan_markdown_markers(readme_text, TOP_MARKER_RE)
+    if len(top_markers) == 2 and top_markers[0][2] == "start" and top_markers[1][2] == "end":
+        spans.append((top_markers[0][0], top_markers[1][1], top_html))
+        has_top = True
+
+    footer_markers = _scan_markdown_markers(readme_text, FOOTER_MARKER_RE)
+    if len(footer_markers) == 2 and footer_markers[0][2] == "start" and footer_markers[1][2] == "end":
+        spans.append((footer_markers[0][0], footer_markers[1][1], footer_html))
+        has_footer = True
+
+    block_markers = _scan_markdown_markers(readme_text, BLOCK_ANY_MARKER_RE)
+    open_bid: str | None = None
+    open_start = 0
+    for start, end, token, _ in block_markers:
+        if token.endswith(":start"):
+            bid = token[:-6]
+            if BLOCK_ID_RE.fullmatch(bid) and open_bid is None:
+                open_bid = bid
+                open_start = start
+        elif token.endswith(":end"):
+            bid = token[:-4]
+            if open_bid == bid:
+                repl = block_html_map.get(bid) or f'<span class="mf-missing">[unknown block: {esc(bid)}]</span>'
+                spans.append((open_start, end, repl))
+                open_bid = None
+        else:
+            bid = token
+            if BLOCK_ID_RE.fullmatch(bid) and open_bid is None:
+                repl = block_html_map.get(bid) or f'<span class="mf-missing">[unknown block: {esc(bid)}]</span>'
+                spans.append((start, end, repl))
+
+    spans.sort(key=lambda item: item[0])
+    non_overlapping: list[tuple[int, int, str]] = []
+    last_end = 0
+    for start, end, html in spans:
+        if start >= last_end:
+            non_overlapping.append((start, end, html))
+            last_end = end
+    return non_overlapping, has_top, has_footer
+
+
+def _render_preview_readme(
+    readme_text: str,
+    spec: dict[str, Any],
+    svgs: dict[str, str],
+    standalone: bool,
+    version_token: str,
+) -> str:
+    """Weave sanitized Markdown prose from README.md around live Markframe SVG modules."""
+    top_html, block_html_map, footer_html = _render_preview_parts(
+        spec, svgs, standalone=standalone, version_token=version_token
+    )
+    spans, has_top, has_footer = _collect_preview_spans(
+        readme_text, top_html, block_html_map, footer_html
+    )
+    out: list[str] = []
+    if not has_top and top_html:
+        out.append(top_html)
+    cursor = 0
+    for start, end, replacement_html in spans:
+        prose_chunk = readme_text[cursor:start]
+        if prose_chunk.strip():
+            out.append(_render_preview_native_md(prose_chunk))
+        if replacement_html:
+            out.append(replacement_html)
+        cursor = end
+    tail = readme_text[cursor:]
+    if tail.strip():
+        out.append(_render_preview_native_md(tail))
+    if not has_footer and footer_html:
+        out.append(footer_html)
+    return "\n\n".join(out)
 
 
 def build_preview_html(
     spec_path: Path,
     standalone: bool = False,
     version_token: str = "0",
+    readme_path: Path | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Build a GitHub-styled HTML preview page and validated in-memory SVG map."""
     safe_svgs: dict[str, str] = {}
     diagnostics: list[str] = []
     body_html = ""
-    title_label = spec_path.name
+    title_label = f"{spec_path.name} + {readme_path.name}" if readme_path is not None else spec_path.name
     has_light = False
 
     try:
@@ -565,7 +713,17 @@ def build_preview_html(
             except ValueError as exc:
                 diagnostics.append(str(exc))
 
-        body_html = _render_preview_body(spec, safe_svgs, standalone=standalone, version_token=version_token)
+        if readme_path is not None:
+            if not readme_path.is_file():
+                diagnostics.append(f"README file not found: {readme_path}")
+                body_html = _render_preview_body(spec, safe_svgs, standalone=standalone, version_token=version_token)
+            else:
+                readme_text = readme_path.read_text(encoding="utf-8")
+                body_html = _render_preview_readme(
+                    readme_text, spec, safe_svgs, standalone=standalone, version_token=version_token
+                )
+        else:
+            body_html = _render_preview_body(spec, safe_svgs, standalone=standalone, version_token=version_token)
     except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError, OSError) as exc:
         diagnostics.append(f"{type(exc).__name__}: {exc}")
 
@@ -712,17 +870,23 @@ def handle_preview_request(
     raw_path: str,
     cache: dict[str, Any],
     cache_lock: threading.Lock,
+    readme_path: Path | None = None,
 ) -> tuple[int, dict[str, str], bytes]:
     """Handle a preview HTTP GET request cleanly (testable without sockets)."""
     parsed = urlparse(raw_path)
-    version = _watch_fingerprint(_spec_watch_paths(spec_path))
+    version = _watch_fingerprint(_spec_watch_paths(spec_path, readme_path=readme_path))
     if parsed.path == "/api/version":
         payload = json.dumps({"version": version}).encode("utf-8")
         return 200, {"Content-Type": "application/json", "Cache-Control": "no-store"}, payload
 
     with cache_lock:
         if cache.get("version") != version:
-            html_doc, svgs = build_preview_html(spec_path, standalone=False, version_token=version)
+            html_doc, svgs = build_preview_html(
+                spec_path,
+                standalone=False,
+                version_token=version,
+                readme_path=readme_path,
+            )
             cache["version"] = version
             cache["html"] = html_doc
             cache["svgs"] = svgs
@@ -757,7 +921,12 @@ def handle_preview_request(
     return 404, {"Content-Type": "text/plain; charset=utf-8"}, b"not found"
 
 
-def create_preview_server(spec_path: Path, host: str = "127.0.0.1", port: int = 4173) -> ThreadingHTTPServer:
+def create_preview_server(
+    spec_path: Path,
+    host: str = "127.0.0.1",
+    port: int = 4173,
+    readme_path: Path | None = None,
+) -> ThreadingHTTPServer:
     """Create a cached, sandboxed loopback HTTP preview server for a spec."""
     cache: dict[str, Any] = {"version": None, "html": "", "svgs": {}}
     cache_lock = threading.Lock()
@@ -770,7 +939,9 @@ def create_preview_server(spec_path: Path, host: str = "127.0.0.1", port: int = 
             return
 
         def do_GET(self) -> None:  # noqa: N802
-            status, headers, payload = handle_preview_request(spec_path, self.path, cache, cache_lock)
+            status, headers, payload = handle_preview_request(
+                spec_path, self.path, cache, cache_lock, readme_path=readme_path
+            )
             self.send_response(status)
             for key, val in headers.items():
                 self.send_header(key, val)

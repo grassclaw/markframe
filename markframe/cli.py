@@ -172,6 +172,8 @@ from markframe.preview import (
     _render_preview_footer_line,
     _render_preview_inline_md,
     _render_preview_native_md,
+    _render_preview_parts,
+    _render_preview_readme,
     _spec_watch_paths,
     _split_gfm_row,
     _watch_fingerprint,
@@ -379,6 +381,11 @@ def cmd_preview(argv: list[str]) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1).")
     parser.add_argument("--port", type=int, default=4173, help="TCP port to listen on (default: 4173).")
     parser.add_argument(
+        "--readme",
+        default=None,
+        help="Optional README.md path to weave live Markframe modules into full Markdown prose.",
+    )
+    parser.add_argument(
         "--export-html",
         default=None,
         help="Write a self-contained HTML preview snapshot to this path and exit instead of serving.",
@@ -389,16 +396,20 @@ def cmd_preview(argv: list[str]) -> int:
     if not spec_path.is_file():
         print(f"error: spec file not found: {spec_path}", file=sys.stderr)
         return 2
+    readme_path = Path(args.readme) if args.readme else None
+    if readme_path is not None and not readme_path.is_file():
+        print(f"error: README file not found: {readme_path}", file=sys.stderr)
+        return 2
 
     if args.export_html:
-        html_doc, _ = build_preview_html(spec_path, standalone=True)
+        html_doc, _ = build_preview_html(spec_path, standalone=True, readme_path=readme_path)
         dest = Path(args.export_html)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(html_doc, encoding="utf-8")
         print(f"wrote preview snapshot to {dest}")
         return 0
 
-    server = create_preview_server(spec_path, host=args.host, port=args.port)
+    server = create_preview_server(spec_path, host=args.host, port=args.port, readme_path=readme_path)
     print(f"markframe preview listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
     try:
         server.serve_forever()
