@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="262" viewBox="0 0 860 262" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="261" rx="10" fill="#faf8f5" stroke="#ddd6c8" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#18181b" stroke-opacity="0.55" stroke-width="1.25"/>
+    <rect x="0" y="0" width="184" height="2.5" fill="#0284c7"/>
+    <line x1="202" y1="16" x2="202" y2="224.0" stroke="#ddd6c8" stroke-width="1"/>
+    <text x="0" y="24.0" fill="#0284c7" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.1">§ 01  AGENT SKILL</text>
+    <text x="0" y="50.0" fill="#18181b" font-family="Georgia, 'Times New Roman', serif" font-size="21" font-weight="700">Agent Skill</text>
+    <text x="0" y="77.0" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Standard SKILL.md format for</text>
+    <text x="0" y="93.5" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Claude Code, Cursor, Codex, and</text>
+    <text x="0" y="110.0" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Antigravity.</text>
+    <rect x="0.5" y="135.0" width="175" height="62" rx="7" fill="#f4f1ea" stroke="#ddd6c8"/>
+    <text x="12" y="152.5" fill="#0d9488" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="0.8">ENFORCED BY CLI</text>
+    <text x="12" y="168.5" fill="#52525b" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">--check · --verify</text>
+    <text x="12" y="182.5" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5">zero external deps</text>
+    <text x="226" y="26.0" fill="#18181b" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="700">Encode restraint, pixel bounds, and safe SVG rules once.</text>
+    <text x="226" y="52.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">Clone this repository into your agent's skills directory, then ask your agent to frame any profile or</text>
+    <text x="226" y="71.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">project README cleanly.</text>
+    <line x1="226" y1="94.0" x2="820" y2="94.0" stroke="#ddd6c8" stroke-opacity="0.7"/>
+    <circle cx="231.0" cy="114.0" r="3" fill="#0284c7"/>
+    <text x="244.0" y="118.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Layout restraint</text>
+    <text x="354.8" y="118.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">— Solid headlines, thin accent hairlines, zero shields.io badge soup.</text>
+    <circle cx="231.0" cy="142.0" r="3" fill="#0d9488"/>
+    <text x="244.0" y="146.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Pixel bounds</text>
+    <text x="354.8" y="146.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">— Cross-platform glyph widths enforced in --check so text never clips.</text>
+    <circle cx="231.0" cy="170.0" r="3" fill="#2563eb"/>
+    <text x="244.0" y="174.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Grid alignment</text>
+    <text x="354.8" y="174.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">— 48.8% + &amp;nbsp; card pairing keeps 2-column grids aligned on desktop.</text>
+    <circle cx="231.0" cy="198.0" r="3" fill="#7c3aed"/>
+    <text x="244.0" y="202.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Safe XML gate</text>
+    <text x="354.8" y="202.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">— Blocks scripts, foreignObject, event handlers, and remote imports.</text>
+  </g>
+</svg>

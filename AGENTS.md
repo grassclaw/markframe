@@ -20,7 +20,7 @@ Markframe exists to express a project's **existing** identity cleanly in GitHub 
 ## 3. Structure, Headings, and Verification
 
 - **Preserve the maintainer's prose and links.** Use `--update-readme`, named `<!-- markframe:block:<id> -->` slots, and `"attribution": "footer"` (`<!-- markframe:footer:start/end -->`) instead of rewriting a repository's documentation. Use `markframe init <repo> --full` to scaffold H2 monograph headings and compact booktabs tables cleanly. Never invent benchmarks, metrics, or claims not verified in the repository.
-- **Use semantic heading hierarchy.** Use `section` blocks with `"level": 1 | 2 | 3` (`monograph`, `ledger`, `strip`, or `native`) and `"anchor": "<slug>"` so nav pills jump directly to styled headings and pass `--check-links`.
+- **Use semantic heading hierarchy and editorial body modules.** Use `section` blocks (`monograph`, `split`, `kicker`, `inline`, `ledger`, `strip`, or `native`) with `"level": 1 | 2 | 3`, optional `"lead"`, and `"anchor": "<slug>"` so nav pills jump directly to styled headings and pass `--check-links` (prefer `"variant": "inline"` when keeping native GitHub TOC and `Cmd+F` searchability on real `##` headings). Use `prose` (`marginalia`, `editorial`) and `list` (`grid`, `ruled`) with optional `"copy_fallback": true` to replace dense stock bullet walls while keeping long copy and multi-link paragraphs in real Markdown.
 - **Preview and verify every change before finishing:**
   - Full-page preview: `markframe preview <spec.json> --readme README.md [--export-html preview.html]`
   - Target repo: `markframe <spec.json> -o <out> --asset-prefix <prefix> --update-readme README.md --check --clean --check-links --check-contrast --warn-mobile` and `--verify --check-links --check-contrast`.

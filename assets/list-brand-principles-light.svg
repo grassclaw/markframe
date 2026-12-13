@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="206" viewBox="0 0 860 206" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="205" rx="10" fill="#faf8f5" stroke="#ddd6c8" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <line x1="0" y1="0.5" x2="398" y2="0.5" stroke="#ddd6c8" stroke-width="1"/>
+    <rect x="0" y="0.0" width="24" height="2" fill="#0284c7"/>
+    <text x="0" y="24.0" fill="#0284c7" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">01</text>
+    <text x="28" y="24.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Auto Brand Discovery</text>
+    <rect x="342.5" y="10.5" width="55" height="19" rx="4" fill="#efeae0" stroke="#c8bfb0" stroke-opacity="0.75"/>
+    <text x="370.0" y="23.0" text-anchor="middle" fill="#0284c7" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">init</text>
+    <text x="28" y="46.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Finds local SVG marks, brand/theme.json, CSS tokens, and</text>
+    <text x="28" y="64.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">exact readme.md casing.</text>
+    <line x1="422" y1="0.5" x2="820" y2="0.5" stroke="#ddd6c8" stroke-width="1"/>
+    <rect x="422" y="0.0" width="24" height="2" fill="#0d9488"/>
+    <text x="422" y="24.0" fill="#0d9488" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">02</text>
+    <text x="450" y="24.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">CSS &amp; SVG Theme Extract</text>
+    <rect x="743.5" y="10.5" width="76" height="19" rx="4" fill="#efeae0" stroke="#c8bfb0" stroke-opacity="0.75"/>
+    <text x="781.5" y="23.0" text-anchor="middle" fill="#0d9488" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">--from-svg</text>
+    <text x="450" y="46.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Extracts hue-matched dark and light tokens from CSS</text>
+    <text x="450" y="64.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">stylesheets or owned logos.</text>
+    <line x1="0" y1="90.5" x2="398" y2="90.5" stroke="#ddd6c8" stroke-width="1"/>
+    <rect x="0" y="90.0" width="24" height="2" fill="#2563eb"/>
+    <text x="0" y="114.0" fill="#2563eb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">03</text>
+    <text x="28" y="114.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">WCAG AA Contrast Gate</text>
+    <rect x="286.5" y="100.5" width="111" height="19" rx="4" fill="#efeae0" stroke="#c8bfb0" stroke-opacity="0.75"/>
+    <text x="342.0" y="113.0" text-anchor="middle" fill="#2563eb" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">--check-contrast</text>
+    <text x="28" y="136.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Audits dark and light pairs at &gt;= 4.5:1 and auto-adjusts failing</text>
+    <text x="28" y="154.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">hues safely.</text>
+    <line x1="422" y1="90.5" x2="820" y2="90.5" stroke="#ddd6c8" stroke-width="1"/>
+    <rect x="422" y="90.0" width="24" height="2" fill="#7c3aed"/>
+    <text x="422" y="114.0" fill="#7c3aed" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">04</text>
+    <text x="450" y="114.0" fill="#18181b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Trademark Guardrails</text>
+    <rect x="749.5" y="100.5" width="70" height="19" rx="4" fill="#efeae0" stroke="#c8bfb0" stroke-opacity="0.75"/>
+    <text x="784.5" y="113.0" text-anchor="middle" fill="#7c3aed" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">AGENTS.md</text>
+    <text x="450" y="136.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Embeds only owned SVGs; uses clean hero.wordmark lockups</text>
+    <text x="450" y="154.0" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">for third-party repos.</text>
+  </g>
+</svg>

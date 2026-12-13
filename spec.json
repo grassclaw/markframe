@@ -107,6 +107,42 @@
     }
   ],
   "blocks": {
+    "agent-skill": {
+      "type": "prose",
+      "variant": "marginalia",
+      "anchor": "agent-skill",
+      "index": "§ 01",
+      "eyebrow": "Agent Skill",
+      "title": "Agent Skill",
+      "note": "Standard SKILL.md format for Claude Code, Cursor, Codex, and Antigravity.",
+      "badge": {
+        "label": "Enforced by CLI",
+        "value": "--check · --verify",
+        "detail": "zero external deps",
+        "accent": "teal"
+      },
+      "lead": "Encode restraint, pixel bounds, and safe SVG rules once.",
+      "body": "Clone this repository into your agent's skills directory, then ask your agent to frame any profile or project README cleanly.",
+      "points": [
+        { "label": "Layout restraint", "text": "Solid headlines, thin accent hairlines, zero shields.io badge soup.", "accent": "cyan" },
+        { "label": "Pixel bounds", "text": "Cross-platform glyph widths enforced in --check so text never clips.", "accent": "teal" },
+        { "label": "Grid alignment", "text": "48.8% + &nbsp; card pairing keeps 2-column grids aligned on desktop.", "accent": "blue" },
+        { "label": "Safe XML gate", "text": "Blocks scripts, foreignObject, event handlers, and remote imports.", "accent": "violet" }
+      ],
+      "url": "./SKILL.md",
+      "copy_fallback": true
+    },
+    "sec-body-modules": {
+      "type": "section",
+      "variant": "split",
+      "level": 2,
+      "index": "02",
+      "eyebrow": "Component Registry",
+      "title": "Body Modules",
+      "anchor": "body-modules",
+      "lead": "Every component supports variant='native' (pure GFM, zero SVGs) alongside dark + light SVG variants spliced via named block slots.",
+      "accent": "blue"
+    },
     "modules-table": {
       "type": "table",
       "variant": "booktabs",
@@ -119,11 +155,13 @@
       ],
       "rows": [
         ["table", "Booktabs, spec sheet & benchmark matrix", "booktabs, spec, matrix, native", { "text": "verified", "accent": "teal" }],
-        ["code", "Monograph listing, quiet terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
-        ["stats", "Editorial monograph KPIs, ticker & recessed tiles", "monograph, ticker, tiles, boxed, native", { "text": "verified", "accent": "teal" }],
-        ["section", "Monograph rule, inline ledger & recessed strip", "monograph, ledger, strip, boxed, native", { "text": "verified", "accent": "teal" }],
-        ["diagram", "Schematic flow, layer stack, auto router & Mermaid", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
-        ["callout", "Quiet rule, monograph rail, notice & GFM alert", "rule, monograph, notice, boxed, native", { "text": "verified", "accent": "teal" }]
+        ["code", "Monograph listing, terminal, diff & split", "listing, terminal, diff, split, native", { "text": "verified", "accent": "teal" }],
+        ["prose", "Tufte marginalia spread & editorial text", "marginalia, editorial, native", { "text": "verified", "accent": "teal" }],
+        ["list", "Swiss 2x2 spec grid & ruled rows", "grid, ruled, native", { "text": "verified", "accent": "teal" }],
+        ["stats", "Editorial monograph KPIs, ticker & tiles", "monograph, ticker, tiles, boxed, native", { "text": "verified", "accent": "teal" }],
+        ["section", "Monograph, split, kicker & inline badge", "monograph..inline, boxed, native", { "text": "verified", "accent": "teal" }],
+        ["diagram", "Schematic flow, layer stack & Mermaid", "schematic, layers, boxed, auto, native", { "text": "verified", "accent": "teal" }],
+        ["callout", "Quiet rule, monograph rail & GFM alert", "rule, monograph, notice, boxed, native", { "text": "verified", "accent": "teal" }]
       ]
     },
     "pipeline": {
@@ -168,9 +206,19 @@
       "variant": "rule",
       "kind": "tip",
       "title": "Frame entire READMEs without breaking hand-written Markdown",
-      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice tables, code blocks, stats strips, section dividers, diagrams, or callouts while keeping prose untouched.",
+      "lines": "Drop <!-- markframe:block:<id> --> anywhere in README.md to splice tables, prose, lists, code blocks, stats, sections, diagrams, or callouts while keeping prose untouched.",
       "cta": "SEE EXAMPLE ↗",
       "url": "./examples/full-page/spec.json"
+    },
+    "sec-quick-start": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "03",
+      "eyebrow": "Zero Dependencies",
+      "meta": "Python 3.9+",
+      "title": "Quick Start",
+      "accent": "teal"
     },
     "quickstart-cli": {
       "type": "code",
@@ -182,14 +230,103 @@
       "copy_fallback": true,
       "entries": [
         { "kind": "cmd", "text": "pip install git+https://github.com/grassclaw/markframe.git", "note": "or python3 -m markframe" },
-        { "kind": "cmd", "text": "markframe init /path/to/repo --render", "note": "zero-AI scaffold" },
-        { "kind": "cmd", "text": "markframe preview spec.json", "note": "live dark/light" },
+        { "kind": "cmd", "text": "markframe init /path/to/repo --full --render", "note": "zero-AI scaffold" },
+        { "kind": "cmd", "text": "markframe preview spec.json --readme README.md", "note": "live dark/light" },
         { "kind": "sep" },
         { "kind": "cmd", "text": "markframe spec.json -o ./assets --update-readme README.md --check --clean" },
         { "kind": "out", "marker": "✓", "accent": "teal", "text": "rendered SVG module(s) into ./assets & synced README.md" },
         { "kind": "cmd", "text": "markframe spec.json -o ./assets --update-readme README.md --verify --check-links" },
         { "kind": "out", "marker": "✓", "accent": "teal", "text": "verified assets matches spec.json (0 drift, 0 broken links)" }
       ]
+    },
+    "sec-github-action": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "04",
+      "eyebrow": "Fail-Closed CI",
+      "title": "GitHub Action",
+      "accent": "blue"
+    },
+    "sec-brand-fidelity": {
+      "type": "section",
+      "variant": "kicker",
+      "level": 2,
+      "index": "05",
+      "eyebrow": "Brand Fidelity",
+      "title": "Brand Fidelity & AI Authoring",
+      "meta": "AGENTS.md ↗",
+      "anchor": "brand-fidelity-ai-authoring",
+      "lead": "Style every repository according to its real brand identity — never invent arbitrary palettes.",
+      "url": "./AGENTS.md",
+      "accent": "cyan"
+    },
+    "brand-principles": {
+      "type": "list",
+      "variant": "grid",
+      "copy_fallback": true,
+      "items": [
+        {
+          "title": "Auto Brand Discovery",
+          "text": "Finds local SVG marks, brand/theme.json, CSS tokens, and exact readme.md casing.",
+          "tag": "init",
+          "accent": "cyan"
+        },
+        {
+          "title": "CSS & SVG Theme Extract",
+          "text": "Extracts hue-matched dark and light tokens from CSS stylesheets or owned logos.",
+          "tag": "--from-svg",
+          "accent": "teal"
+        },
+        {
+          "title": "WCAG AA Contrast Gate",
+          "text": "Audits dark and light pairs at >= 4.5:1 and auto-adjusts failing hues safely.",
+          "tag": "--check-contrast",
+          "accent": "blue"
+        },
+        {
+          "title": "Trademark Guardrails",
+          "text": "Embeds only owned SVGs; uses clean hero.wordmark lockups for third-party repos.",
+          "tag": "AGENTS.md",
+          "accent": "violet"
+        }
+      ]
+    },
+    "sec-showcase": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "06",
+      "eyebrow": "Before & After",
+      "title": "Showcase",
+      "accent": "amber"
+    },
+    "sec-preview": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "07",
+      "eyebrow": "Local Authoring",
+      "title": "Viewing in Cursor & VS Code",
+      "accent": "cyan"
+    },
+    "sec-palettes": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "08",
+      "eyebrow": "Built-In Themes",
+      "title": "Palettes",
+      "accent": "violet"
+    },
+    "sec-gate": {
+      "type": "section",
+      "variant": "inline",
+      "level": 2,
+      "index": "09",
+      "eyebrow": "Zero-Drift Verification",
+      "title": "Safety & Verification Gate",
+      "accent": "teal"
     }
   },
   "attribution": false,
