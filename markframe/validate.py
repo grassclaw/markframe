@@ -554,7 +554,19 @@ def validate_layout(spec: dict[str, Any]) -> list[str]:
                 errors.append(f"hero.url uses disallowed URL scheme: {hero['url']!r}")
             if hero_variant != "native":
                 hero_wrap = bool(hero.get("auto_wrap", auto_wrap))
-                has_mark = bool(hero.get("mark"))
+                mark_obj = hero.get("mark")
+                if mark_obj is not None and not isinstance(mark_obj, dict):
+                    errors.append("hero.mark must be an object")
+                elif isinstance(mark_obj, dict):
+                    if "light_svg_file" in mark_obj and (
+                        not isinstance(mark_obj["light_svg_file"], str) or not mark_obj["light_svg_file"].strip()
+                    ):
+                        errors.append("hero.mark.light_svg_file must be a non-empty path string")
+                    for cfield in ("light_fill", "light_tile_from", "light_tile_to", "light_tile_border"):
+                        cval = mark_obj.get(cfield)
+                        if cval is not None and not isinstance(cval, str):
+                            errors.append(f"hero.mark.{cfield} must be a color token string")
+                has_mark = bool(mark_obj)
                 raw_wm = hero.get("wordmark")
                 raw_eb = hero.get("eyebrow")
                 if raw_wm is not None and not isinstance(raw_wm, str):

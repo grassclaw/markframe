@@ -146,20 +146,27 @@ def _deep_merge_spec(
 
 
 def _resolve_relative_mark_paths(spec: dict[str, Any], source_dir: Path) -> dict[str, Any]:
-    """Pin relative hero.mark.svg_file paths to their declaring file's directory."""
+    """Pin relative hero.mark.svg_file and light_svg_file paths to their declaring file's directory."""
     hero = spec.get("hero")
     if not isinstance(hero, dict):
         return spec
     mark = hero.get("mark")
-    if not isinstance(mark, dict) or not mark.get("svg_file"):
+    if not isinstance(mark, dict):
         return spec
-    svg_file = Path(str(mark["svg_file"]))
-    if svg_file.is_absolute():
+    changed = False
+    updated_mark = dict(mark)
+    for key in ("svg_file", "light_svg_file"):
+        raw = mark.get(key)
+        if not raw:
+            continue
+        svg_file = Path(str(raw))
+        if not svg_file.is_absolute():
+            updated_mark[key] = str((source_dir / svg_file).resolve())
+            changed = True
+    if not changed:
         return spec
     updated = dict(spec)
     updated_hero = dict(hero)
-    updated_mark = dict(mark)
-    updated_mark["svg_file"] = str((source_dir / svg_file).resolve())
     updated_hero["mark"] = updated_mark
     updated["hero"] = updated_hero
     return updated

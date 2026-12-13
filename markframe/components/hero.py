@@ -26,6 +26,7 @@ def render_hero(
     p: dict[str, str],
     base_dir: Path | None = None,
     auto_wrap: bool = False,
+    is_light: bool = False,
 ) -> str:
     for field in ("wordmark", "eyebrow"):
         val = hero.get(field)
@@ -71,9 +72,20 @@ def render_hero(
     mark_defs = ""
     header_svg = ""
     if has_mark:
-        tile_from = color_of(p, mark.get("tile_from"), "border_light")
-        tile_to = color_of(p, mark.get("tile_to"), "subcard")
-        tile_border = color_of(p, mark.get("tile_border"), "border_light")
+        tile_from = color_of(
+            p, (mark.get("light_tile_from") if is_light else None) or mark.get("tile_from"), "border_light"
+        )
+        tile_to = color_of(
+            p, (mark.get("light_tile_to") if is_light else None) or mark.get("tile_to"), "subcard"
+        )
+        tile_border = color_of(
+            p, (mark.get("light_tile_border") if is_light else None) or mark.get("tile_border"), "border_light"
+        )
+        effective_mark = (
+            {**mark, "svg_file": mark["light_svg_file"]}
+            if (is_light and mark.get("light_svg_file"))
+            else mark
+        )
         tile_sheen = mark.get("tile_sheen")
         sheen_dur = str(mark.get("tile_sheen_dur", "7.5s"))
         if not re.fullmatch(r"\d+(?:\.\d+)?s", sheen_dur):
@@ -109,7 +121,7 @@ def render_hero(
             )
 
         if mark.get("preserve_colors"):
-            view_box, inner_svg = load_mark_artwork(mark, base_dir=base_dir)
+            view_box, inner_svg = load_mark_artwork(effective_mark, base_dir=base_dir)
             if full_bleed:
                 ix, iy, iw, ih = 36, 22, 40, 42
             else:
@@ -127,8 +139,10 @@ def render_hero(
                 f'stroke="{tile_border}" stroke-opacity="0.85" stroke-width="1"/>\n'
             )
         else:
-            view_box, mark_paths = load_mark_geometry(mark, base_dir=base_dir)
-            mark_fill = color_of(p, mark.get("fill"), "fg")
+            view_box, mark_paths = load_mark_geometry(effective_mark, base_dir=base_dir)
+            mark_fill = color_of(
+                p, (mark.get("light_fill") if is_light else None) or mark.get("fill"), "fg"
+            )
             path_tags = "\n".join(
                 f'        <path fill="{mark_fill}"'
                 + (f' fill-rule="{rule}"' if rule else "")

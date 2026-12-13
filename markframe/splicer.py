@@ -619,6 +619,28 @@ def _has_light_mode(spec: dict[str, Any]) -> bool:
     return bool(spec.get("light_palette") or spec.get("light_palette_overrides"))
 
 
+def _protected_mark_paths(spec: dict[str, Any], base_dir: Path | None) -> set[Path]:
+    hero = spec.get("hero")
+    if not isinstance(hero, dict):
+        return set()
+    mark = hero.get("mark")
+    if not isinstance(mark, dict):
+        return set()
+    protected: set[Path] = set()
+    for key in ("svg_file", "light_svg_file"):
+        raw = mark.get(key)
+        if not raw:
+            continue
+        src = Path(str(raw))
+        if not src.is_absolute() and base_dir is not None:
+            src = base_dir / src
+        try:
+            protected.add(src.resolve())
+        except OSError:
+            pass
+    return protected
+
+
 def _protected_mark_path(spec: dict[str, Any], base_dir: Path | None) -> Path | None:
     hero = spec.get("hero")
     if not isinstance(hero, dict):
@@ -635,14 +657,19 @@ def _protected_mark_path(spec: dict[str, Any], base_dir: Path | None) -> Path | 
         return None
 
 
-def _is_orphan_candidate(path: Path, svgs: dict[str, str], protected_mark: Path | None) -> bool:
+def _is_orphan_candidate(
+    path: Path,
+    svgs: dict[str, str],
+    protected_mark: Path | set[Path] | None,
+) -> bool:
     if path.is_symlink() or not path.is_file():
         return False
     if not is_managed_svg_name(path.name) or path.name in svgs:
         return False
     if protected_mark is not None:
+        protected_set = protected_mark if isinstance(protected_mark, set) else {protected_mark}
         try:
-            if path.resolve() == protected_mark:
+            if path.resolve() in protected_set:
                 return False
         except OSError:
             pass
@@ -699,8 +726,8 @@ def _render_bundle_full(
         if resolve_variant("hero", hero) != "native":
             emit_pair(
                 "hero.svg",
-                render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap),
-                lambda lp: render_hero(hero, lp, base_dir=base_dir, auto_wrap=auto_wrap),
+                render_hero(hero, palette, base_dir=base_dir, auto_wrap=auto_wrap, is_light=False),
+                lambda lp: render_hero(hero, lp, base_dir=base_dir, auto_wrap=auto_wrap, is_light=True),
             )
 
     nav_files: list[tuple[dict[str, Any], str]] = []
@@ -977,7 +1004,7 @@ def verify_from_spec(
         if contrast_errors:
             joined = "\n  - ".join(contrast_errors)
             raise ValueError(f"contrast check failed:\n  - {joined}")
-    protected_mark = _protected_mark_path(spec, base_dir)
+    protected_marks = _protected_mark_paths(spec, base_dir)
     drifts: list[str] = []
 
     for fname, expected in svgs.items():
@@ -989,7 +1016,7 @@ def verify_from_spec(
 
     if out_dir.is_dir():
         for existing in sorted(out_dir.iterdir()):
-            if _is_orphan_candidate(existing, svgs, protected_mark):
+            if _is_orphan_candidate(existing, svgs, protected_marks):
                 drifts.append(f"orphaned SVG: {existing}")
 
     footer_block = render_footer_block(spec)
@@ -1079,9 +1106,9 @@ def build_from_spec(
         written.append(dest)
 
     if clean:
-        protected_mark = _protected_mark_path(spec, base_dir)
+        protected_marks = _protected_mark_paths(spec, base_dir)
         for existing in sorted(out_dir.iterdir()):
-            if _is_orphan_candidate(existing, svgs, protected_mark):
+            if _is_orphan_candidate(existing, svgs, protected_marks):
                 existing.unlink()
 
     if readme_path is not None and final_readme is not None:

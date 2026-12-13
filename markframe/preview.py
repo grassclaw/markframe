@@ -48,12 +48,13 @@ def _spec_watch_paths(spec_path: Path) -> list[Path]:
         paths = list(deps)
         hero = spec.get("hero")
         if isinstance(hero, dict) and isinstance(hero.get("mark"), dict):
-            svg_file = hero["mark"].get("svg_file")
-            if svg_file:
-                p = Path(str(svg_file))
-                if not p.is_absolute():
-                    p = (spec_path.resolve().parent / p).resolve()
-                paths.append(p)
+            for key in ("svg_file", "light_svg_file"):
+                svg_file = hero["mark"].get(key)
+                if svg_file:
+                    p = Path(str(svg_file))
+                    if not p.is_absolute():
+                        p = (spec_path.resolve().parent / p).resolve()
+                    paths.append(p)
     except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError, OSError):
         pass
     return paths
