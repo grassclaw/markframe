@@ -12,11 +12,15 @@ from typing import Any
 from markframe.components.section import validate_section_layout
 from markframe.components.table import validate_table_layout
 from markframe.metrics import (
+    BLOCK_ANY_MARKER_RE,
     BLOCK_ID_RE,
+    FOOTER_MARKER_RE,
     README_END_MARKER,
     README_FOOTER_END_MARKER,
     README_FOOTER_START_MARKER,
     README_START_MARKER,
+    TOP_MARKER_RE,
+    _scan_markdown_markers,
     _strip_inline_code_spans,
     chip_width,
     github_heading_slug,
@@ -27,7 +31,7 @@ from markframe.metrics import (
     slugify,
     wrap_text_lines,
 )
-from markframe.palettes import PALETTES, _is_light_preset, load_spec, resolve_palette
+from markframe.palettes import PALETTES, _is_light_preset, has_light_mode, load_spec, resolve_palette
 from markframe.theme import (
     _extract_svg_brand_colors,
     extract_dual_palette_from_css,
@@ -45,12 +49,31 @@ from markframe.validate import (
 )
 
 def _strip_markdown_inline(text: str) -> str:
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"`([^`]*)`", r"\1", text)
-    text = re.sub(r"<[^>]+>", "", text)
-    text = re.sub(r"[*_~]+", "", text)
-    return " ".join(text.split()).strip()
+    """Strip inline Markdown formatting while preserving literal code-span content and snake_case."""
+    code_stash: list[str] = []
+    sentinel = "\x00MFCODE"
+    while sentinel in text:
+        sentinel += "_"
+
+    def _stash_code(m: re.Match[str]) -> str:
+        inner = m.group(2)
+        if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
+            inner = inner[1:-1]
+        idx = len(code_stash)
+        code_stash.append(inner)
+        return f"{sentinel}{idx}\x00"
+
+    # Protect CommonMark code spans before stripping Markdown syntax outside code.
+    work = re.sub(r"(`+)((?:(?!\1).)+)\1", _stash_code, text)
+    work = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", work)
+    work = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", work)
+    work = re.sub(r"<[^>]+>", "", work)
+    work = re.sub(r"~~([^~]+?)~~", r"\1", work)
+    work = re.sub(r"(?<!\w)_{1,2}([^_]+?)_{1,2}(?!\w)", r"\1", work)
+    work = re.sub(r"\*{1,2}([^*]+?)\*{1,2}", r"\1", work)
+    if code_stash:
+        work = re.sub(re.escape(sentinel) + r"(\d+)\x00", lambda m: code_stash[int(m.group(1))], work)
+    return " ".join(work.split()).strip()
 
 
 def _fit_single_line(
@@ -120,14 +143,7 @@ def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, 
     if not readme_path.is_file():
         return "", "", []
     text = readme_path.read_text(encoding="utf-8", errors="ignore")
-    start_idx = text.find(README_START_MARKER)
-    end_idx = text.find(README_END_MARKER)
-    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
-        text = text[:start_idx] + text[end_idx + len(README_END_MARKER) :]
-    f_start = text.find(README_FOOTER_START_MARKER)
-    f_end = text.find(README_FOOTER_END_MARKER)
-    if f_start != -1 and f_end != -1 and f_end > f_start:
-        text = text[:f_start] + text[f_end + len(README_FOOTER_END_MARKER) :]
+    excluded_lines, _ = _markframe_excluded_lines(text)
 
     h1 = ""
     h2s: list[tuple[str, str]] = []
@@ -135,21 +151,52 @@ def _parse_readme_summary(readme_path: Path) -> tuple[str, str, list[tuple[str, 
     para_lines: list[str] = []
     fence_char = ""
     fence_len = 0
+    prev_blank = True
+    in_indented_code = False
     found_para = False
 
-    for raw_line in text.splitlines():
-        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
-        if m_fence:
-            marker = m_fence.group(1)
-            if not fence_char:
-                fence_char, fence_len = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
+    for idx, raw_line in enumerate(text.splitlines()):
+        if idx in excluded_lines:
+            if para_lines:
+                found_para = True
+            prev_blank = True
+            in_indented_code = False
+            continue
+        if fence_char:
+            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+            if (
+                m_close
+                and m_close.group(1)[0] == fence_char
+                and len(m_close.group(1)) >= fence_len
+                and raw_line[m_close.end() :].strip() == ""
+            ):
                 fence_char, fence_len = "", 0
+                prev_blank = False
+            continue
+        if not raw_line.strip():
+            if para_lines:
+                found_para = True
+            prev_blank = True
+            continue
+        if (prev_blank or in_indented_code) and (raw_line.startswith("    ") or raw_line.startswith("\t")):
+            in_indented_code = True
+            prev_blank = False
             if para_lines:
                 found_para = True
             continue
-        if fence_char:
-            continue
+        in_indented_code = False
+
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+        if m_fence:
+            marker = m_fence.group(1)
+            tail = raw_line[m_fence.end() :]
+            if not (marker[0] == "`" and "`" in tail):
+                fence_char, fence_len = marker[0], len(marker)
+                prev_blank = False
+                if para_lines:
+                    found_para = True
+                continue
+        prev_blank = False
         m_any_h = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", raw_line)
         if m_any_h:
             hashes, raw_heading = m_any_h.group(1), m_any_h.group(2)
@@ -421,14 +468,20 @@ def find_readme_file(repo_dir: Path) -> Path | None:
     """Locate the repository README file while preserving exact on-disk filename casing.
 
     Important on case-insensitive filesystems (macOS APFS) where checking
-    ``repo_dir / 'README.md'`` matches a git-tracked ``readme.md``.
+    ``repo_dir / 'README.md'`` matches a git-tracked ``readme.md``. Rejects symlinks
+    escaping ``repo_dir``.
     """
     if not repo_dir.is_dir():
         return None
+    resolved_repo = repo_dir.resolve()
     matches: list[Path] = []
     try:
         for entry in repo_dir.iterdir():
-            if entry.is_file() and entry.name.lower() in ("readme.md", "readme.markdown"):
+            if (
+                entry.is_file()
+                and entry.name.lower() in ("readme.md", "readme.markdown")
+                and _is_within_dir(entry, resolved_repo)
+            ):
                 matches.append(entry)
     except OSError:
         return None
@@ -446,6 +499,66 @@ def find_readme_file(repo_dir: Path) -> Path | None:
 
     matches.sort(key=_rank)
     return matches[0]
+
+
+def _markframe_excluded_lines(text: str) -> tuple[set[int], set[str]]:
+    """Compute (excluded_line_indices, existing_block_ids) using the canonical Markdown marker scanner."""
+    raw_lines = text.splitlines(keepends=True)
+    line_starts: list[int] = []
+    pos = 0
+    for ln in raw_lines:
+        line_starts.append(pos)
+        pos += len(ln)
+
+    def _offset_to_line(offset: int) -> int:
+        lo, hi = 0, max(0, len(line_starts) - 1)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if line_starts[mid] <= offset:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    excluded: set[int] = set()
+    existing_bids: set[str] = set()
+
+    if not raw_lines:
+        return excluded, existing_bids
+
+    for pattern in (TOP_MARKER_RE, FOOTER_MARKER_RE):
+        markers = _scan_markdown_markers(text, pattern)
+        if len(markers) == 2 and markers[0][2] == "start" and markers[1][2] == "end":
+            s_ln = _offset_to_line(markers[0][0])
+            e_ln = _offset_to_line(max(markers[1][0], markers[1][1] - 1))
+            excluded.update(range(s_ln, e_ln + 1))
+
+    block_markers = _scan_markdown_markers(text, BLOCK_ANY_MARKER_RE)
+    open_bid: str | None = None
+    open_start_line = 0
+    for start, end, token, _ in block_markers:
+        if token.endswith(":start"):
+            bid = token[:-6]
+            if BLOCK_ID_RE.fullmatch(bid):
+                existing_bids.add(bid)
+                if open_bid is None:
+                    open_bid = bid
+                    open_start_line = _offset_to_line(start)
+        elif token.endswith(":end"):
+            bid = token[:-4]
+            if BLOCK_ID_RE.fullmatch(bid):
+                existing_bids.add(bid)
+                if open_bid == bid:
+                    e_ln = _offset_to_line(max(start, end - 1))
+                    excluded.update(range(open_start_line, e_ln + 1))
+                    open_bid = None
+        else:
+            bid = token
+            if BLOCK_ID_RE.fullmatch(bid):
+                existing_bids.add(bid)
+                excluded.add(_offset_to_line(start))
+
+    return excluded, existing_bids
 
 
 def _split_gfm_row(line: str) -> list[str] | None:
@@ -503,49 +616,63 @@ def _parse_gfm_separator(line: str, expected_cols: int) -> list[str] | None:
 
 
 def _parse_readme_tables(text: str) -> list[dict[str, Any]]:
-    """Parse compact GFM pipe tables outside fenced code blocks and Markframe markers."""
+    """Parse compact GFM pipe tables outside fenced/indented code blocks and Markframe markers."""
     lines = text.splitlines()
     n = len(lines)
+    excluded_lines, _ = _markframe_excluded_lines(text)
     tables: list[dict[str, Any]] = []
     fence_char = ""
     fence_len = 0
-    in_mf_region = False
+    prev_blank = True
+    in_indented_code = False
     current_h2 = ""
     current_h2_slug = ""
     i = 0
 
     while i < n:
         raw_line = lines[i]
-        stripped = raw_line.strip()
-        if stripped in (README_START_MARKER, README_FOOTER_START_MARKER) or re.match(
-            r"^<!--\s*markframe:block:[a-z0-9-]+:start\s*-->$", stripped
-        ):
-            in_mf_region = True
+        if i in excluded_lines:
+            prev_blank = True
+            in_indented_code = False
             i += 1
             continue
-        if stripped in (README_END_MARKER, README_FOOTER_END_MARKER) or re.match(
-            r"^<!--\s*markframe:block:[a-z0-9-]+:end\s*-->$", stripped
-        ):
-            in_mf_region = False
+
+        if fence_char:
+            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+            if (
+                m_close
+                and m_close.group(1)[0] == fence_char
+                and len(m_close.group(1)) >= fence_len
+                and raw_line[m_close.end() :].strip() == ""
+            ):
+                fence_char, fence_len = "", 0
+                prev_blank = False
             i += 1
             continue
-        if in_mf_region:
+
+        if not raw_line.strip():
+            prev_blank = True
             i += 1
             continue
+
+        if (prev_blank or in_indented_code) and (raw_line.startswith("    ") or raw_line.startswith("\t")):
+            in_indented_code = True
+            prev_blank = False
+            i += 1
+            continue
+        in_indented_code = False
 
         m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
         if m_fence:
             marker = m_fence.group(1)
-            if not fence_char:
+            tail = raw_line[m_fence.end() :]
+            if not (marker[0] == "`" and "`" in tail):
                 fence_char, fence_len = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
-                fence_char, fence_len = "", 0
-            i += 1
-            continue
-        if fence_char:
-            i += 1
-            continue
+                prev_blank = False
+                i += 1
+                continue
 
+        prev_blank = False
         m_h2 = re.match(r"^ {0,3}##\s+(.+?)\s*#*\s*$", raw_line)
         if m_h2:
             current_h2 = _strip_markdown_inline(m_h2.group(1))
@@ -553,7 +680,7 @@ def _parse_readme_tables(text: str) -> list[dict[str, Any]]:
             i += 1
             continue
 
-        if i + 2 < n and "|" in raw_line and "|" in lines[i + 1]:
+        if i + 2 < n and (i + 1) not in excluded_lines and "|" in raw_line and "|" in lines[i + 1]:
             hdr_cells = _split_gfm_row(raw_line)
             if hdr_cells and 2 <= len(hdr_cells) <= 4 and all(c.strip() for c in hdr_cells):
                 aligns = _parse_gfm_separator(lines[i + 1], len(hdr_cells))
@@ -561,7 +688,7 @@ def _parse_readme_tables(text: str) -> list[dict[str, Any]]:
                     row_start = i + 2
                     j = row_start
                     raw_rows: list[list[str]] = []
-                    while j < n and "|" in lines[j] and lines[j].strip():
+                    while j < n and j not in excluded_lines and "|" in lines[j] and lines[j].strip():
                         r_cells = _split_gfm_row(lines[j])
                         if r_cells is None or len(r_cells) != len(hdr_cells):
                             break
@@ -659,15 +786,19 @@ def _build_full_page_blocks(
             {"label": lbl, "align": aln}
             for lbl, aln in zip(tbl["headers"], tbl["aligns"])
         ]
-        tbl_title = _fit_single_line(tbl["heading"] or "Overview", 680, 15.0, family="serif", bold=True)
         tbl_block: dict[str, Any] = {
             "type": "table",
             "variant": "booktabs",
-            "title": tbl_title or "Overview",
             "columns": cols,
             "rows": tbl["rows"],
             "copy_fallback": True,
         }
+        if tbl["heading"]:
+            tbl_caption = _fit_single_line(
+                tbl["heading"].upper(), 820, 10.0, family="mono", letter_spacing=0.4
+            )
+            if tbl_caption:
+                tbl_block["caption"] = tbl_caption
         tbl_errs: list[str] = []
         validate_table_layout(
             tbl_block,
@@ -695,12 +826,14 @@ def insert_full_init_markers(readme_text: str, spec: dict[str, Any]) -> str:
     if not isinstance(blocks, dict) or not blocks:
         return readme_text
 
+    excluded_lines, existing_block_ids = _markframe_excluded_lines(readme_text)
+
     section_by_anchor: dict[str, str] = {}
     table_by_sig: list[tuple[str, list[str], list[list[str]]]] = []
     for bid, block in blocks.items():
         if not isinstance(block, dict):
             continue
-        if f"markframe:block:{bid}" in readme_text:
+        if bid in existing_block_ids:
             continue
         if block.get("type") == "section" and isinstance(block.get("anchor"), str):
             section_by_anchor[block["anchor"]] = bid
@@ -730,48 +863,61 @@ def insert_full_init_markers(readme_text: str, spec: dict[str, Any]) -> str:
     out: list[str] = []
     fence_char = ""
     fence_len = 0
-    in_mf_region = False
+    prev_blank = True
+    in_indented_code = False
     heading_counts: dict[str, int] = {}
     i = 0
     n = len(lines)
 
     while i < n:
         raw_line = lines[i]
-        stripped = raw_line.strip()
-        if stripped in (README_START_MARKER, README_FOOTER_START_MARKER) or re.match(
-            r"^<!--\s*markframe:block:[a-z0-9-]+:start\s*-->$", stripped
-        ):
-            in_mf_region = True
+        if i in excluded_lines:
+            out.append(raw_line)
+            prev_blank = True
+            in_indented_code = False
+            i += 1
+            continue
+
+        if fence_char:
+            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
+            if (
+                m_close
+                and m_close.group(1)[0] == fence_char
+                and len(m_close.group(1)) >= fence_len
+                and raw_line[m_close.end() :].strip() == ""
+            ):
+                fence_char, fence_len = "", 0
+                prev_blank = False
             out.append(raw_line)
             i += 1
             continue
-        if stripped in (README_END_MARKER, README_FOOTER_END_MARKER) or re.match(
-            r"^<!--\s*markframe:block:[a-z0-9-]+:end\s*-->$", stripped
-        ):
-            in_mf_region = False
+
+        if not raw_line.strip():
+            prev_blank = True
             out.append(raw_line)
             i += 1
             continue
-        if in_mf_region:
+
+        if (prev_blank or in_indented_code) and (raw_line.startswith("    ") or raw_line.startswith("\t")):
+            in_indented_code = True
+            prev_blank = False
             out.append(raw_line)
             i += 1
             continue
+        in_indented_code = False
 
         m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", raw_line)
         if m_fence:
             marker = m_fence.group(1)
-            if not fence_char:
+            tail = raw_line[m_fence.end() :]
+            if not (marker[0] == "`" and "`" in tail):
                 fence_char, fence_len = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len and raw_line[m_fence.end() :].strip() == "":
-                fence_char, fence_len = "", 0
-            out.append(raw_line)
-            i += 1
-            continue
-        if fence_char:
-            out.append(raw_line)
-            i += 1
-            continue
+                prev_blank = False
+                out.append(raw_line)
+                i += 1
+                continue
 
+        prev_blank = False
         if i in table_spans:
             end_line, bid = table_spans[i]
             out.append(f"<!-- markframe:block:{bid} -->\n")
@@ -1044,6 +1190,8 @@ def scaffold_spec_from_repo(
                     spec["palette"] = palette
             else:
                 spec["palette"] = palette
+    if mark_info is not None and not mark_info[1] and has_light_mode(spec):
+        hero["mark"]["light_fill"] = "fg"
     spec["hero"] = hero
     if nav:
         spec["nav"] = nav

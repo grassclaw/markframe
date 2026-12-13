@@ -353,6 +353,97 @@ def extract_markdown_anchors(md_text: str) -> set[str]:
 
 
 
+def _find_markers_outside_code_spans(
+    line: str,
+    pattern: re.Pattern[str],
+) -> list[tuple[int, int, str, str]]:
+    """Find pattern matches on a line outside CommonMark §6.1 backtick code spans."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
+    code_spans: list[tuple[int, int]] = []
+    idx = 0
+    while idx < len(runs):
+        start_pos, run_len = runs[idx]
+        close_idx = idx + 1
+        while close_idx < len(runs) and runs[close_idx][1] != run_len:
+            close_idx += 1
+        if close_idx < len(runs):
+            end_pos = runs[close_idx][0] + runs[close_idx][1]
+            code_spans.append((start_pos, end_pos))
+            idx = close_idx + 1
+        else:
+            idx += 1
+
+    found: list[tuple[int, int, str, str]] = []
+    for match in pattern.finditer(line):
+        ms, me = match.start(), match.end()
+        if any(cs <= ms < ce or cs < me <= ce for cs, ce in code_spans):
+            continue
+        found.append((ms, me, match.group(1), match.group(0)))
+    return found
+
+
+def _scan_markdown_markers(
+    text: str,
+    pattern: re.Pattern[str],
+) -> list[tuple[int, int, str, str]]:
+    """Scan Markdown text for markers outside fenced/indented code blocks and code spans."""
+    markers: list[tuple[int, int, str, str]] = []
+    offset = 0
+    fence_char = ""
+    fence_len = 0
+    prev_blank = True
+    in_indented_code = False
+
+    for line in text.splitlines(keepends=True):
+        if fence_char:
+            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+            if (
+                m_close
+                and m_close.group(1)[0] == fence_char
+                and len(m_close.group(1)) >= fence_len
+                and line[m_close.end() :].strip() == ""
+            ):
+                fence_char, fence_len = "", 0
+                prev_blank = False
+            offset += len(line)
+            continue
+
+        if line.strip() == "":
+            prev_blank = True
+            offset += len(line)
+            continue
+
+        # CommonMark §4.4: 4-space or tab indented code blocks cannot interrupt a paragraph.
+        if (prev_blank or in_indented_code) and (line.startswith("    ") or line.startswith("\t")):
+            in_indented_code = True
+            prev_blank = False
+            offset += len(line)
+            continue
+        in_indented_code = False
+
+        m_fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if m_fence:
+            marker = m_fence.group(1)
+            tail = line[m_fence.end() :]
+            # CommonMark §4.5: backtick code fence info strings cannot contain backticks.
+            if marker[0] == "`" and "`" in tail:
+                for ms, me, token, raw_tag in _find_markers_outside_code_spans(line, pattern):
+                    markers.append((offset + ms, offset + me, token, raw_tag))
+                prev_blank = False
+            else:
+                fence_char, fence_len = marker[0], len(marker)
+                prev_blank = False
+            offset += len(line)
+            continue
+
+        for ms, me, token, raw_tag in _find_markers_outside_code_spans(line, pattern):
+            markers.append((offset + ms, offset + me, token, raw_tag))
+        prev_blank = False
+        offset += len(line)
+
+    return markers
+
+
 def _has_control_char(val: Any) -> bool:
     return isinstance(val, str) and bool(re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]", val))
 

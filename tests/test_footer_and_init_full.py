@@ -217,6 +217,75 @@ class TestFooterAndInitFull(unittest.TestCase):
                 )
             self.assertEqual(rc_verify, 0)
 
+    def test_init_full_schema_fidelity_preserves_code_escapes_fences_and_symlinks(self) -> None:
+        schema = json.loads((ROOT / "spec.schema.json").read_text(encoding="utf-8"))
+        table_allowed = set()
+        for entry in schema["$defs"]["blockEntry"]["oneOf"]:
+            props = entry.get("properties", {})
+            if props.get("type", {}).get("const") == "table":
+                table_allowed = set(props.keys())
+                break
+        self.assertTrue(table_allowed)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            secret = base / "secret.txt"
+            secret.write_text("# TOP SECRET\n\nPrivate token payload.\n", encoding="utf-8")
+
+            # Blocker 7: symlink escaping repo_dir must be ignored by find_readme_file.
+            sym_repo = base / "sym-repo"
+            sym_repo.mkdir()
+            (sym_repo / "README.md").symlink_to(secret)
+            self.assertIsNone(render.find_readme_file(sym_repo))
+            sym_spec = render.scaffold_spec_from_repo(sym_repo)
+            self.assertNotIn("TOP SECRET", json.dumps(sym_spec))
+
+            # Blockers 1, 2, 5: schema-valid table keys, snake_case/code preservation,
+            # fenced marker resilience, indented code table skip, and prefix-safe block IDs.
+            repo = base / "edge-repo"
+            repo.mkdir()
+            readme = repo / "README.md"
+            readme.write_text(
+                "# EdgeRepo\n\n"
+                "Checks **bold** and `copy_fallback` with snake_case.\n\n"
+                "```markdown\n"
+                "<!-- markframe:start -->\n"
+                "```\n\n"
+                "## API\n\n"
+                "<!-- markframe:block:sec-api-v2 -->\n\n"
+                "## Options_Table\n\n"
+                "| Option | Default |\n"
+                "| --- | --- |\n"
+                "| `copy_fallback` | `~/cache` |\n"
+                "| `light_palette` | `warm-paper` |\n\n"
+                "Indented code example:\n\n"
+                "    | Indented | Table |\n"
+                "    | --- | --- |\n"
+                "    | keep | raw |\n",
+                encoding="utf-8",
+            )
+            spec = render.scaffold_spec_from_repo(repo, full=True)
+            blocks = spec["blocks"]
+            table_blocks = [b for b in blocks.values() if b.get("type") == "table"]
+            self.assertEqual(len(table_blocks), 1)
+            # Blocker 1: every emitted table key must satisfy spec.schema.json.
+            self.assertTrue(set(table_blocks[0].keys()).issubset(table_allowed))
+            self.assertNotIn("title", table_blocks[0])
+            # Blocker 2: underscores & tildes inside code spans and headings survive intact.
+            self.assertEqual(
+                table_blocks[0]["rows"],
+                [["copy_fallback", "~/cache"], ["light_palette", "warm-paper"]],
+            )
+            self.assertEqual(blocks["sec-options-table"]["title"], "Options_Table")
+            self.assertEqual(blocks["sec-options-table"]["anchor"], "options_table")
+
+            # Blocker 5: fenced marker did not blind scanner, sec-api-v2 did not block sec-api,
+            # and indented code-block table stayed raw.
+            marked = render.insert_full_init_markers(readme.read_text(encoding="utf-8"), spec)
+            self.assertIn("<!-- markframe:block:sec-api -->", marked)
+            self.assertIn("<!-- markframe:block:sec-options-table -->", marked)
+            self.assertIn("    | Indented | Table |", marked)
+
 
 if __name__ == "__main__":
     unittest.main()
