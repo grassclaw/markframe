@@ -40,7 +40,7 @@ stock Markdown or `shields.io` badge soup.
 
 ## Workflow
 
-0. **Run the deterministic CLI** via `markframe ...` (after `pip install markframe` or `pip install git+https://github.com/grassclaw/markframe.git`), `uvx markframe ...`, or directly from a checkout via `python3 scripts/render.py ...` / `python3 -m markframe ...`.
+0. **Run the deterministic CLI** via `markframe ...` (after `pip install git+https://github.com/grassclaw/markframe.git`, or `pip install markframe` / `uvx markframe ...` once published on PyPI) or directly from a checkout via `python3 scripts/render.py ...` / `python3 -m markframe ...`.
 1. **Extract brand tokens and scaffold deterministically first (zero AI guesswork).**
    - Extract shared dark+light WCAG AA org tokens once from CSS or an owned SVG logo:
      `markframe theme --from-css tokens.css --dual --fix-contrast -o theme.json`

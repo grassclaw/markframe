@@ -186,6 +186,48 @@ class TestPackagingActionShowcase(unittest.TestCase):
                             f"showcase/{slug} {mode} {fg_tok} on {bg_tok} contrast {ratio:.2f} < 4.5",
                         )
 
+    @staticmethod
+    def _extract_workflow_run_scripts(yaml_text: str) -> list[str]:
+        """Stdlib-only extractor for all GitHub Actions `run:` values (inline, `- run:`, and block scalars)."""
+        import re
+
+        lines = yaml_text.splitlines()
+        scripts: list[str] = []
+        i = 0
+        n = len(lines)
+        run_re = re.compile(r"^(?P<indent>[ \t]*)(?:-[ \t]+)?run:[ \t]*(?P<val>.*)$")
+        block_re = re.compile(r"^[|>][0-9+-]*(?:[ \t]+#.*)?$")
+        while i < n:
+            m = run_re.match(lines[i])
+            if not m:
+                i += 1
+                continue
+            key_indent = len(m.group("indent"))
+            val = m.group("val").strip()
+            if val and not block_re.match(val):
+                scripts.append(val)
+                i += 1
+                continue
+            # Block scalar (`|`, `|-`, `|+`, `>`, `>-`, `>+`, or multi-line scalar starting on next line).
+            i += 1
+            body: list[str] = []
+            body_indent: int | None = None
+            while i < n:
+                ln = lines[i]
+                if not ln.strip():
+                    body.append("")
+                    i += 1
+                    continue
+                cur_indent = len(ln) - len(ln.lstrip(" \t"))
+                if cur_indent <= key_indent:
+                    break
+                if body_indent is None:
+                    body_indent = cur_indent
+                body.append(ln[body_indent:] if cur_indent >= body_indent else ln.lstrip(" \t"))
+                i += 1
+            scripts.append("\n".join(body).strip("\n"))
+        return scripts
+
     def test_cursor_plugin_manifest_components_and_pypi_workflow(self) -> None:
         import json
         import re
@@ -200,13 +242,17 @@ class TestPackagingActionShowcase(unittest.TestCase):
         # Validate required Cursor Marketplace manifest fields & exact version parity.
         self.assertRegex(manifest["name"], r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
         self.assertEqual(manifest["name"], "markframe")
+        self.assertTrue(isinstance(manifest["displayName"], str) and manifest["displayName"].strip())
+        self.assertTrue(isinstance(manifest["description"], str) and len(manifest["description"].strip()) >= 20)
         self.assertEqual(manifest["version"], __version__)
         self.assertEqual(manifest["license"], "MIT")
         self.assertEqual(manifest["author"]["name"], "grassclaw")
+        self.assertTrue(manifest["author"]["url"].startswith("https://"))
         self.assertEqual(manifest["repository"], "https://github.com/grassclaw/markframe")
         self.assertTrue(manifest["homepage"].startswith("https://"))
         self.assertIsInstance(manifest["keywords"], list)
         self.assertGreaterEqual(len(manifest["keywords"]), 3)
+        self.assertTrue(all(isinstance(kw, str) and kw.strip() for kw in manifest["keywords"]))
 
         # Logo SVG exists, passes GitHub SVG safety checks, and is NOT pruned by --clean.
         logo_rel = manifest["logo"]
@@ -223,31 +269,90 @@ class TestPackagingActionShowcase(unittest.TestCase):
         plugin_skill = ROOT / "skills" / "markframe" / "SKILL.md"
         self.assertTrue(plugin_skill.is_file())
         self.assertFalse(plugin_skill.is_symlink(), "skills/markframe/SKILL.md should be a portable regular file")
+        self.assertEqual(plugin_skill.read_bytes(), root_skill.read_bytes())
         skill_text = plugin_skill.read_text(encoding="utf-8")
-        self.assertEqual(skill_text, root_skill.read_text(encoding="utf-8"))
         self.assertTrue(skill_text.startswith("---\nname: markframe\ndescription:"))
 
-        # Path-scoped Cursor rule and /markframe command exist with frontmatter.
+        # Path-scoped Cursor rule and /markframe command exist with complete frontmatter delimiters.
         rule_path = ROOT / "rules" / "markframe.mdc"
         cmd_path = ROOT / "commands" / "markframe.md"
         self.assertTrue(rule_path.is_file())
         self.assertTrue(cmd_path.is_file())
         rule_text = rule_path.read_text(encoding="utf-8")
-        self.assertIn("alwaysApply: false", rule_text)
+        self.assertRegex(rule_text, r"(?s)\A---\n.*description:.*\nglobs:.*\nalwaysApply: false\n---\n")
         self.assertIn("Brand fidelity first", rule_text)
         cmd_text = cmd_path.read_text(encoding="utf-8")
-        self.assertTrue(cmd_text.startswith("---\nname: markframe\n"))
+        self.assertRegex(cmd_text, r"(?s)\A---\nname: markframe\ndescription:.*\n---\n")
 
-        # PyPI Trusted Publishing workflow uses OIDC, least privilege, and no direct ${{ ... }} shell interpolation.
+        # Negative self-tests for `_extract_workflow_run_scripts` covering single-line, `- run:`, `|-`, and `>`.
+        synthetic_bad = (
+            "jobs:\n"
+            "  a:\n"
+            "    steps:\n"
+            "      - name: one\n"
+            "        run: echo ${{ github.ref_name }}\n"
+            "      - run: echo ${{ github.head_ref }}\n"
+            "      - name: two\n"
+            "        run: |-\n"
+            "          echo ${{ inputs.x }}\n"
+            "      - name: three\n"
+            "        run: >\n"
+            "          echo ${{ github.actor }}\n"
+        )
+        bad_scripts = self._extract_workflow_run_scripts(synthetic_bad)
+        self.assertEqual(len(bad_scripts), 4)
+        self.assertTrue(all("${{" in s for s in bad_scripts), bad_scripts)
+
+        # PyPI Trusted Publishing workflow: job-scoped least privilege, zero ${{ }} in any run:, and live parity script check.
         pub_path = ROOT / ".github" / "workflows" / "publish.yml"
         self.assertTrue(pub_path.is_file())
         pub_text = pub_path.read_text(encoding="utf-8")
-        self.assertIn("id-token: write", pub_text)
-        self.assertIn("pypa/gh-action-pypi-publish@release/v1", pub_text)
-        self.assertIn("make check", pub_text)
-        # Ensure no ${{ github.* }} expression appears inside any `run:` block.
-        for m in re.finditer(r"(?m)^(\s+)run:\s*\|?\s*\n((?:\1[ \t]+.*\n|\s*\n)*)", pub_text):
-            self.assertNotIn("${{", m.group(2), f"unsafe expression interpolation inside run block:\n{m.group(2)}")
+
+        run_scripts = self._extract_workflow_run_scripts(pub_text)
+        self.assertGreaterEqual(len(run_scripts), 5, f"expected >=5 run steps, got {len(run_scripts)}")
+        for script in run_scripts:
+            self.assertNotIn("${{", script, f"unsafe expression interpolation inside run block:\n{script}")
+
+        # Partition top-level, `build`, and `publish` sections to verify least-privilege isolation.
+        top_section, jobs_body = pub_text.split("\njobs:\n", 1)
+        build_section, publish_section = jobs_body.split("\n  publish:\n", 1)
+
+        self.assertIn("permissions:\n  contents: read\n", top_section)
+        self.assertNotIn("write", top_section)
+        self.assertNotIn("id-token: write", build_section)
+        self.assertNotIn("contents: write", build_section)
+        self.assertIn("persist-credentials: false", build_section)
+        self.assertIn("make check", build_section)
+
+        self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", publish_section)
+        self.assertIn("needs: [build]", publish_section)
+        self.assertIn("name: pypi", publish_section)
+        self.assertIn("permissions:\n      id-token: write\n", publish_section)
+        self.assertNotIn("contents: write", publish_section)
+        self.assertNotIn("actions/checkout", publish_section)
+        self.assertIn("pypa/gh-action-pypi-publish@release/v1", publish_section)
+
+        # Execute the embedded Python version/tag parity script directly on positive & fail-closed negative cases.
+        m_py = re.search(r"python3 - <<'PY'\n(.*?)\nPY", "\n".join(run_scripts), re.S)
+        self.assertIsNotNone(m_py, "missing embedded version parity Python script in publish.yml")
+        parity_script = m_py.group(1)
+
+        for env_over, expect_rc, expect_sub in (
+            ({"MF_REF_TYPE": "tag", "MF_REF_NAME": f"v{__version__}"}, 0, f"version parity verified: {__version__}"),
+            ({"MF_REF_TYPE": "branch", "MF_REF_NAME": "main"}, 0, f"version parity verified: {__version__}"),
+            ({"MF_REF_TYPE": "tag", "MF_REF_NAME": "v0.0.0"}, 1, "does not match package version"),
+            ({"MF_REF_TYPE": "tag", "MF_REF_NAME": ""}, 1, "does not match package version"),
+        ):
+            r = subprocess.run(
+                [sys.executable, "-c", parity_script],
+                cwd=str(ROOT),
+                env=dict(os.environ, **env_over),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r.returncode, expect_rc, f"{env_over}: stdout={r.stdout!r} stderr={r.stderr!r}")
+            combined = r.stdout + r.stderr
+            self.assertIn(expect_sub, combined, f"{env_over}: {combined!r}")
 
 
 if __name__ == "__main__":

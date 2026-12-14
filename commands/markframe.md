@@ -23,4 +23,4 @@ Frame this repository's `README.md` using **Markframe** (deterministic zero-depe
      - Compile plain Markdown via `markframe compile README.src.md --mode editorial --spec spec.json -o ./assets --readme README.md --copy-fallback --check --clean --check-links`.
 4. **Verify and preview before finishing:**
    - Run `--check --clean --check-links --warn-mobile` and confirm non-mutating `--verify --check-links` exits `0`.
-   - Open a live dark/light/mobile preview with `markframe preview spec.json --readme README.md` (or `--export-html preview.html`).
+   - Open a live dark/light/mobile preview with `markframe preview brand/readme/spec.json --readme README.md` (or your `<spec.json>` path; add `--export-html preview.html` for a standalone snapshot).

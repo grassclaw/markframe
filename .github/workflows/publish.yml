@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -24,20 +26,18 @@ jobs:
 
       - name: Verify version parity across package, module, plugin, and tag
         env:
-          GITHUB_REF_TYPE: ${{ github.ref_type }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
+          MF_REF_TYPE: ${{ github.ref_type }}
+          MF_REF_NAME: ${{ github.ref_name }}
         run: |
           python3 - <<'PY'
-          import json, os, re, sys
+          import json, os, sys, tomllib
           from pathlib import Path
 
           sys.path.insert(0, ".")
           from markframe import __version__
 
-          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
-          m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject)
-          assert m, "version missing from pyproject.toml"
-          py_ver = m.group(1)
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          py_ver = pyproject["project"]["version"]
 
           plugin = json.loads(Path(".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
           plug_ver = plugin.get("version")
@@ -45,8 +45,8 @@ jobs:
           assert py_ver == __version__ == plug_ver, (
               f"version mismatch: pyproject={py_ver!r} __version__={__version__!r} plugin={plug_ver!r}"
           )
-          if os.environ.get("GITHUB_REF_TYPE") == "tag":
-              tag = os.environ.get("GITHUB_REF_NAME", "")
+          if os.environ.get("MF_REF_TYPE") == "tag":
+              tag = os.environ.get("MF_REF_NAME", "")
               expected_tag = f"v{__version__}"
               assert tag == expected_tag, f"tag {tag!r} does not match package version {expected_tag!r}"
           print(f"version parity verified: {__version__}")
