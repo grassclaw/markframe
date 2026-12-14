@@ -1,0 +1,88 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run full verification gate
+        run: PYTHONDONTWRITEBYTECODE=1 make check
+
+      - name: Verify version parity across package, module, plugin, and tag
+        env:
+          MF_REF_TYPE: ${{ github.ref_type }}
+          MF_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, tomllib
+          from pathlib import Path
+
+          sys.path.insert(0, ".")
+          from markframe import __version__
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          py_ver = pyproject["project"]["version"]
+
+          plugin = json.loads(Path(".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+          plug_ver = plugin.get("version")
+
+          assert py_ver == __version__ == plug_ver, (
+              f"version mismatch: pyproject={py_ver!r} __version__={__version__!r} plugin={plug_ver!r}"
+          )
+          if os.environ.get("MF_REF_TYPE") == "tag":
+              tag = os.environ.get("MF_REF_NAME", "")
+              expected_tag = f"v{__version__}"
+              assert tag == expected_tag, f"tag {tag!r} does not match package version {expected_tag!r}"
+          print(f"version parity verified: {__version__}")
+          PY
+
+      - name: Install build and twine
+        run: python3 -m pip install --upgrade build twine
+
+      - name: Build sdist and wheel
+        run: python3 -m build
+
+      - name: Check distribution metadata
+        run: python3 -m twine check dist/*
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+  publish:
+    name: Publish release to PyPI (OIDC Trusted Publishing)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/markframe
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
