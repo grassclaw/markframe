@@ -24,6 +24,7 @@ _CHIP_H = 20.0
 _CHIP_GAP = 3.0
 
 _XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+_ESCAPABLE_ASCII = r"\`*_{}[]()#+-.!|~<>"
 
 MeasureFn = Callable[..., float]
 ColorFn = Callable[[dict[str, str], Optional[str], str], str]
@@ -38,12 +39,84 @@ def _check_xml_safe(text: Any, label: str) -> None:
 def _extract_plain_inline(text: str) -> str:
     """Flatten inline Markdown styling inside a link label to plain display text."""
     s = re.sub(r"`+([^`]+)`+", r"\1", text)
+    s = re.sub(r"\*\*\*([^*]+)\*\*\*", r"\1", s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
     s = re.sub(r"__([^_]+)__", r"\1", s)
     s = re.sub(r"\*([^*]+)\*", r"\1", s)
     s = re.sub(r"(?<!\w)_([^_]+)_(?!\w)", r"\1", s)
     s = re.sub(r"~~([^~]+)~~", r"\1", s)
     return _flatten_single_line(s)
+
+
+def _skip_code_span(segment: str, pos: int) -> int:
+    """If segment[pos] begins a closed CommonMark code span, return index after closing ticks; else -1."""
+    n = len(segment)
+    j = pos
+    while j < n and segment[j] == "`":
+        j += 1
+    ticks = j - pos
+    if ticks == 0:
+        return -1
+    k = j
+    while k < n:
+        if segment[k] == "`":
+            m = k
+            while m < n and segment[m] == "`":
+                m += 1
+            if m - k == ticks:
+                return m
+            k = m
+        else:
+            k += 1
+    return -1
+
+
+def _find_closing_delim(
+    segment: str,
+    start: int,
+    delim: str,
+    *,
+    word_boundary: bool = False,
+) -> int:
+    """Find closing emphasis delimiter skipping backslash escapes, code spans, and nested inner runs."""
+    n = len(segment)
+    dlen = len(delim)
+    i = start
+    while i < n:
+        ch = segment[i]
+        if ch == "\\" and i + 1 < n and segment[i + 1] in _ESCAPABLE_ASCII:
+            i += 2
+            continue
+        if ch == "`":
+            after_code = _skip_code_span(segment, i)
+            if after_code != -1:
+                i = after_code
+                continue
+            while i < n and segment[i] == "`":
+                i += 1
+            continue
+        # When scanning for single `*`, skip nested `**...**` spans cleanly.
+        if delim == "*" and segment.startswith("**", i):
+            inner_end = _find_closing_delim(segment, i + 2, "**")
+            if inner_end != -1:
+                i = inner_end + 2
+                continue
+        # When scanning for single `_`, skip nested `__...__` spans cleanly.
+        if delim == "_" and segment.startswith("__", i):
+            inner_end = _find_closing_delim(segment, i + 2, "__", word_boundary=True)
+            if inner_end != -1:
+                i = inner_end + 2
+                continue
+        if segment.startswith(delim, i):
+            # For single `*`, do not match inside a `**` run; for `**`, do not match the start of `***` if trailing?
+            if dlen == 1 and i + 1 < n and segment[i + 1] == delim:
+                i += 2
+                continue
+            if i > start and not segment[i - 1].isspace():
+                if not word_boundary or (i + dlen == n or not (segment[i + dlen].isalnum() or segment[i + dlen] == "_")):
+                    return i
+        i += 1
+    return -1
 
 
 def parse_inline_spans(text: str) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
@@ -89,7 +162,7 @@ def parse_inline_spans(text: str) -> tuple[list[dict[str, Any]], list[tuple[str,
             ch = segment[i]
 
             # Backslash escape for ASCII punctuation.
-            if ch == "\\" and i + 1 < n and segment[i + 1] in r"\`*_{}[]()#+-.!|~<>":
+            if ch == "\\" and i + 1 < n and segment[i + 1] in _ESCAPABLE_ASCII:
                 buf.append(segment[i + 1])
                 i += 2
                 continue
@@ -100,28 +173,15 @@ def parse_inline_spans(text: str) -> tuple[list[dict[str, Any]], list[tuple[str,
                 while j < n and segment[j] == "`":
                     j += 1
                 ticks = j - i
-                # Find exact matching run of `ticks` backticks.
-                k = j
-                found = -1
-                while k < n:
-                    if segment[k] == "`":
-                        m = k
-                        while m < n and segment[m] == "`":
-                            m += 1
-                        if m - k == ticks:
-                            found = k
-                            break
-                        k = m
-                    else:
-                        k += 1
-                if found != -1:
+                after_code = _skip_code_span(segment, i)
+                if after_code != -1:
                     _flush()
-                    inner = segment[j:found]
+                    inner = segment[j : after_code - ticks]
                     if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" ") and inner.strip():
                         inner = inner[1:-1]
                     if inner:
                         spans.append({"kind": "code", "text": inner, "bold": bold})
-                    i = found + ticks
+                    i = after_code
                     continue
                 buf.append(segment[i:j])
                 i = j
@@ -148,6 +208,7 @@ def parse_inline_spans(text: str) -> tuple[list[dict[str, Any]], list[tuple[str,
                                 "url": raw_url.strip(),
                                 "bold": bold,
                                 "italic": italic,
+                                "strike": strike,
                             }
                         )
                     else:
@@ -163,63 +224,67 @@ def parse_inline_spans(text: str) -> tuple[list[dict[str, Any]], list[tuple[str,
                     i += m_link.end()
                     continue
 
+            # Bold + Italic (***...***).
+            if segment.startswith("***", i) and not (bold and italic):
+                if i + 3 < n and not segment[i + 3].isspace():
+                    end = _find_closing_delim(segment, i + 3, "***")
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 3 : end], bold=True, italic=True, strike=strike)
+                        i = end + 3
+                        continue
+
             # Bold (**...** or __...__ on word boundaries).
             if segment.startswith("**", i) and not bold:
-                end = segment.find("**", i + 2)
-                if end != -1 and end > i + 2 and not segment[i + 2].isspace():
-                    _flush()
-                    _parse_inner(segment[i + 2 : end], bold=True, italic=italic, strike=strike)
-                    i = end + 2
-                    continue
+                if i + 2 < n and not segment[i + 2].isspace():
+                    end = _find_closing_delim(segment, i + 2, "**")
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 2 : end], bold=True, italic=italic, strike=strike)
+                        i = end + 2
+                        continue
 
             if (
                 segment.startswith("__", i)
                 and not bold
-                and (i == 0 or not segment[i - 1].isalnum())
+                and (i == 0 or not (segment[i - 1].isalnum() or segment[i - 1] == "_"))
             ):
-                end = segment.find("__", i + 2)
-                if (
-                    end != -1
-                    and end > i + 2
-                    and not segment[i + 2].isspace()
-                    and (end + 2 == n or not segment[end + 2].isalnum())
-                ):
-                    _flush()
-                    _parse_inner(segment[i + 2 : end], bold=True, italic=italic, strike=strike)
-                    i = end + 2
-                    continue
+                if i + 2 < n and not segment[i + 2].isspace():
+                    end = _find_closing_delim(segment, i + 2, "__", word_boundary=True)
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 2 : end], bold=True, italic=italic, strike=strike)
+                        i = end + 2
+                        continue
 
             # Strikethrough (~~...~~).
             if segment.startswith("~~", i) and not strike:
-                end = segment.find("~~", i + 2)
-                if end != -1 and end > i + 2 and not segment[i + 2].isspace():
-                    _flush()
-                    _parse_inner(segment[i + 2 : end], bold=bold, italic=italic, strike=True)
-                    i = end + 2
-                    continue
+                if i + 2 < n and not segment[i + 2].isspace():
+                    end = _find_closing_delim(segment, i + 2, "~~")
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 2 : end], bold=bold, italic=italic, strike=True)
+                        i = end + 2
+                        continue
 
             # Italic (*...* or _..._ on non-identifier boundaries).
             if ch == "*" and not italic and not segment.startswith("**", i):
-                end = segment.find("*", i + 1)
-                if end != -1 and end > i + 1 and not segment[i + 1].isspace() and not segment[end - 1].isspace():
-                    _flush()
-                    _parse_inner(segment[i + 1 : end], bold=bold, italic=True, strike=strike)
-                    i = end + 1
-                    continue
+                if i + 1 < n and not segment[i + 1].isspace():
+                    end = _find_closing_delim(segment, i + 1, "*")
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 1 : end], bold=bold, italic=True, strike=strike)
+                        i = end + 1
+                        continue
 
             if ch == "_" and not italic and (i == 0 or not (segment[i - 1].isalnum() or segment[i - 1] == "_")):
-                end = segment.find("_", i + 1)
-                if (
-                    end != -1
-                    and end > i + 1
-                    and not segment[i + 1].isspace()
-                    and not segment[end - 1].isspace()
-                    and (end + 1 == n or not (segment[end + 1].isalnum() or segment[end + 1] == "_"))
-                ):
-                    _flush()
-                    _parse_inner(segment[i + 1 : end], bold=bold, italic=True, strike=strike)
-                    i = end + 1
-                    continue
+                if i + 1 < n and not segment[i + 1].isspace():
+                    end = _find_closing_delim(segment, i + 1, "_", word_boundary=True)
+                    if end != -1:
+                        _flush()
+                        _parse_inner(segment[i + 1 : end], bold=bold, italic=True, strike=strike)
+                        i = end + 1
+                        continue
 
             buf.append(ch)
             i += 1
@@ -264,10 +329,9 @@ def _layout_spans(
     text_size: float = _TEXT_SIZE,
     code_size: float = _CODE_SIZE,
 ) -> list[list[dict[str, Any]]]:
-    """Pack typed inline spans into pixel-bounded visual lines."""
-    # Expand spans into atomic visual tokens (words, spaces, code chips).
+    """Pack typed inline spans into pixel-bounded visual lines without end-of-line word fusion."""
     tokens: list[dict[str, Any]] = []
-    for sp in spans:
+    for sp_idx, sp in enumerate(spans):
         kind = sp["kind"]
         if kind == "code":
             inner_budget = max(40.0, max_px - 2 * _CHIP_PAD_X - 2 * _CHIP_GAP)
@@ -289,11 +353,11 @@ def _layout_spans(
                         "pill_w": pill_w,
                         "w": pill_w + _CHIP_GAP,
                         "is_space": False,
+                        "span_id": sp_idx,
                     }
                 )
             continue
 
-        # Split prose/bold/italic/link into alternating whitespace & non-whitespace pieces.
         bold = bool(sp.get("bold"))
         italic = bool(sp.get("italic"))
         strike = bool(sp.get("strike"))
@@ -309,6 +373,7 @@ def _layout_spans(
                         "strike": strike,
                         "w": sw,
                         "is_space": True,
+                        "span_id": sp_idx,
                     }
                 )
             else:
@@ -330,45 +395,44 @@ def _layout_spans(
                             "strike": strike,
                             "w": pw,
                             "is_space": False,
+                            "span_id": sp_idx,
                         }
                     )
 
-    # Greedy line wrapping with exact pixel widths.
+    # Greedy line packing holding pending whitespace until the next word fits on the same line.
     lines: list[list[dict[str, Any]]] = []
     cur_line: list[dict[str, Any]] = []
     cur_x = 0.0
-
-    def _trim_line(line: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        while line and line[-1]["is_space"]:
-            line.pop()
-        return line
+    pending_space: dict[str, Any] | None = None
 
     for tok in tokens:
         if tok["is_space"]:
-            if not cur_line or cur_line[-1]["is_space"]:
-                continue
-            if cur_x + tok["w"] <= max_px:
-                cur_line.append(tok)
-                cur_x += tok["w"]
+            if cur_line and pending_space is None:
+                pending_space = tok
             continue
 
-        extra_lead = _CHIP_GAP if (tok["kind"] == "code" and cur_line and not cur_line[-1]["is_space"]) else 0.0
-        if cur_line and cur_x + extra_lead + tok["w"] > max_px:
-            trimmed = _trim_line(cur_line)
-            if trimmed:
-                lines.append(trimmed)
+        space_w = float(pending_space["w"]) if pending_space is not None else 0.0
+        extra_lead = _CHIP_GAP if (tok["kind"] == "code" and cur_line and pending_space is None) else 0.0
+        needed = space_w + extra_lead + float(tok["w"])
+        if cur_line and cur_x + needed > max_px:
+            lines.append(cur_line)
             cur_line = []
             cur_x = 0.0
+            pending_space = None
             extra_lead = 0.0
+
+        if pending_space is not None:
+            cur_line.append(dict(pending_space))
+            cur_x += float(pending_space["w"])
+            pending_space = None
 
         tok_copy = dict(tok)
         tok_copy["lead_gap"] = extra_lead
         cur_line.append(tok_copy)
-        cur_x += extra_lead + tok["w"]
+        cur_x += extra_lead + float(tok["w"])
 
-    trimmed = _trim_line(cur_line)
-    if trimmed:
-        lines.append(trimmed)
+    if cur_line:
+        lines.append(cur_line)
     return lines
 
 
@@ -388,31 +452,44 @@ def _render_token_line_svg(
     code_size: float = _CODE_SIZE,
 ) -> list[str]:
     """Emit crisp SVG <rect> + <text> primitives for one wrapped visual line."""
-    # Merge adjacent identically-styled non-code runs (preserving exact x advance for spaces around chips/style shifts).
+    # Merge adjacent identically-styled non-code runs only when the intervening space belongs
+    # to the same span (so distinct links or strikethrough runs never visually fuse).
     merged: list[dict[str, Any]] = []
-    pending_space_w = 0.0
+    pending_space: dict[str, Any] | None = None
+
+    def _can_merge(prev: dict[str, Any], nxt: dict[str, Any], sep: dict[str, Any] | None) -> bool:
+        if prev["kind"] == "code" or nxt["kind"] == "code":
+            return False
+        if (
+            prev["kind"] != nxt["kind"]
+            or prev.get("bold") != nxt.get("bold")
+            or prev.get("italic") != nxt.get("italic")
+            or prev.get("strike") != nxt.get("strike")
+        ):
+            return False
+        if sep is None:
+            return prev.get("span_id") == nxt.get("span_id") or prev["kind"] == "text"
+        # For decorated spans (links or strikethrough), only merge across a space from the SAME span.
+        if prev["kind"] == "link" or prev.get("strike"):
+            return prev.get("span_id") == nxt.get("span_id") == sep.get("span_id")
+        return True
+
     for tok in line:
         if tok.get("is_space"):
-            pending_space_w += float(tok["w"])
+            pending_space = tok
             continue
-        if (
-            merged
-            and tok["kind"] != "code"
-            and merged[-1]["kind"] == tok["kind"]
-            and merged[-1].get("bold") == tok.get("bold")
-            and merged[-1].get("italic") == tok.get("italic")
-            and merged[-1].get("strike") == tok.get("strike")
-        ):
-            if pending_space_w > 0.0:
+        if merged and _can_merge(merged[-1], tok, pending_space):
+            if pending_space is not None:
                 merged[-1]["text"] += " "
-                merged[-1]["w"] += pending_space_w
-                pending_space_w = 0.0
+                merged[-1]["w"] += float(pending_space["w"])
+                pending_space = None
             merged[-1]["text"] += tok["text"]
             merged[-1]["w"] += float(tok["w"])
         else:
             item = dict(tok)
-            item["pre_gap"] = pending_space_w + float(tok.get("lead_gap", 0.0))
-            pending_space_w = 0.0
+            pre = float(pending_space["w"]) if pending_space is not None else 0.0
+            item["pre_gap"] = pre + float(tok.get("lead_gap", 0.0))
+            pending_space = None
             merged.append(item)
 
     out: list[str] = []
@@ -429,9 +506,11 @@ def _render_token_line_svg(
             )
             cx = x + pill_w / 2.0
             fw = ' font-weight="600"' if tok.get("bold") else ""
+            # Preserve consecutive internal spaces in inline code chips.
+            code_escaped = esc_fn(tok["text"]).replace("  ", "&#160;&#160;")
             out.append(
                 f'  <text x="{cx:.1f}" y="{baseline_y - 0.5:.1f}" text-anchor="middle" fill="{code_color}" '
-                f'font-family="{mono}" font-size="{code_size:.1f}"{fw}>{esc_fn(tok["text"])}</text>'
+                f'font-family="{mono}" font-size="{code_size:.1f}"{fw}>{code_escaped}</text>'
             )
             x += float(tok["w"])
             continue
@@ -448,7 +527,9 @@ def _render_token_line_svg(
             attrs.append('font-weight="600"')
         if tok.get("italic"):
             attrs.append('font-style="italic"')
-        if tok.get("strike"):
+        if tok.get("strike") and kind == "link":
+            attrs.append('text-decoration="underline line-through"')
+        elif tok.get("strike"):
             attrs.append('text-decoration="line-through"')
         elif kind == "link":
             attrs.append('text-decoration="underline"')
