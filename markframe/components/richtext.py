@@ -506,8 +506,8 @@ def _render_token_line_svg(
             )
             cx = x + pill_w / 2.0
             fw = ' font-weight="600"' if tok.get("bold") else ""
-            # Preserve consecutive internal spaces in inline code chips.
-            code_escaped = esc_fn(tok["text"]).replace("  ", "&#160;&#160;")
+            # Preserve leading, trailing, and consecutive spaces in inline code chips.
+            code_escaped = esc_fn(tok["text"]).replace(" ", "&#160;")
             out.append(
                 f'  <text x="{cx:.1f}" y="{baseline_y - 0.5:.1f}" text-anchor="middle" fill="{code_color}" '
                 f'font-family="{mono}" font-size="{code_size:.1f}"{fw}>{code_escaped}</text>'

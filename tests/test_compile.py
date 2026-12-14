@@ -483,7 +483,8 @@ class TestMarkdownCompiler(unittest.TestCase):
                 )
                 self.assertEqual(drifts, [], f"drifts in {mode}: {drifts}")
                 names = {p.name for p in written}
-                # Shipped example's [!TIP] alert must compile to SVG in BOTH modes!
+                # Shipped example's table (with `<a id>` code span) and [!TIP] alert must compile in BOTH modes!
+                self.assertTrue(any("-table.svg" in n for n in names), f"missing table.svg in {mode}: {names}")
                 self.assertTrue(any("-callout-tip.svg" in n for n in names), f"missing callout-tip.svg in {mode}: {names}")
                 if mode == "hybrid":
                     self.assertIn("## <picture>", compiled_md)
@@ -504,9 +505,13 @@ class TestMarkdownCompiler(unittest.TestCase):
         _, md_split, _, _ = render.compile_markdown(split_h2, mode="editorial", heading_variant="split")
         self.assertIn("## <picture>", md_split)
 
-        # Single heading link is preserved on section url.
+        # Single heading link is preserved on section url; multi-link heading falls back natively so links aren't dropped.
         _, md_linked, _, _ = render.compile_markdown("## [Guide](./GUIDE.md)\n", mode="hybrid")
         self.assertIn("[Guide](./GUIDE.md)", md_linked)
+        svgs_multi, md_multi, _, _ = render.compile_markdown("## [One](./A.md) and [Two](./B.md)\n", mode="editorial")
+        self.assertEqual(svgs_multi, {})
+        self.assertIn("[One](./A.md)", md_multi)
+        self.assertIn("[Two](./B.md)", md_multi)
 
     def test_compile_alert_wraps_long_line_no_truncation_and_preserves_links(self) -> None:
         # Blocker 2: long single-paragraph alert wraps cleanly; >3-line alert falls back natively without truncation;
@@ -555,6 +560,17 @@ class TestMarkdownCompiler(unittest.TestCase):
         self.assertTrue(any("-table.svg" in k for k in svgs_ee))
         self.assertIn("<sub>Links: [API Guide](./GUIDE.md)</sub>", md_ee)
         self.assertIn("| Core | [API Guide](./GUIDE.md) |", md_ee)
+
+        # Code spans containing `<...>` (e.g. generics or `<a id>`) MUST compile to SVG table,
+        # while raw HTML tags outside backticks stay native Markdown.
+        code_angle_tbl = "| Type | Range |\n|---|---|\n| `Vec<u8>` | `0 < x < 10` |\n"
+        svgs_ang, _, _, _ = render.compile_markdown(code_angle_tbl, mode="hybrid")
+        self.assertTrue(any("-table.svg" in k for k in svgs_ang), svgs_ang.keys())
+
+        raw_html_tbl = "| Item | Style |\n|---|---|\n| Core | <b>Bold</b> |\n"
+        svgs_raw_h, md_raw_h, _, _ = render.compile_markdown(raw_html_tbl, mode="hybrid")
+        self.assertFalse(any("-table.svg" in k for k in svgs_raw_h))
+        self.assertIn("<b>Bold</b>", md_raw_h)
 
         # Escaped pipe inside code span & heading directly after table (no blank line) must not corrupt rows.
         edge_tbl = "| Expr | Meaning |\n| - | - |\n| `a \\| b` | Bitwise OR |\n## Next | Heading\n"
@@ -636,6 +652,28 @@ class TestMarkdownCompiler(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx_uc:
                 render.build_from_markdown(unclosed_src, root / "a5", readme_path=root / "UC.md", mode="hybrid", check_links=True, repo_root=root)
             self.assertIn("MISSING.md", str(ctx_uc.exception))
+
+    def test_compile_check_links_catches_editorial_linked_heading_and_raw_html_anchor(self) -> None:
+        # New Blocker B: `--check-links` must check `<a href="...">` emitted by editorial linked headings and raw HTML.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_h = root / "HEADING.src.md"
+            bad_h.write_text("## [Broken Guide](./DOES-NOT-EXIST.md)\n\nHello.\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_h:
+                render.build_from_markdown(
+                    bad_h, root / "a1", readme_path=root / "HEADING.md", mode="editorial", check_links=True, repo_root=root
+                )
+            self.assertIn("DOES-NOT-EXIST.md", str(ctx_h.exception))
+
+            bad_raw = root / "RAW.src.md"
+            bad_raw.write_text('<p><a href="./MISSING-RAW.md">broken</a> and <a href="javascript:alert(1)">xss</a></p>\n', encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_r:
+                render.build_from_markdown(
+                    bad_raw, root / "a2", readme_path=root / "RAW.md", mode="editorial", check_links=True, repo_root=root
+                )
+            err_text = str(ctx_r.exception)
+            self.assertIn("MISSING-RAW.md", err_text)
+            self.assertIn("disallowed URL scheme", err_text)
 
     def test_compile_rejects_samefile_hardlink_and_case_alias(self) -> None:
         # Blocker 7: hardlinks and case-insensitive FS aliases must never overwrite source Markdown.

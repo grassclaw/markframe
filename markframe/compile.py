@@ -22,6 +22,7 @@ rendered `README.md`:
 from __future__ import annotations
 
 import copy
+import html
 import re
 from pathlib import Path
 from typing import Any
@@ -119,6 +120,11 @@ _VOID_HTML_TAGS = frozenset({"img", "hr", "br"})
 _MD_LINK_RE = re.compile(
     r"(?<!!)\[((?:`[^`]*`|[^\[\]])+)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+\"[^\"]*\")?\)"
 )
+_HTML_HREF_RE = re.compile(
+    r"""<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    re.IGNORECASE,
+)
+_RAW_HTML_TAG_RE = re.compile(r"<[A-Za-z/!][^>]*>")
 
 _SHELL_LANGS = frozenset({"sh", "bash", "zsh", "shell", "console", "shellsession"})
 _ACCENT_CYCLE = ("cyan", "teal", "blue", "violet")
@@ -678,7 +684,7 @@ def _build_table_spec(
     has_raw_html = False
     columns = []
     for h, al in zip(headers, aligns):
-        if "<" in h and ">" in h:
+        if _RAW_HTML_TAG_RE.search(_strip_inline_code_spans(h)):
             has_raw_html = True
         spans, lnks = parse_inline_spans(h)
         all_links.extend(lnks)
@@ -691,7 +697,7 @@ def _build_table_spec(
     for r in rows:
         out_r: list[str] = []
         for c in r:
-            if "<" in c and ">" in c:
+            if _RAW_HTML_TAG_RE.search(_strip_inline_code_spans(c)):
                 has_raw_html = True
             spans, lnks = parse_inline_spans(c)
             all_links.extend(lnks)
@@ -830,20 +836,32 @@ def _build_elist_spec(
 
 
 def _collect_markdown_links(markdown_text: str) -> list[tuple[str, str]]:
-    """Collect [label](url) links outside fenced and indented code blocks and inline code spans."""
+    """Collect [label](url) and <a href="..."> links outside code blocks, inline code, comments, and spec regions."""
     urls: list[tuple[str, str]] = []
     in_fence = ""
     fence_len = 0
     prev_blank = True
     in_indented = False
+    in_managed_spec_region = False
+    in_comment = False
     for idx, line in enumerate(markdown_text.splitlines(), start=1):
+        stripped = line.strip()
         if in_fence:
             m_c = re.match(r"^ {0,3}(`{3,}|~{3,})\s*$", line)
             if m_c and m_c.group(1)[0] == in_fence and len(m_c.group(1)) >= fence_len:
                 in_fence, fence_len = "", 0
                 prev_blank = False
             continue
-        if not line.strip():
+        if in_managed_spec_region:
+            if _TOP_END_RE.match(stripped) or _FOOTER_END_RE.match(stripped) or _SPEC_BLOCK_END_RE.match(stripped):
+                in_managed_spec_region = False
+            continue
+        if _TOP_START_RE.match(stripped) or _FOOTER_START_RE.match(stripped) or _SPEC_BLOCK_START_RE.match(stripped):
+            in_managed_spec_region = True
+            prev_blank = True
+            in_indented = False
+            continue
+        if not stripped:
             prev_blank = True
             in_indented = False
             continue
@@ -858,9 +876,26 @@ def _collect_markdown_links(markdown_text: str) -> list[tuple[str, str]]:
             prev_blank = False
             continue
         prev_blank = False
-        cleaned = _strip_inline_code_spans(line)
-        for m in _MD_LINK_RE.finditer(cleaned):
+        work = _strip_inline_code_spans(line)
+        # Strip HTML comments (single-line and multi-line) before scanning links.
+        if in_comment:
+            end_pos = work.find("-->")
+            if end_pos == -1:
+                continue
+            work = work[end_pos + 3 :]
+            in_comment = False
+        work = re.sub(r"<!--.*?-->", " ", work)
+        start_pos = work.find("<!--")
+        if start_pos != -1:
+            work = work[:start_pos]
+            in_comment = True
+        for m in _MD_LINK_RE.finditer(work):
             urls.append((f"line {idx}", m.group(2).strip()))
+        for m in _HTML_HREF_RE.finditer(work):
+            raw_href = m.group(1) if m.group(1) is not None else (m.group(2) or "")
+            href = html.unescape(raw_href).strip()
+            if href:
+                urls.append((f"line {idx}", href))
     return urls
 
 
@@ -1243,7 +1278,7 @@ def compile_markdown(
             heading_spans, heading_links = parse_inline_spans(block["text"])
             title = _flatten_single_line("".join(sp["text"] for sp in heading_spans))
             slug = _unique_heading_slug(title)
-            if level > 3 or not title or eff_heading_variant == "native":
+            if level > 3 or not title or eff_heading_variant == "native" or len(heading_links) > 1:
                 out_chunks.append(block["raw"])
                 continue
             acc = _ACCENT_CYCLE[h2_chapter % len(_ACCENT_CYCLE)]
