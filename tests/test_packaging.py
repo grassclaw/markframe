@@ -186,6 +186,69 @@ class TestPackagingActionShowcase(unittest.TestCase):
                             f"showcase/{slug} {mode} {fg_tok} on {bg_tok} contrast {ratio:.2f} < 4.5",
                         )
 
+    def test_cursor_plugin_manifest_components_and_pypi_workflow(self) -> None:
+        import json
+        import re
+        from markframe import __version__
+        from markframe.metrics import is_managed_svg_name
+        from markframe.validate import validate_svg
+
+        manifest_path = ROOT / ".cursor-plugin" / "plugin.json"
+        self.assertTrue(manifest_path.is_file())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        # Validate required Cursor Marketplace manifest fields & exact version parity.
+        self.assertRegex(manifest["name"], r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+        self.assertEqual(manifest["name"], "markframe")
+        self.assertEqual(manifest["version"], __version__)
+        self.assertEqual(manifest["license"], "MIT")
+        self.assertEqual(manifest["author"]["name"], "grassclaw")
+        self.assertEqual(manifest["repository"], "https://github.com/grassclaw/markframe")
+        self.assertTrue(manifest["homepage"].startswith("https://"))
+        self.assertIsInstance(manifest["keywords"], list)
+        self.assertGreaterEqual(len(manifest["keywords"]), 3)
+
+        # Logo SVG exists, passes GitHub SVG safety checks, and is NOT pruned by --clean.
+        logo_rel = manifest["logo"]
+        logo_path = ROOT / logo_rel
+        self.assertTrue(logo_path.is_file(), f"missing plugin logo: {logo_path}")
+        self.assertFalse(
+            is_managed_svg_name(logo_path.name),
+            f"plugin logo {logo_path.name!r} must not match MANAGED_SVG_RE so --clean preserves it",
+        )
+        validate_svg(logo_path.read_text(encoding="utf-8"), logo_path.name)
+
+        # Plugin skill mirror is a regular file matching root SKILL.md byte-for-byte with YAML frontmatter.
+        root_skill = ROOT / "SKILL.md"
+        plugin_skill = ROOT / "skills" / "markframe" / "SKILL.md"
+        self.assertTrue(plugin_skill.is_file())
+        self.assertFalse(plugin_skill.is_symlink(), "skills/markframe/SKILL.md should be a portable regular file")
+        skill_text = plugin_skill.read_text(encoding="utf-8")
+        self.assertEqual(skill_text, root_skill.read_text(encoding="utf-8"))
+        self.assertTrue(skill_text.startswith("---\nname: markframe\ndescription:"))
+
+        # Path-scoped Cursor rule and /markframe command exist with frontmatter.
+        rule_path = ROOT / "rules" / "markframe.mdc"
+        cmd_path = ROOT / "commands" / "markframe.md"
+        self.assertTrue(rule_path.is_file())
+        self.assertTrue(cmd_path.is_file())
+        rule_text = rule_path.read_text(encoding="utf-8")
+        self.assertIn("alwaysApply: false", rule_text)
+        self.assertIn("Brand fidelity first", rule_text)
+        cmd_text = cmd_path.read_text(encoding="utf-8")
+        self.assertTrue(cmd_text.startswith("---\nname: markframe\n"))
+
+        # PyPI Trusted Publishing workflow uses OIDC, least privilege, and no direct ${{ ... }} shell interpolation.
+        pub_path = ROOT / ".github" / "workflows" / "publish.yml"
+        self.assertTrue(pub_path.is_file())
+        pub_text = pub_path.read_text(encoding="utf-8")
+        self.assertIn("id-token: write", pub_text)
+        self.assertIn("pypa/gh-action-pypi-publish@release/v1", pub_text)
+        self.assertIn("make check", pub_text)
+        # Ensure no ${{ github.* }} expression appears inside any `run:` block.
+        for m in re.finditer(r"(?m)^(\s+)run:\s*\|?\s*\n((?:\1[ \t]+.*\n|\s*\n)*)", pub_text):
+            self.assertNotIn("${{", m.group(2), f"unsafe expression interpolation inside run block:\n{m.group(2)}")
+
 
 if __name__ == "__main__":
     unittest.main()
