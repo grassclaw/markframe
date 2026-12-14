@@ -1,0 +1,24 @@
+---
+description: Enforce Markframe brand fidelity, deterministic SVG rendering, and GitHub safety when editing READMEs or Markframe specs.
+globs:
+  - "**/README.md"
+  - "**/readme.md"
+  - "**/README.src.md"
+  - "**/spec.json"
+  - "**/brand/readme/**"
+alwaysApply: false
+---
+
+# Markframe Authoring Rules
+
+When framing or updating a GitHub profile or project README with Markframe:
+
+1. **Brand fidelity first (never rebrand a project).** Resolve colors and marks in strict priority order:
+   1. In-repo tokens and owned SVG marks (`brand/`, `assets/`, `tokens.css`, `theme.css`, `globals.css`, `tailwind.config.*`) via `markframe init` or `markframe theme --from-css` / `--from-svg`.
+   2. Official project website or published brand guide.
+   3. Tool-native visual language (e.g. CLI output colors).
+   4. Neutral fallback (`github-slate` + `warm-paper`) only when no brand identity exists.
+2. **Deterministic CLI first (never hand-draw SVGs).** Use `markframe init`, `markframe theme`, `markframe compile --mode hybrid|editorial`, and `markframe <spec.json>` instead of hand-coding raw SVG strings or guessing pixel widths.
+3. **Choose the right mode.** Default to `hybrid` mode (or standard `spec.json` slots with `section` `inline` headings) for engineering and open-source repositories so prose, inline links, `Cmd+F`, and code copy stay native. Use `editorial` mode for GitHub profiles, org homepages, and visual showcases.
+4. **Never rely on external badge servers or third-party widget hosts.** Commit generated dark and light SVGs directly into the repository. Embed local logos only when owned or licensed; otherwise use typographic `hero.wordmark` lockups.
+5. **Gate every change before finishing.** Run `--check --clean --check-links --warn-mobile` (and `--check-contrast` when AA tokens are configured), confirm `--verify` passes with zero drift, and inspect dark/light/mobile layouts via `markframe preview`.

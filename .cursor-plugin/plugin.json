@@ -1,0 +1,23 @@
+{
+  "name": "markframe",
+  "displayName": "Markframe",
+  "description": "Turn plain GitHub Markdown profiles and project READMEs into webpage-grade dark and light layouts using deterministic, self-hosted GitHub-safe SVG modules.",
+  "version": "0.2.0",
+  "author": {
+    "name": "grassclaw",
+    "url": "https://github.com/grassclaw"
+  },
+  "homepage": "https://grassclaw.github.io/markframe/",
+  "repository": "https://github.com/grassclaw/markframe",
+  "license": "MIT",
+  "logo": "assets/logo.svg",
+  "keywords": [
+    "github",
+    "readme",
+    "markdown",
+    "svg",
+    "documentation",
+    "dark-mode",
+    "design"
+  ]
+}
