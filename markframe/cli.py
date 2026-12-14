@@ -1022,28 +1022,7 @@ def cmd_compile(argv: list[str]) -> int:
     try:
         eff_mode = resolve_compile_mode(spec, args.mode)
         if args.verify:
-            if args.warn_mobile:
-                preview_svgs, _md, _notes, preview_spec = compile_markdown(
-                    source_path.read_text(encoding="utf-8"),
-                    mode=eff_mode,
-                    spec=spec,
-                    palette_name=args.palette,
-                    light_palette_name=args.light_palette,
-                    surface=args.surface,
-                    heading_variant=args.heading_variant,
-                    copy_fallback=copy_fb,
-                    link_mode=args.link_mode,
-                    asset_prefix=args.asset_prefix,
-                    check=True,
-                    base_dir=base_dir,
-                )
-                for msg in warn_compile_mobile(
-                    mode=eff_mode,
-                    copy_fallback=copy_fb,
-                    svgs=preview_svgs,
-                    spec=preview_spec if spec is not None else None,
-                ):
-                    print(f"warning: {msg}", file=sys.stderr)
+            mobile_warnings: list[str] | None = [] if args.warn_mobile else None
             drifts = verify_from_markdown(
                 source_path,
                 out_dir,
@@ -1063,7 +1042,11 @@ def cmd_compile(argv: list[str]) -> int:
                 min_contrast=args.min_contrast,
                 repo_root=repo_root,
                 base_dir=base_dir,
+                mobile_warnings_out=mobile_warnings,
             )
+            if mobile_warnings:
+                for msg in mobile_warnings:
+                    print(f"warning: {msg}", file=sys.stderr)
             if drifts:
                 for item in drifts:
                     print(f"drift: {item}", file=sys.stderr)

@@ -25,7 +25,7 @@ import copy
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from markframe.components.boxed import (
     render_callout,
@@ -45,7 +45,7 @@ from markframe.metrics import (
     BLOCK_ID_RE,
     MONO,
     SANS,
-    SERIF,
+    _strip_inline_code_spans,
     esc,
     extract_markdown_anchors,
     github_heading_slug,
@@ -53,7 +53,7 @@ from markframe.metrics import (
     measure_text_px,
     slugify,
 )
-from markframe.native import _escape_md_label, _flatten_single_line, _safe_md_url
+from markframe.native import _escape_md_label, _escape_sub_text, _flatten_single_line, _safe_md_url
 from markframe.palettes import (
     PALETTES,
     color_of,
@@ -82,10 +82,16 @@ COMPILE_MODES = ("hybrid", "editorial")
 COMPILE_LINK_MODES = ("extract", "native")
 COMPILE_HEADING_VARIANTS = ("inline", "monograph", "split", "kicker", "ledger", "strip", "native")
 
+_VALID_PRAGMA_VARIANTS: dict[str, frozenset[str]] = {
+    "prose": frozenset({"editorial", "marginalia"}),
+    "list": frozenset({"grid", "ruled"}),
+    "code": frozenset({"listing", "terminal"}),
+}
+
 _PRAGMA_RAW_START_RE = re.compile(r"^<!--\s*markframe:raw:start\s*-->$")
 _PRAGMA_RAW_END_RE = re.compile(r"^<!--\s*markframe:raw:end\s*-->$")
 _PRAGMA_SINGLE_RE = re.compile(
-    r"^<!--\s*markframe:(raw|prose|list|code)(?::([a-z0-9-]+))?\s*-->$"
+    r"^<!--\s*markframe:(?:(raw)|(prose|list|code)(?::([a-z0-9-]+))?)\s*-->$"
 )
 _SPEC_BLOCK_SINGLE_RE = re.compile(r"^<!--\s*markframe:block:([^\s:>]+)\s*-->$")
 _SPEC_BLOCK_START_RE = re.compile(r"^<!--\s*markframe:block:([^\s:>]+):start\s*-->$")
@@ -108,12 +114,46 @@ _HTML_BLOCK_OPEN_RE = re.compile(
     r"^ {0,3}<(details|p|div|table|picture|figure|section|header|footer|nav|img|a|hr|br|sub|sup|kbd)\b",
     re.IGNORECASE,
 )
+_INLINE_HTML_TAGS = frozenset({"a", "sub", "sup", "kbd"})
+_VOID_HTML_TAGS = frozenset({"img", "hr", "br"})
 _MD_LINK_RE = re.compile(
     r"(?<!!)\[((?:`[^`]*`|[^\[\]])+)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+\"[^\"]*\")?\)"
 )
 
 _SHELL_LANGS = frozenset({"sh", "bash", "zsh", "shell", "console", "shellsession"})
 _ACCENT_CYCLE = ("cyan", "teal", "blue", "violet")
+
+_TOP_LEVEL_SPEC_KEYS = frozenset(
+    {
+        "hero",
+        "nav",
+        "feature",
+        "cards",
+        "stats",
+        "section",
+        "sections",
+        "diagram",
+        "callout",
+        "table",
+        "code",
+        "prose",
+        "list",
+        "footer_lines",
+    }
+)
+_SECTION_ANCHOR_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _is_same_file(a: Path, b: Path) -> bool:
+    """Return True if a and b refer to the same file (handling symlinks, hardlinks, and case-insensitive FS)."""
+    if a.resolve() == b.resolve():
+        return True
+    try:
+        if a.exists() and b.exists() and a.samefile(b):
+            return True
+    except OSError:
+        pass
+    return False
 
 
 def _strip_inline_md(text: str) -> str:
@@ -122,37 +162,48 @@ def _strip_inline_md(text: str) -> str:
     return _flatten_single_line("".join(sp["text"] for sp in spans))
 
 
+def _dedupe_links(links: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for lnk in links:
+        if lnk not in seen:
+            seen.add(lnk)
+            out.append(lnk)
+    return out
+
+
 def _split_gfm_table_row(line: str) -> list[str]:
-    """Split a GFM pipe table row respecting escaped pipes and inline backtick code spans."""
+    """Split a GFM pipe table row respecting escaped pipes (even inside code spans per GFM §4.10)."""
     s = line.strip()
     if s.startswith("|"):
         s = s[1:]
-    if s.endswith("|") and not s.endswith(r"\|"):
-        s = s[:-1]
+    # Strip trailing unescaped pipe (counting preceding backslashes).
+    if s.endswith("|"):
+        bs = 0
+        pos = len(s) - 2
+        while pos >= 0 and s[pos] == "\\":
+            bs += 1
+            pos -= 1
+        if bs % 2 == 0:
+            s = s[:-1]
+
     cells: list[str] = []
     buf: list[str] = []
     i = 0
     n = len(s)
-    in_ticks = 0
     while i < n:
         ch = s[i]
-        if ch == "\\" and i + 1 < n and s[i + 1] == "|" and in_ticks == 0:
-            buf.append("|")
-            i += 2
-            continue
-        if ch == "`":
+        if ch == "\\" and i + 1 < n and s[i + 1] == "|":
+            # Count consecutive backslashes ending at i: odd -> escaped pipe, even -> literal backslashes + delimiter.
             j = i
-            while j < n and s[j] == "`":
-                j += 1
-            ticks = j - i
-            if in_ticks == 0:
-                in_ticks = ticks
-            elif ticks == in_ticks:
-                in_ticks = 0
-            buf.append(s[i:j])
-            i = j
-            continue
-        if ch == "|" and in_ticks == 0:
+            while j >= 0 and s[j] == "\\":
+                j -= 1
+            bs_count = i - j
+            if bs_count % 2 == 1:
+                buf.append("|")
+                i += 2
+                continue
+        if ch == "|":
             cells.append("".join(buf).strip())
             buf.clear()
             i += 1
@@ -172,7 +223,7 @@ def _parse_gfm_separator(line: str) -> list[str] | None:
     aligns: list[str] = []
     for cell in parts:
         c = cell.strip()
-        if not re.match(r"^:?-{3,}:?$", c):
+        if not re.match(r"^:?-{1,}:?$", c):
             return None
         if c.startswith(":") and c.endswith(":"):
             aligns.append("center")
@@ -184,18 +235,22 @@ def _parse_gfm_separator(line: str) -> list[str] | None:
 
 
 def _is_block_boundary(lines: list[str], idx: int) -> bool:
-    """Return True if line idx begins a new block that terminates a paragraph."""
+    """Return True if line idx begins a new block that terminates a paragraph or table."""
     raw = lines[idx]
     stripped = raw.strip()
     if not stripped:
         return True
     if (
         _PRAGMA_RAW_START_RE.match(stripped)
+        or _PRAGMA_RAW_END_RE.match(stripped)
         or _PRAGMA_SINGLE_RE.match(stripped)
         or _SPEC_BLOCK_SINGLE_RE.match(stripped)
         or _SPEC_BLOCK_START_RE.match(stripped)
+        or _SPEC_BLOCK_END_RE.match(stripped)
         or _TOP_START_RE.match(stripped)
+        or _TOP_END_RE.match(stripped)
         or _FOOTER_START_RE.match(stripped)
+        or _FOOTER_END_RE.match(stripped)
     ):
         return True
     if _HEADING_RE.match(raw) or _HR_RE.match(raw):
@@ -212,6 +267,15 @@ def _is_block_boundary(lines: list[str], idx: int) -> bool:
     if idx + 1 < len(lines) and "|" in raw and _parse_gfm_separator(lines[idx + 1]) is not None:
         return True
     return False
+
+
+def _html_tag_depth_delta(line: str, tag: str) -> int:
+    """Compute net open minus close count for an HTML tag on line, ignoring self-closing <tag .../>."""
+    open_re = re.compile(rf"<{tag}(?:\s[^>]*)?>", re.IGNORECASE)
+    close_re = re.compile(rf"</{tag}\s*>", re.IGNORECASE)
+    opens = sum(1 for m in open_re.finditer(line) if not m.group(0).rstrip().endswith("/>"))
+    closes = len(close_re.findall(line))
+    return opens - closes
 
 
 def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
@@ -238,6 +302,19 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
             i += 1
             continue
 
+        # Fail closed on orphan closing markframe markers.
+        if _PRAGMA_RAW_END_RE.match(stripped):
+            raise ValueError("unexpected <!-- markframe:raw:end --> without matching start")
+        if _TOP_END_RE.match(stripped):
+            raise ValueError("unexpected <!-- markframe:end --> without matching start")
+        if _FOOTER_END_RE.match(stripped):
+            raise ValueError("unexpected <!-- markframe:footer:end --> without matching start")
+        m_orphan_blk_end = _SPEC_BLOCK_END_RE.match(stripped)
+        if m_orphan_blk_end:
+            raise ValueError(
+                f"unexpected <!-- markframe:block:{m_orphan_blk_end.group(1)}:end --> without matching start"
+            )
+
         # Multi-line raw passthrough region.
         if _PRAGMA_RAW_START_RE.match(stripped):
             _consume_pragma()
@@ -259,7 +336,17 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
         # Single-block pragma attaching to the next block.
         m_pragma = _PRAGMA_SINGLE_RE.match(stripped)
         if m_pragma:
-            pending_pragma = (m_pragma.group(1), m_pragma.group(2))
+            if m_pragma.group(1) == "raw":
+                pending_pragma = ("raw", None)
+            else:
+                pkind = m_pragma.group(2)
+                pvar = m_pragma.group(3)
+                if pvar is not None and pvar not in _VALID_PRAGMA_VARIANTS.get(pkind, frozenset()):
+                    valid = ", ".join(sorted(_VALID_PRAGMA_VARIANTS.get(pkind, frozenset())))
+                    raise ValueError(
+                        f"unknown markframe:{pkind} variant {pvar!r}; expected one of: {valid}"
+                    )
+                pending_pragma = (pkind, pvar)
             i += 1
             continue
 
@@ -323,9 +410,8 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
             blocks.append({"kind": "spec_block", "id": bid, "raw": "\n".join(lines[start_i:i])})
             continue
 
-        # Standalone HTML comment passthrough (non-markframe).
+        # Standalone HTML comment passthrough (non-markframe); keep pending_pragma intact across comments.
         if stripped.startswith("<!--"):
-            _consume_pragma()
             start_i = i
             if "-->" in stripped[4:]:
                 i += 1
@@ -335,6 +421,27 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
                     i += 1
                 if i < n:
                     i += 1
+            blocks.append({"kind": "raw", "text": "\n".join(lines[start_i:i])})
+            continue
+
+        # Indented code block (CommonMark §4.4: 4 spaces or tab at block start -> verbatim raw passthrough).
+        if raw.startswith("    ") or raw.startswith("\t"):
+            _consume_pragma()
+            start_i = i
+            i += 1
+            while i < n:
+                if lines[i].startswith("    ") or lines[i].startswith("\t"):
+                    i += 1
+                    continue
+                if not lines[i].strip():
+                    # Include blank line only if another indented code line follows.
+                    k = i + 1
+                    while k < n and not lines[k].strip():
+                        k += 1
+                    if k < n and (lines[k].startswith("    ") or lines[k].startswith("\t")):
+                        i = k
+                        continue
+                break
             blocks.append({"kind": "raw", "text": "\n".join(lines[start_i:i])})
             continue
 
@@ -391,24 +498,19 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
             i += 1
             continue
 
-        # Raw HTML block passthrough (<details>, <p>, <table>, <div>, etc.).
+        # Raw HTML block passthrough (<details>, <p>, <table>, <div>, self-closing tags, etc.).
         m_html = _HTML_BLOCK_OPEN_RE.match(raw)
         if m_html:
             _consume_pragma()
             tag = m_html.group(1).lower()
             start_i = i
-            close_pat = re.compile(rf"</{tag}\s*>", re.IGNORECASE)
-            if tag in ("img", "hr", "br") or close_pat.search(raw):
+            depth = 0 if tag in _VOID_HTML_TAGS else _html_tag_depth_delta(raw, tag)
+            i += 1
+            while i < n and depth > 0:
+                if tag in _INLINE_HTML_TAGS and not lines[i].strip():
+                    break
+                depth += _html_tag_depth_delta(lines[i], tag)
                 i += 1
-            else:
-                depth = 1
-                open_pat = re.compile(rf"<{tag}\b[^>]*>", re.IGNORECASE)
-                i += 1
-                while i < n and depth > 0:
-                    line_s = lines[i]
-                    depth += len(open_pat.findall(line_s))
-                    depth -= len(close_pat.findall(line_s))
-                    i += 1
             blocks.append({"kind": "raw", "text": "\n".join(lines[start_i:i])})
             continue
 
@@ -422,7 +524,7 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
                     start_i = i
                     i += 2
                     rows: list[list[str]] = []
-                    while i < n and lines[i].strip() and "|" in lines[i]:
+                    while i < n and lines[i].strip() and "|" in lines[i] and not _is_block_boundary(lines, i):
                         row_cells = _split_gfm_table_row(lines[i])
                         if len(row_cells) < len(headers):
                             row_cells.extend([""] * (len(headers) - len(row_cells)))
@@ -494,7 +596,6 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
             while i < n:
                 ln = lines[i]
                 if not ln.strip():
-                    # Allow single blank line between list items if next line continues same list type.
                     if i + 1 < n and item_re.match(lines[i + 1]):
                         i += 1
                         continue
@@ -549,65 +650,99 @@ def parse_markdown_blocks(markdown_text: str) -> list[dict[str, Any]]:
 
 
 def _render_extracted_links_md(links: list[tuple[str, str]]) -> str:
-    """Emit a crisp native Markdown link bar beneath an editorial SVG band."""
+    """Emit a crisp HTML-safe native Markdown link bar beneath an editorial SVG band."""
     parts: list[str] = []
     for label, url in links:
         safe_url = _safe_md_url(url)
         if not safe_url:
             continue
-        clean_label = _escape_md_label(label or safe_url)
+        clean_label = _escape_md_label(_escape_sub_text(label or safe_url))
         parts.append(f"[{clean_label}]({safe_url})")
     if not parts:
         return ""
     return f"<sub>Links: {' · '.join(parts)}</sub>"
 
 
-def _build_table_spec(block: dict[str, Any], *, copy_fallback: bool) -> dict[str, Any] | None:
+def _build_table_spec(
+    block: dict[str, Any],
+    *,
+    copy_fallback: bool,
+) -> tuple[dict[str, Any] | None, list[tuple[str, str]], bool]:
+    """Build a booktabs table spec, returning (spec_or_none, extracted_links, has_raw_html)."""
     headers = block["headers"]
     aligns = block["aligns"]
     rows = block["rows"]
     if not (2 <= len(headers) <= 6) or not (1 <= len(rows) <= 20):
-        return None
+        return None, [], False
+    all_links: list[tuple[str, str]] = []
+    has_raw_html = False
     columns = []
     for h, al in zip(headers, aligns):
-        col: dict[str, Any] = {"label": _strip_inline_md(h) or "Column"}
+        if "<" in h and ">" in h:
+            has_raw_html = True
+        spans, lnks = parse_inline_spans(h)
+        all_links.extend(lnks)
+        label = _flatten_single_line("".join(sp["text"] for sp in spans)) or "Column"
+        col: dict[str, Any] = {"label": label}
         if al in ("center", "right"):
             col["align"] = al
         columns.append(col)
     clean_rows: list[list[str]] = []
     for r in rows:
-        clean_rows.append([_strip_inline_md(c) for c in r])
-    return {
+        out_r: list[str] = []
+        for c in r:
+            if "<" in c and ">" in c:
+                has_raw_html = True
+            spans, lnks = parse_inline_spans(c)
+            all_links.extend(lnks)
+            out_r.append(_flatten_single_line("".join(sp["text"] for sp in spans)))
+        clean_rows.append(out_r)
+    spec = {
         "variant": "booktabs",
         "columns": columns,
         "rows": clean_rows,
         "copy_fallback": copy_fallback,
     }
+    return spec, _dedupe_links(all_links), has_raw_html
 
 
-def _build_callout_spec(block: dict[str, Any], *, accent: str) -> dict[str, Any] | None:
+def _build_callout_spec(block: dict[str, Any]) -> tuple[dict[str, Any] | None, list[tuple[str, str]]]:
+    """Build a rule callout spec without truncating body lines, returning (spec_or_none, extracted_links)."""
     kind = block["alert_kind"]
     if kind not in CALLOUT_PRESETS:
-        return None
-    clean_lines = [_strip_inline_md(ln) for ln in block["lines"] if _strip_inline_md(ln)]
+        return None, []
+    all_links: list[tuple[str, str]] = []
+    clean_lines: list[str] = []
+    for ln in block["lines"]:
+        spans, lnks = parse_inline_spans(ln)
+        all_links.extend(lnks)
+        plain = _flatten_single_line("".join(sp["text"] for sp in spans))
+        if plain:
+            clean_lines.append(plain)
     if not clean_lines:
-        return None
+        return None, []
+
     title = clean_lines[0]
     body_lines = clean_lines[1:]
-    # Split a single long sentence into title + body when first line starts with bold lead.
     first_raw = block["lines"][0]
     m_lead = re.match(r"^\*\*([^*]+)\*\*\s*(?:[:—–-]\s*)?(.*)$", first_raw)
     if m_lead and m_lead.group(2).strip():
         title = _strip_inline_md(m_lead.group(1))
         body_lines = [_strip_inline_md(m_lead.group(2)), *body_lines]
+
     spec: dict[str, Any] = {
         "variant": "rule",
         "kind": kind,
         "title": title,
     }
     if body_lines:
-        spec["lines"] = body_lines[:3]
-    return spec
+        # Single-paragraph alert body wraps across up to 3 lines (overflow on line 3 fails validation
+        # without dropping words); multi-line alerts stay un-truncated so >3-line alerts fall back natively.
+        if len(body_lines) == 1:
+            spec["lines"] = body_lines[0]
+        else:
+            spec["lines"] = body_lines
+    return spec, _dedupe_links(all_links)
 
 
 def _build_code_spec(
@@ -633,7 +768,7 @@ def _build_code_spec(
             if not s.strip():
                 continue
             if s.lstrip().startswith("#"):
-                entries.append({"kind": "comment", "text": s.strip()})
+                entries.append({"kind": "out", "text": s.strip()})
             elif s.lstrip().startswith("$ "):
                 entries.append({"kind": "cmd", "text": s.lstrip()[2:].strip()})
             else:
@@ -659,13 +794,16 @@ def _build_elist_spec(
     *,
     variant: str,
     copy_fallback: bool,
-) -> dict[str, Any] | None:
+) -> tuple[dict[str, Any] | None, list[tuple[str, str]]]:
     raw_items = block["items"]
     max_n = 6 if variant == "grid" else 8
     if not (2 <= len(raw_items) <= max_n):
-        return None
+        return None, []
+    all_links: list[tuple[str, str]] = []
     items: list[dict[str, Any]] = []
     for idx, raw_it in enumerate(raw_items):
+        _, lnks = parse_inline_spans(raw_it)
+        all_links.extend(lnks)
         m_lead = re.match(r"^\*\*([^*]+)\*\*\s*(?:[:—–-]\s*)?(.*)$", raw_it)
         if m_lead:
             title = _strip_inline_md(m_lead.group(1))
@@ -676,7 +814,7 @@ def _build_elist_spec(
             title = parts[0].strip()
             desc = parts[1].strip() if len(parts) > 1 else ""
         if not title:
-            return None
+            return None, []
         entry: dict[str, Any] = {
             "title": title,
             "accent": _ACCENT_CYCLE[idx % len(_ACCENT_CYCLE)],
@@ -688,26 +826,39 @@ def _build_elist_spec(
         "variant": variant,
         "items": items,
         "copy_fallback": copy_fallback,
-    }
+    }, _dedupe_links(all_links)
 
 
 def _collect_markdown_links(markdown_text: str) -> list[tuple[str, str]]:
-    """Collect [label](url) links outside fenced code blocks for --check-links."""
+    """Collect [label](url) links outside fenced and indented code blocks and inline code spans."""
     urls: list[tuple[str, str]] = []
     in_fence = ""
     fence_len = 0
+    prev_blank = True
+    in_indented = False
     for idx, line in enumerate(markdown_text.splitlines(), start=1):
-        m_f = _FENCE_OPEN_RE.match(line)
         if in_fence:
             m_c = re.match(r"^ {0,3}(`{3,}|~{3,})\s*$", line)
             if m_c and m_c.group(1)[0] == in_fence and len(m_c.group(1)) >= fence_len:
                 in_fence, fence_len = "", 0
+                prev_blank = False
             continue
+        if not line.strip():
+            prev_blank = True
+            in_indented = False
+            continue
+        if (prev_blank or in_indented) and (line.startswith("    ") or line.startswith("\t")):
+            in_indented = True
+            prev_blank = False
+            continue
+        in_indented = False
+        m_f = _FENCE_OPEN_RE.match(line)
         if m_f and not (m_f.group(1)[0] == "`" and "`" in m_f.group(2)):
             in_fence, fence_len = m_f.group(1)[0], len(m_f.group(1))
+            prev_blank = False
             continue
-        # Strip inline code spans before scanning links so `[a](b)` in backticks is ignored.
-        cleaned = re.sub(r"(`+)((?:(?!\1).)+)\1", "", line)
+        prev_blank = False
+        cleaned = _strip_inline_code_spans(line)
         for m in _MD_LINK_RE.finditer(cleaned):
             urls.append((f"line {idx}", m.group(2).strip()))
     return urls
@@ -718,30 +869,32 @@ def _validate_compiled_markdown_links(
     repo_root: Path,
     doc_dir: Path | None = None,
 ) -> list[str]:
-    """Verify local relative file links and #anchor links inside compiled Markdown."""
+    """Verify local relative file links and #anchor links inside compiled Markdown (parity with validate_links)."""
     errors: list[str] = []
     anchors = extract_markdown_anchors(markdown_text)
     root_resolved = repo_root.resolve()
     base_resolved = (doc_dir or repo_root).resolve()
+    anchor_cache: dict[Path, set[str]] = {}
+
     for loc, raw_url in _collect_markdown_links(markdown_text):
         if not is_safe_url(raw_url):
             errors.append(f"compiled {loc}: disallowed URL scheme {raw_url!r}")
             continue
         if raw_url.startswith("#"):
-            target = raw_url[1:].strip().lower()
+            target = unquote(raw_url[1:]).strip().lower()
             if target and target not in anchors:
                 errors.append(f"compiled {loc}: anchor #{target} not found in compiled README")
             continue
         parsed = urlparse(raw_url)
         if parsed.scheme:
             continue
-        rel_path = parsed.path
+        rel_path = unquote(parsed.path)
         if not rel_path:
             continue
         if rel_path.startswith("/"):
-            target_path = (root_resolved / rel_path.lstrip("/")).resolve()
-        else:
-            target_path = (base_resolved / rel_path).resolve()
+            errors.append(f"compiled {loc}: absolute local path not allowed in repo links: {raw_url!r}")
+            continue
+        target_path = (base_resolved / rel_path).resolve()
         try:
             target_path.relative_to(root_resolved)
         except ValueError:
@@ -749,6 +902,16 @@ def _validate_compiled_markdown_links(
             continue
         if not target_path.exists():
             errors.append(f"compiled {loc}: local target not found: {raw_url!r}")
+            continue
+        if parsed.fragment and target_path.is_file() and target_path.suffix.lower() in (".md", ".markdown"):
+            frag = unquote(parsed.fragment).strip().lower()
+            if frag:
+                if target_path not in anchor_cache:
+                    anchor_cache[target_path] = extract_markdown_anchors(
+                        target_path.read_text(encoding="utf-8", errors="ignore")
+                    )
+                if frag not in anchor_cache[target_path]:
+                    errors.append(f"compiled {loc}: anchor #{frag} not found in {rel_path}")
     return errors
 
 
@@ -783,27 +946,6 @@ def _build_effective_spec(
     if surface is not None:
         eff["surface"] = validate_surface(surface, field="surface")
     return eff
-
-
-_TOP_LEVEL_SPEC_KEYS = frozenset(
-    {
-        "hero",
-        "nav",
-        "feature",
-        "cards",
-        "stats",
-        "section",
-        "sections",
-        "diagram",
-        "callout",
-        "table",
-        "code",
-        "prose",
-        "list",
-        "footer_lines",
-    }
-)
-_SECTION_ANCHOR_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 def resolve_compile_mode(spec: dict[str, Any] | None, cli_mode: str | None = None) -> str:
@@ -876,14 +1018,8 @@ def compile_markdown(
     block_snippets: dict[str, str] = {}
     footer_block = ""
 
-    # Render only top-level modules (if present) and named blocks actually referenced by source.md.
+    # Scope eff_spec.blocks to referenced block IDs so validation, links, and mobile lint match emitted output.
     if spec is not None:
-        if check:
-            layout_errs = validate_layout(eff_spec)
-            if layout_errs:
-                joined = "\n  - ".join(layout_errs)
-                raise ValueError(f"layout check failed:\n  - {joined}")
-        has_top_content = any(eff_spec.get(k) for k in _TOP_LEVEL_SPEC_KEYS) or eff_spec.get("attribution") in (True, "top")
         spec_blocks = eff_spec.get("blocks") if isinstance(eff_spec.get("blocks"), dict) else {}
         missing_refs = sorted(bid for bid in referenced_block_ids if bid not in spec_blocks)
         if missing_refs:
@@ -891,18 +1027,24 @@ def compile_markdown(
             raise ValueError(
                 f"source references <!-- markframe:block:{bad} --> but block {bad!r} is not defined in --spec"
             )
+        if isinstance(eff_spec.get("blocks"), dict):
+            eff_spec["blocks"] = {k: v for k, v in eff_spec["blocks"].items() if k in referenced_block_ids}
+        if check:
+            layout_errs = validate_layout(eff_spec)
+            if layout_errs:
+                joined = "\n  - ".join(layout_errs)
+                raise ValueError(f"layout check failed:\n  - {joined}")
+        has_top_content = any(eff_spec.get(k) for k in _TOP_LEVEL_SPEC_KEYS) or eff_spec.get("attribution") in (True, "top")
         if has_top_content or referenced_block_ids:
             render_spec = copy.deepcopy(eff_spec)
             if not has_top_content:
                 render_spec["attribution"] = False
-            if isinstance(render_spec.get("blocks"), dict):
-                render_spec["blocks"] = {k: v for k, v in render_spec["blocks"].items() if k in referenced_block_ids}
             spec_svgs, rendered_top_raw, block_snippets = _render_bundle_full(
                 render_spec, asset_prefix=asset_prefix, check=check, base_dir=base_dir
             )
             svgs.update(spec_svgs)
             if has_top_content:
-                rendered_top = rendered_top_raw
+                rendered_top = rendered_top_raw.strip()
         footer_block = render_footer_block(eff_spec)
 
     prefix = asset_prefix.rstrip("/")
@@ -920,6 +1062,8 @@ def compile_markdown(
         nonlocal seq
         seq += 1
         slug = slugify(tag)[:32] or "block"
+        if slug.endswith("-light"):
+            slug = f"{slug}-x"
         return f"compile-{seq:03d}-{slug}.svg"
 
     def _unique_heading_slug(title_text: str) -> str:
@@ -1086,7 +1230,7 @@ def compile_markdown(
                     f"source references <!-- markframe:block:{bid} --> but block {bid!r} is not defined in --spec"
                 )
             out_chunks.append(
-                f"<!-- markframe:block:{bid}:start -->\n{block_snippets[bid]}\n<!-- markframe:block:{bid}:end -->"
+                f"<!-- markframe:block:{bid}:start -->\n{block_snippets[bid].strip()}\n<!-- markframe:block:{bid}:end -->"
             )
             continue
 
@@ -1096,7 +1240,8 @@ def compile_markdown(
 
         if kind == "heading":
             level = int(block["level"])
-            title = _strip_inline_md(block["text"])
+            heading_spans, heading_links = parse_inline_spans(block["text"])
+            title = _flatten_single_line("".join(sp["text"] for sp in heading_spans))
             slug = _unique_heading_slug(title)
             if level > 3 or not title or eff_heading_variant == "native":
                 out_chunks.append(block["raw"])
@@ -1114,12 +1259,14 @@ def compile_markdown(
             }
             if idx_str:
                 sec_spec["index"] = idx_str
+            if len(heading_links) == 1:
+                sec_spec["url"] = heading_links[0][1]
             if eff_heading_variant != "inline" and slug:
                 safe_anchor = slug if _SECTION_ANCHOR_RE.match(slug) else slug.lstrip("-_")
                 if safe_anchor and _SECTION_ANCHOR_RE.match(safe_anchor):
                     sec_spec["anchor"] = safe_anchor
 
-            errs = validate_layout({"section": sec_spec})
+            errs = validate_layout({"sections": [sec_spec]})
             if errs and eff_heading_variant != "inline":
                 # Gracefully degrade overly long headings to `inline` (real Markdown + tiny badge).
                 sec_spec = {
@@ -1130,7 +1277,9 @@ def compile_markdown(
                 }
                 if idx_str:
                     sec_spec["index"] = idx_str
-                errs = validate_layout({"section": sec_spec})
+                if len(heading_links) == 1:
+                    sec_spec["url"] = heading_links[0][1]
+                errs = validate_layout({"sections": [sec_spec]})
             if errs:
                 out_chunks.append(block["raw"])
                 continue
@@ -1146,7 +1295,11 @@ def compile_markdown(
 
         if kind == "table":
             tbl_fb = True if copy_fallback is None else copy_fallback
-            tbl_spec = _build_table_spec(block, copy_fallback=tbl_fb)
+            tbl_spec, tbl_links, tbl_has_html = _build_table_spec(block, copy_fallback=tbl_fb)
+            # Never silently erase inline links or raw HTML from tables in hybrid / --link-mode native.
+            if tbl_has_html or (tbl_links and (mode == "hybrid" or link_mode == "native")):
+                out_chunks.append(block["raw"])
+                continue
             if tbl_spec is None or validate_layout({"table": tbl_spec}):
                 out_chunks.append(block["raw"])
                 continue
@@ -1156,24 +1309,50 @@ def compile_markdown(
             if not _register_pair(fname, dark_svg, light_svg):
                 out_chunks.append(block["raw"])
                 continue
-            out_chunks.append(_render_table_html(prefix, fname, tbl_spec, has_light=has_light))
+            if tbl_links:
+                # Preserve original Markdown links via extracted bar + raw fallback drawer.
+                tbl_no_fb = dict(tbl_spec, copy_fallback=False)
+                tbl_html = _render_table_html(prefix, fname, tbl_no_fb, has_light=has_light)
+                link_bar = _render_extracted_links_md(tbl_links)
+                if link_bar:
+                    tbl_html += f"\n\n{link_bar}"
+                if tbl_fb:
+                    tbl_html += f"\n\n<details>\n<summary>Copy as Markdown</summary>\n\n{block['raw']}\n\n</details>"
+                out_chunks.append(tbl_html)
+            else:
+                out_chunks.append(_render_table_html(prefix, fname, tbl_spec, has_light=has_light))
             continue
 
         if kind == "alert":
-            acc = _ACCENT_CYCLE[seq % len(_ACCENT_CYCLE)]
-            call_spec = _build_callout_spec(block, accent=acc)
+            call_spec, call_links = _build_callout_spec(block)
+            if call_links and (mode == "hybrid" or link_mode == "native"):
+                out_chunks.append(block["raw"])
+                continue
             if call_spec is None or validate_layout({"callout": call_spec}):
                 out_chunks.append(block["raw"])
                 continue
             fname = _next_svg_name(f"callout-{block['alert_kind']}")
-            dark_svg = render_callout(call_spec, p_dark, surface=eff_surface)
-            light_svg = render_callout(call_spec, p_light, surface=eff_surface) if p_light is not None else None
+            dark_svg = render_callout(
+                call_spec, p_dark, auto_wrap=bool(call_spec.get("auto_wrap")), surface=eff_surface
+            )
+            light_svg = (
+                render_callout(
+                    call_spec, p_light, auto_wrap=bool(call_spec.get("auto_wrap")), surface=eff_surface
+                )
+                if p_light is not None
+                else None
+            )
             if not _register_pair(fname, dark_svg, light_svg):
                 out_chunks.append(block["raw"])
                 continue
-            out_chunks.append(
-                _render_fullwidth_html(prefix, fname, derive_callout_alt(call_spec), call_spec.get("url"), has_light=has_light)
+            call_html = _render_fullwidth_html(
+                prefix, fname, derive_callout_alt(call_spec), call_spec.get("url"), has_light=has_light
             )
+            if call_links and link_mode == "extract":
+                link_bar = _render_extracted_links_md(call_links)
+                if link_bar:
+                    call_html += f"\n\n{link_bar}"
+            out_chunks.append(call_html)
             continue
 
         if kind == "code":
@@ -1210,13 +1389,18 @@ def compile_markdown(
             if pragma == "list":
                 list_var = pvar if pvar in ("grid", "ruled") else "grid"
                 list_fb = bool(copy_fallback) if copy_fallback is not None else True
-                elist_spec = _build_elist_spec(block, variant=list_var, copy_fallback=list_fb)
+                elist_spec, elist_links = _build_elist_spec(block, variant=list_var, copy_fallback=list_fb)
                 if elist_spec is not None and not validate_layout({"list": elist_spec}):
                     fname = _next_svg_name("list")
                     dark_svg = render_list(elist_spec, p_dark, surface=eff_surface)
                     light_svg = render_list(elist_spec, p_light, surface=eff_surface) if p_light is not None else None
                     if _register_pair(fname, dark_svg, light_svg):
-                        out_chunks.append(_render_list_html(prefix, fname, elist_spec, has_light=has_light))
+                        list_html = _render_list_html(prefix, fname, elist_spec, has_light=has_light)
+                        if elist_links and link_mode == "extract":
+                            link_bar = _render_extracted_links_md(elist_links)
+                            if link_bar:
+                                list_html += f"\n\n{link_bar}"
+                        out_chunks.append(list_html)
                         continue
             if mode == "hybrid" and pragma != "list":
                 out_chunks.append(block["raw"])
@@ -1227,6 +1411,7 @@ def compile_markdown(
         if kind == "paragraph":
             if pragma == "prose" and pvar in ("editorial", "marginalia"):
                 prose_fb = bool(copy_fallback) if copy_fallback is not None else True
+                _, prose_links = parse_inline_spans(block["text"])
                 prose_spec: dict[str, Any] = {
                     "variant": pvar,
                     "body": _strip_inline_md(block["text"]),
@@ -1237,7 +1422,12 @@ def compile_markdown(
                     dark_svg = render_prose(prose_spec, p_dark, surface=eff_surface)
                     light_svg = render_prose(prose_spec, p_light, surface=eff_surface) if p_light is not None else None
                     if _register_pair(fname, dark_svg, light_svg):
-                        out_chunks.append(_render_prose_html(prefix, fname, prose_spec, has_light=has_light))
+                        prose_html = _render_prose_html(prefix, fname, prose_spec, has_light=has_light)
+                        if prose_links and link_mode == "extract":
+                            link_bar = _render_extracted_links_md(prose_links)
+                            if link_bar:
+                                prose_html += f"\n\n{link_bar}"
+                        out_chunks.append(prose_html)
                         continue
             if mode == "hybrid" and pragma != "prose":
                 out_chunks.append(block["raw"])
@@ -1277,8 +1467,7 @@ def warn_compile_mobile(
             1
             for name in svgs
             if name.startswith("compile-")
-            and not name.endswith("-light.svg")
-            and any(k in name for k in ("-prose", "-quote", "-list"))
+            and name.endswith(("-prose.svg", "-quote.svg", "-list.svg"))
         )
         if prose_count > 0:
             warnings.append(
@@ -1311,7 +1500,7 @@ def build_from_markdown(
     base_dir: Path | None = None,
 ) -> tuple[list[Path], str, list[str], dict[str, Any]]:
     """Compile a Markdown source file and write dark/light SVGs plus optional output README."""
-    if readme_path is not None and source_path.resolve() == readme_path.resolve():
+    if readme_path is not None and _is_same_file(source_path, readme_path):
         raise ValueError("--readme output path must differ from the source Markdown file")
 
     md_text = source_path.read_text(encoding="utf-8")
@@ -1386,15 +1575,17 @@ def verify_from_markdown(
     min_contrast: float = 4.5,
     repo_root: Path | None = None,
     base_dir: Path | None = None,
+    mobile_warnings_out: list[str] | None = None,
 ) -> list[str]:
     """Non-mutating byte-for-byte drift check for `markframe compile --verify`."""
-    if readme_path is not None and source_path.resolve() == readme_path.resolve():
+    if readme_path is not None and _is_same_file(source_path, readme_path):
         raise ValueError("--readme output path must differ from the source Markdown file")
 
+    eff_mode = resolve_compile_mode(spec, mode)
     md_text = source_path.read_text(encoding="utf-8")
     svgs, compiled_md, _notes, eff_spec = compile_markdown(
         md_text,
-        mode=mode,
+        mode=eff_mode,
         spec=spec,
         palette_name=palette_name,
         light_palette_name=light_palette_name,
@@ -1407,9 +1598,23 @@ def verify_from_markdown(
         base_dir=base_dir or source_path.resolve().parent,
     )
 
-    drifts: list[str] = []
+    if mobile_warnings_out is not None:
+        mobile_warnings_out.extend(
+            warn_compile_mobile(
+                mode=eff_mode,
+                copy_fallback=copy_fallback,
+                svgs=svgs,
+                spec=eff_spec if spec is not None else None,
+            )
+        )
+
     if check_contrast:
-        drifts.extend(validate_spec_contrast(eff_spec, min_ratio=min_contrast))
+        contrast_errors = validate_spec_contrast(eff_spec, min_ratio=min_contrast)
+        if contrast_errors:
+            joined = "\n  - ".join(contrast_errors)
+            raise ValueError(f"contrast check failed:\n  - {joined}")
+
+    drifts: list[str] = []
 
     for fname, expected_svg in svgs.items():
         dest = out_dir / fname

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +100,27 @@ class TestMarkdownCompiler(unittest.TestCase):
                 self.assertIn(expected_w, svg_p)
                 self.assertEqual(links_p, [("link", "./a.md")])
                 render.validate_svg(svg_p, f"para-{label}-{surf}.svg")
+                # Verify real pixel bounds: long_tok wrapped across multiple lines and every element stays <= 820px.
+                root_el = ET.fromstring(svg_p)
+                ns = "{http://www.w3.org/2000/svg}"
+                ys = sorted({float(el.attrib["y"]) for el in root_el.iter(f"{ns}text")})
+                self.assertGreaterEqual(len(ys), 3, "long unbreakable token failed to wrap across multiple lines")
+                for rect in root_el.iter(f"{ns}rect"):
+                    if rect.attrib.get("rx") == "4.5":
+                        right_edge = float(rect.attrib["x"]) + float(rect.attrib["width"])
+                        self.assertLessEqual(right_edge, render.RICHTEXT_WIDTH + 0.5)
+                for txt_el in root_el.iter(f"{ns}text"):
+                    if txt_el.attrib.get("text-anchor") == "middle":
+                        continue
+                    x_pos = float(txt_el.attrib["x"])
+                    fsize = float(txt_el.attrib.get("font-size", "13.8"))
+                    is_bold = txt_el.attrib.get("font-weight") == "600"
+                    txt_w = render.measure_text_px(txt_el.text or "", fsize, family="sans", bold=is_bold)
+                    self.assertLessEqual(
+                        x_pos + txt_w,
+                        render.RICHTEXT_WIDTH + 1.0,
+                        f"text overflowed 820px: {txt_el.text!r}",
+                    )
 
                 svg_q, _ = render.render_richtext_paragraph_svg(
                     "Quoted `flag` line.",
@@ -459,12 +482,291 @@ class TestMarkdownCompiler(unittest.TestCase):
                     repo_root=root,
                 )
                 self.assertEqual(drifts, [], f"drifts in {mode}: {drifts}")
+                names = {p.name for p in written}
+                # Shipped example's [!TIP] alert must compile to SVG in BOTH modes!
+                self.assertTrue(any("-callout-tip.svg" in n for n in names), f"missing callout-tip.svg in {mode}: {names}")
                 if mode == "hybrid":
                     self.assertIn("## <picture>", compiled_md)
                     self.assertIn("```bash", compiled_md)
                 else:
                     self.assertIn('<a id="quickstart"></a>', compiled_md)
                     self.assertIn("<sub>Links: [SKILL.md](../../SKILL.md)</sub>", compiled_md)
+                    self.assertTrue(any("-code-bash.svg" in n for n in names), f"missing code-bash.svg in editorial: {names}")
+
+    def test_compile_long_heading_degrades_to_inline(self) -> None:
+        # Blocker 1: validate_layout({"sections": [sec_spec]}) catches overflow and degrades to inline.
+        long_h2 = "## " + ("Very Long Chapter Title " * 8).strip() + "\n"
+        svgs_e, md_e, _, _ = render.compile_markdown(long_h2, mode="editorial")
+        self.assertIn("## <picture>", md_e)
+        self.assertTrue(any("-sec-" in k for k in svgs_e))
+
+        split_h2 = "## Architecture and Deterministic Layout Engine Overview\n"
+        _, md_split, _, _ = render.compile_markdown(split_h2, mode="editorial", heading_variant="split")
+        self.assertIn("## <picture>", md_split)
+
+        # Single heading link is preserved on section url.
+        _, md_linked, _, _ = render.compile_markdown("## [Guide](./GUIDE.md)\n", mode="hybrid")
+        self.assertIn("[Guide](./GUIDE.md)", md_linked)
+
+    def test_compile_alert_wraps_long_line_no_truncation_and_preserves_links(self) -> None:
+        # Blocker 2: long single-paragraph alert wraps cleanly; >3-line alert falls back natively without truncation;
+        # links inside alerts are never erased.
+        long_single = (
+            "> [!TIP]\n"
+            "> **Escape hatch anywhere** — Prefix any single block with `<!-- markframe:raw -->` "
+            "or wrap a multi-block region in raw start and end markers to pass raw Markdown through untouched.\n"
+        )
+        svgs_w, md_w, _, _ = render.compile_markdown(long_single, mode="hybrid")
+        self.assertTrue(any("-callout-tip.svg" in k for k in svgs_w), md_w)
+
+        five_line = (
+            "> [!NOTE]\n"
+            "> Title line\n"
+            "> Body 1\n"
+            "> Body 2\n"
+            "> Body 3\n"
+            "> Body 4 CRITICAL WARNING\n"
+        )
+        svgs_5, md_5, _, _ = render.compile_markdown(five_line, mode="editorial")
+        self.assertFalse(any("callout" in k for k in svgs_5))
+        self.assertIn("Body 4 CRITICAL WARNING", md_5)
+
+        linked_alert = "> [!TIP]\n> Read the [Guide](./GUIDE.md) before pushing.\n"
+        svgs_lh, md_lh, _, _ = render.compile_markdown(linked_alert, mode="hybrid")
+        self.assertFalse(any("callout" in k for k in svgs_lh))
+        self.assertIn("[Guide](./GUIDE.md)", md_lh)
+
+        svgs_le, md_le, _, _ = render.compile_markdown(linked_alert, mode="editorial", link_mode="extract")
+        self.assertTrue(any("-callout-tip.svg" in k for k in svgs_le))
+        self.assertIn("<sub>Links: [Guide](./GUIDE.md)</sub>", md_le)
+
+    def test_compile_table_preserves_inline_links_and_gfm_edge_cases(self) -> None:
+        # Blocker 3: tables with inline links stay native in hybrid / --link-mode native, and extract links in editorial.
+        linked_tbl = "| Item | Doc |\n| - | - |\n| Core | [API Guide](./GUIDE.md) |\n"
+        svgs_h, md_h, _, _ = render.compile_markdown(linked_tbl, mode="hybrid")
+        self.assertFalse(any("-table.svg" in k for k in svgs_h))
+        self.assertIn("[API Guide](./GUIDE.md)", md_h)
+
+        svgs_en, md_en, _, _ = render.compile_markdown(linked_tbl, mode="editorial", link_mode="native")
+        self.assertFalse(any("-table.svg" in k for k in svgs_en))
+        self.assertIn("[API Guide](./GUIDE.md)", md_en)
+
+        svgs_ee, md_ee, _, _ = render.compile_markdown(linked_tbl, mode="editorial", link_mode="extract")
+        self.assertTrue(any("-table.svg" in k for k in svgs_ee))
+        self.assertIn("<sub>Links: [API Guide](./GUIDE.md)</sub>", md_ee)
+        self.assertIn("| Core | [API Guide](./GUIDE.md) |", md_ee)
+
+        # Escaped pipe inside code span & heading directly after table (no blank line) must not corrupt rows.
+        edge_tbl = "| Expr | Meaning |\n| - | - |\n| `a \\| b` | Bitwise OR |\n## Next | Heading\n"
+        parsed = render.parse_markdown_blocks(edge_tbl)
+        self.assertEqual([b["kind"] for b in parsed], ["table", "heading"])
+        self.assertEqual(parsed[0]["rows"], [["`a | b`", "Bitwise OR"]])
+        self.assertEqual(parsed[1]["text"], "Next | Heading")
+
+    def test_compile_shell_fence_with_comments_renders_svg(self) -> None:
+        # Blocker 4: `#` comment lines in shell fences map to valid `out` entries and render SVGs.
+        shell_md = "<!-- markframe:code -->\n```bash\n# Install & check\n$ make check\n```\n"
+        for mode in ("hybrid", "editorial"):
+            svgs, md, _, _ = render.compile_markdown(shell_md, mode=mode)
+            self.assertTrue(any("-code-bash.svg" in k for k in svgs), f"mode={mode}: {svgs.keys()}")
+            self.assertIn("<summary>Copy runnable commands</summary>", md)
+            self.assertIn("make check", md)
+            # Comment line is shown in SVG output (with &#160; spaces) but omitted from runnable commands drawer.
+            svg_body = next(v for k, v in svgs.items() if k.endswith("-code-bash.svg"))
+            self.assertIn("#&#160;Install", svg_body)
+
+    def test_compile_extracted_links_escape_html(self) -> None:
+        # Blocker 5: link labels inside <sub>Links: ...</sub> must escape `<` and `>`.
+        payload = "Click [a </sub><img src=x onerror=alert(1)>](https://example.com) now.\n"
+        _, md, _, _ = render.compile_markdown(payload, mode="editorial", link_mode="extract")
+        self.assertNotIn("<img src=x", md)
+        self.assertNotIn("a </sub>", md)
+        self.assertIn("&lt;/sub&gt;&lt;img src=x onerror=alert(1)&gt;", md)
+
+    def test_compile_check_links_unquote_abs_crossfile_and_code_spans(self) -> None:
+        # Blocker 6: percent-encoded paths unquote cleanly; leading `/` rejected; cross-file anchors validated;
+        # CommonMark multi-backtick code spans & indented code blocks handled accurately.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "C_(guide).md").write_text("# C Guide\n\n## Usage\n", encoding="utf-8")
+            (root / "my doc.md").write_text("# My Doc\n", encoding="utf-8")
+            src = root / "README.src.md"
+            src.write_text(
+                "Read [C guide](./C_(guide).md#usage) and [my doc](./my%20doc.md).\n\n"
+                "    [indented code](./NOT-A-FILE.md)\n",
+                encoding="utf-8",
+            )
+            out_md = root / "README.md"
+            written, _, _, _ = render.build_from_markdown(
+                src, root / "assets", readme_path=out_md, mode="editorial", check_links=True, repo_root=root
+            )
+            self.assertGreater(len(written), 0)
+
+            # Leading `/` path rejected.
+            abs_src = root / "ABS.src.md"
+            abs_src.write_text("See [root](/C_(guide).md).\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_abs:
+                render.build_from_markdown(abs_src, root / "a1", readme_path=root / "ABS.md", mode="hybrid", check_links=True, repo_root=root)
+            self.assertIn("absolute local path", str(ctx_abs.exception))
+
+            # Cross-file missing `#anchor` rejected.
+            cf_src = root / "CF.src.md"
+            cf_src.write_text("See [bad](./C_(guide).md#nonexistent).\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_cf:
+                render.build_from_markdown(cf_src, root / "a2", readme_path=root / "CF.md", mode="hybrid", check_links=True, repo_root=root)
+            self.assertIn("anchor #nonexistent not found", str(ctx_cf.exception))
+
+            # Multi-backtick code-span bypass caught: link outside code spans must still be checked!
+            mb_src = root / "MB.src.md"
+            mb_src.write_text("`a` `` [broken](./MISSING.md) `` `b` and [real-broken](./MISSING2.md)\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_mb:
+                render.build_from_markdown(mb_src, root / "a3", readme_path=root / "MB.md", mode="hybrid", check_links=True, repo_root=root)
+            self.assertIn("MISSING2.md", str(ctx_mb.exception))
+            self.assertNotIn("MISSING.md'", str(ctx_mb.exception))
+
+            # CommonMark §6.1 code-span parity:
+            # 1) Link inside single-backtick span wrapping `` is ignored;
+            # 2) Link after an unclosed backtick + paired ``code`` span is NOT hidden!
+            cm_ok_src = root / "CM_OK.src.md"
+            cm_ok_src.write_text("`a `` [ignored](./MISSING.md) `` b`\n", encoding="utf-8")
+            render.build_from_markdown(cm_ok_src, root / "a4", readme_path=root / "CM_OK.md", mode="hybrid", check_links=True, repo_root=root)
+
+            unclosed_src = root / "UC.src.md"
+            unclosed_src.write_text("``a ` b`` `unclosed [broken](./MISSING.md)\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_uc:
+                render.build_from_markdown(unclosed_src, root / "a5", readme_path=root / "UC.md", mode="hybrid", check_links=True, repo_root=root)
+            self.assertIn("MISSING.md", str(ctx_uc.exception))
+
+    def test_compile_rejects_samefile_hardlink_and_case_alias(self) -> None:
+        # Blocker 7: hardlinks and case-insensitive FS aliases must never overwrite source Markdown.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "README.src.md"
+            original = "# Keep Me\n\nOriginal content.\n"
+            src.write_text(original, encoding="utf-8")
+            hardlink = root / "hardlink.md"
+            os.link(src, hardlink)
+
+            with self.assertRaises(ValueError):
+                render.build_from_markdown(src, root / "assets", readme_path=hardlink, mode="hybrid")
+            with self.assertRaises(ValueError):
+                render.verify_from_markdown(src, root / "assets", readme_path=hardlink, mode="hybrid")
+            self.assertEqual(src.read_text(encoding="utf-8"), original)
+
+            # On case-insensitive filesystems (e.g. macOS APFS), case-alias path must also be rejected.
+            case_alias = root / "readme.src.md"
+            if case_alias.exists() and src.samefile(case_alias):
+                with self.assertRaises(ValueError):
+                    render.build_from_markdown(src, root / "assets", readme_path=case_alias, mode="hybrid")
+                self.assertEqual(src.read_text(encoding="utf-8"), original)
+
+    def test_parse_rejects_orphan_end_markers_and_self_closing_html(self) -> None:
+        # Blocker 8: orphan closing markers and invalid pragma variants fail closed; self-closing HTML doesn't swallow doc.
+        for bad_md in (
+            "<!-- markframe:raw:end -->\n\nNormal.\n",
+            "<!-- markframe:end -->\n",
+            "<!-- markframe:footer:end -->\n",
+            "<!-- markframe:block:foo:end -->\n",
+            "<!-- markframe:code:diff -->\n```bash\necho hi\n```\n",
+        ):
+            with self.assertRaises(ValueError, msg=f"should reject: {bad_md!r}"):
+                render.parse_markdown_blocks(bad_md)
+
+        doc = '<a id="top"/>\n\n## Section\n\nBody paragraph.\n\n<div><div>\nhi\n</div>\n</div>\n\nAfter div.\n'
+        parsed = render.parse_markdown_blocks(doc)
+        self.assertEqual([b["kind"] for b in parsed], ["raw", "heading", "paragraph", "raw", "paragraph"])
+        self.assertEqual(parsed[1]["text"], "Section")
+        self.assertEqual(parsed[4]["text"], "After div.")
+
+    def test_richtext_no_eol_word_fusion_distinct_links_and_nested_emphasis(self) -> None:
+        # Blocker 9a: word after an overflowing trailing space wraps cleanly instead of fusing onto previous word.
+        palette = render.PALETTES["spectral-navy"]
+        # prefix_word measures ~816.26px so space (3.99px) overflows 820px while "i" (3.19px) alone fits.
+        prefix_word = ("a" * 95) + ("c" * 5) + ("i" * 7)
+        sw = render.measure_text_px(" ", 13.8, family="sans")
+        iw = render.measure_text_px("i", 13.8, family="sans")
+        pw = render.measure_text_px(prefix_word, 13.8, family="sans")
+        self.assertLessEqual(pw, 820.0)
+        self.assertGreater(pw + sw, 820.0)
+        self.assertLessEqual(pw + iw, 820.0)
+        svg, _ = render.render_richtext_paragraph_svg(
+            f"{prefix_word} i next",
+            palette,
+            sans=render.SANS,
+            mono=render.MONO,
+            measure_fn=render.measure_text_px,
+            color_fn=render.color_of,
+            esc_fn=render.esc,
+        )
+        root_el = ET.fromstring(svg)
+        ns = "{http://www.w3.org/2000/svg}"
+        texts = [el.text or "" for el in root_el.iter(f"{ns}text")]
+        self.assertFalse(any(f"{prefix_word}i" in t for t in texts), f"word fused: {texts}")
+        self.assertEqual(texts, [prefix_word, "i next"])
+
+        # Blocker 9b: distinct links and distinct strikethrough spans must not merge across unstyled spaces.
+        svg_links, _ = render.render_richtext_paragraph_svg(
+            "[one](./a.md) [two](./b.md) and ~~old1~~ ~~old2~~",
+            palette,
+            sans=render.SANS,
+            mono=render.MONO,
+            measure_fn=render.measure_text_px,
+            color_fn=render.color_of,
+            esc_fn=render.esc,
+        )
+        root_l = ET.fromstring(svg_links)
+        t_els = [(el.text or "", el.attrib.get("text-decoration", "")) for el in root_l.iter(f"{ns}text")]
+        self.assertIn(("one", "underline"), t_els)
+        self.assertIn(("two", "underline"), t_els)
+        self.assertIn(("old1", "line-through"), t_els)
+        self.assertIn(("old2", "line-through"), t_els)
+        self.assertNotIn(("one two", "underline"), t_els)
+        self.assertNotIn(("old1 old2", "line-through"), t_els)
+
+        # Blocker 9c: nested emphasis, code spans containing `**`, triple `***`, and escaped `\*`.
+        s1, _ = render.parse_inline_spans("**bold `a**b` end**")
+        self.assertEqual([(s["kind"], s["text"], s.get("bold")) for s in s1], [("text", "bold ", True), ("code", "a**b", True), ("text", " end", True)])
+
+        s2, _ = render.parse_inline_spans("*italic with **bold** inside*")
+        self.assertEqual(
+            [(s["text"], s.get("bold"), s.get("italic")) for s in s2],
+            [("italic with ", False, True), ("bold", True, True), (" inside", False, True)],
+        )
+
+        s3, _ = render.parse_inline_spans("***bold and italic***")
+        self.assertEqual([(s["text"], s.get("bold"), s.get("italic")) for s in s3], [("bold and italic", True, True)])
+
+        s4, _ = render.parse_inline_spans(r"*italic \* still italic*")
+        self.assertEqual([(s["text"], s.get("italic")) for s in s4], [("italic * still italic", True)])
+
+    def test_compile_nits_mobile_heading_slug_light_none_and_unreferenced_spec_blocks(self) -> None:
+        # Heading named `## Prose Style` must NOT trigger mobile prose/list warning.
+        svgs, _, _, _ = render.compile_markdown("## Prose Style\n", mode="editorial")
+        self.assertEqual(render.warn_compile_mobile(mode="editorial", copy_fallback=None, svgs=svgs), [])
+
+        # `--light-palette none` disables light SVGs; `--surface transparent` uses 820px width.
+        svgs_nl, md_nl, _, _ = render.compile_markdown(
+            "## Solo Dark\n\nParagraph.\n", mode="editorial", light_palette_name="none", surface="transparent"
+        )
+        self.assertFalse(any(k.endswith("-light.svg") for k in svgs_nl))
+        self.assertNotIn("<picture>", md_nl)
+        self.assertTrue(all('width="820"' in v for v in svgs_nl.values()))
+
+        # Unreferenced spec block with broken anchor must not fail compile --check-links.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = {
+                "palette": "spectral-navy",
+                "blocks": {
+                    "unused": {"type": "callout", "variant": "rule", "kind": "note", "title": "Unused", "url": "#nowhere"}
+                },
+            }
+            src = root / "README.src.md"
+            src.write_text("## Clean\n\nBody.\n", encoding="utf-8")
+            written, _, _, _ = render.build_from_markdown(
+                src, root / "assets", readme_path=root / "README.md", mode="hybrid", spec=spec, check_links=True, repo_root=root
+            )
+            self.assertGreater(len(written), 0)
 
 
 if __name__ == "__main__":

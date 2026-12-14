@@ -17,8 +17,10 @@ Write standard Markdown once in `README.src.md` and choose **`--mode hybrid`** (
 Install nothing. Compile the exact same source file in either mode:
 
 ```bash
-$ python3 -m markframe compile README.src.md --mode hybrid -o ./assets --readme README.md --check --clean
-$ python3 -m markframe compile README.src.md --mode editorial -o ./assets --readme README.md --copy-fallback --check --clean
+# Engineering / OSS repo (default):
+$ markframe compile README.src.md --mode hybrid -o ./assets --readme README.md
+# Full visual profile / showcase:
+$ markframe compile README.src.md --mode editorial --copy-fallback -o ./assets --readme README.md
 ```
 
 - **Inline code chips** — backtick tokens like `--verify` and `"surface": "canvas"` typeset cleanly inside editorial SVG bands.
