@@ -123,6 +123,11 @@
       "enum": ["flowchart", "sequence", "state", "er", "graph"],
       "description": "Diagram type hint. Non-flowchart kinds route to native Mermaid; supply a 'mermaid' body for sequence, state, ER, or custom graph syntax."
     },
+    "compileMode": {
+      "type": "string",
+      "enum": ["hybrid", "editorial"],
+      "description": "Default mode for `markframe compile`: 'hybrid' (engineering repos: inline headers, tables, alerts + native prose) or 'editorial' (full visual SVG bands)."
+    },
     "surfaceMode": {
       "type": "string",
       "enum": ["canvas", "transparent"],
@@ -951,6 +956,13 @@
         { "type": "null" }
       ],
       "description": "Optional repo-level default diagram routing preference (or null to clear an inherited preference)."
+    },
+    "compile_mode": {
+      "oneOf": [
+        { "$ref": "#/$defs/compileMode" },
+        { "type": "null" }
+      ],
+      "description": "Optional default Markdown compiler mode for `markframe compile` ('hybrid' or 'editorial')."
     },
     "surface": {
       "oneOf": [

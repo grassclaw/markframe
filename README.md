@@ -168,6 +168,13 @@ Scaffold a full-page README (`##` headings promoted to `monograph` blocks, compa
 markframe init /path/to/repo --full --render --update-readme README.md
 ```
 
+Prefer writing plain Markdown once instead of per-block JSON? Compile `README.src.md` in **`hybrid`** mode (default for engineering repos: styled `inline` headers, `booktabs` tables, and `callout` alerts around selectable native prose) or **`editorial`** mode (full visual dark/light SVG bands with inline code chips, automatic link extraction, and `<!-- markframe:raw -->` escapes):
+
+```bash
+markframe compile README.src.md --mode hybrid --spec spec.json -o ./assets --readme README.md --check --clean
+markframe compile README.src.md --mode editorial --spec spec.json -o ./assets --readme README.md --copy-fallback --check --clean
+```
+
 Prefer running straight from a checkout without installing? `python3 -m markframe ...` and `python3 scripts/render.py ...` accept the exact same arguments.
 
 - **Editor autocomplete:** add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for schema validation and hover docs in Cursor and VS Code.

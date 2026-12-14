@@ -66,7 +66,17 @@ stock Markdown or `shields.io` badge soup.
    python3 scripts/render.py brand/readme/spec.json \
      -o ./brand/readme --asset-prefix ./brand/readme \
      --update-readme README.md --verify --check-links --check-contrast
+
+   # Compile plain Markdown directly (zero paragraph-by-paragraph JSON):
+   # --mode hybrid (default, engineering repos: inline headers + tables + alerts + native prose)
+   python3 scripts/render.py compile README.src.md --mode hybrid \
+     --spec spec.json -o ./assets --readme README.md --check --clean --check-links
+
+   # --mode editorial (full visual showcase/profile pages: all bands compiled to dark/light SVG)
+   python3 scripts/render.py compile README.src.md --mode editorial \
+     --spec spec.json -o ./assets --readme README.md --copy-fallback --check --clean
    ```
+   In `compile` mode, choose `--mode hybrid` for engineering/OSS repositories (keeps prose, inline links, `Cmd+F`, and code copy buttons native while promoting headings, tables, alerts, and opt-in `<!-- markframe:prose -->` / `<!-- markframe:list -->` / `<!-- markframe:code -->` / `<!-- markframe:block:<id> -->` slots) or `--mode editorial` for profile/landing pages (compiles headings, paragraphs with inline code chips, blockquotes, lists, tables, alerts, and code fences into unified dark/light SVG bands, with `--link-mode extract|native` and `<!-- markframe:raw -->` / `<!-- markframe:raw:start/end -->` escape hatches). Set `"compile_mode": "hybrid" | "editorial"` in `spec.json` to make a repo's mode persistent.
    `--update-readme` manages the top block between `<!-- markframe:start -->` and
    `<!-- markframe:end -->` (prepending it on first run), any named mid-README slots
    marked with `<!-- markframe:block:<id> -->` (which expand on first run into paired
@@ -162,4 +172,4 @@ stock Markdown or `shields.io` badge soup.
   code fences/backticks must reference a defined block ID. For blocks-only specs that should not
   prepend a top `<!-- markframe:start -->` block, set `"attribution": false`. Note that `--clean`
   prunes orphaned managed SVGs matching `hero|feature|stats|diagram|callout|table|code|prose|list` and
-  `(nav|card|feature|stats|section|diagram|callout|table|code|prose|list)-*.svg` in `--out`.
+  `(nav|card|feature|stats|section|diagram|callout|table|code|prose|list|compile)-*.svg` in `--out`.
