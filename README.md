@@ -286,6 +286,13 @@ Every `--check` run (and `make check`) validates deterministic pixel-width layou
 make check
 ```
 
+## Sibling tools
+
+Two other tools take one spec file and draw for a renderer you do not control, and both frame their own READMEs with markframe:
+
+- [mailframe](https://github.com/grassclaw/mailframe) builds HTML mail with an animated hero and checks it before it is sent.
+- [deckframe](https://github.com/grassclaw/deckframe) builds a presentation from Markdown or JSON as offline HTML, editable PowerPoint and PDF.
+
 ## Licence
 
 MIT -- see [LICENSE](LICENSE).
