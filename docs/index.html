@@ -414,6 +414,15 @@
   </style>
 </head>
 <body>
+  <!-- frame-nav:start  The same bar is on the markframe, mailframe and deckframe pages. Change all three together. -->
+  <style>.fnav{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px 22px;margin:0;padding:9px 24px;background:#0d0d12;border-bottom:1px solid #2a2a35;color:#b4b4c2;font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;letter-spacing:0}.fnav-label{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8a8a9a}.fnav a{color:#b4b4c2;font-weight:500;text-decoration:none;padding:2px 0;border-bottom:2px solid transparent}.fnav a b{color:#fff;font-weight:700;font-size:13px;letter-spacing:0}.fnav a span{font-size:13px;font-weight:500;letter-spacing:0;color:#b4b4c2}.fnav a:hover,.fnav a:focus-visible{border-bottom-color:#8a8a9a}.fnav a[aria-current=page]{border-bottom-color:#fff}@media(max-width:560px){.fnav{padding:8px 18px;gap:4px 16px}.fnav-label,.fnav a span{display:none}}</style>
+  <nav class="fnav" aria-label="Frame tools">
+    <span class="fnav-label" aria-hidden="true">Frame tools</span>
+    <a href="https://grassclaw.github.io/markframe/" aria-current="page"><b>markframe</b> <span>READMEs</span></a>
+    <a href="https://grassclaw.github.io/mailframe/"><b>mailframe</b> <span>email</span></a>
+    <a href="https://grassclaw.github.io/deckframe/"><b>deckframe</b> <span>presentations</span></a>
+  </nav>
+  <!-- frame-nav:end -->
   <header class="site-hero">
     <div class="wrap">
       <div class="eyebrow">MARKFRAME v0.2.0 &middot; ZERO-DEPENDENCY GITHUB README ENGINE</div>
