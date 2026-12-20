@@ -225,6 +225,7 @@ from markframe.preview import (
     create_preview_server,
     handle_preview_request,
 )
+from markframe.brand import apply_brand, brand_theme, load_brand, validate_brand
 from markframe.registry import (
     COMPONENT_REGISTRY,
     get_component,
@@ -409,6 +410,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Remove stale markframe-generated SVGs in --out no longer referenced by spec.json.",
     )
     parser.add_argument(
+        "--brand",
+        default=None,
+        help="Path to a shared brand file (brand.schema.json); wins over the spec's own \"brand\" key.",
+    )
+    parser.add_argument(
         "--list-palettes",
         action="store_true",
         help="Print built-in palette names and exit.",
@@ -425,6 +431,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         version=f"%(prog)s {__version__}",
     )
     return parser.parse_args(argv)
+
+
+def _brand_flag_path(value: str | None) -> Path | None:
+    """Return the --brand flag as a path, refusing a blank value instead of ignoring it."""
+    if value is None:
+        return None
+    if not value.strip():
+        raise ValueError(f"brand file {value!r} is not a file")
+    return Path(value)
 
 
 # Paths written by the current command, reported under "outputs" by --json.
@@ -754,6 +769,21 @@ def cmd_theme(argv: list[str]) -> int:
                 final_effective = (
                     _deep_merge_spec(parent_merged, output_obj) if parent_merged is not None else output_obj
                 )
+                if "brand" in raw_data:
+                    # Keep only overrides the spec had or the fix changed, so the spec still follows its brand.
+                    for ov_key in ("palette_overrides", "light_palette_overrides"):
+                        own = raw_data.get(ov_key) or {}
+                        before = loaded.get(ov_key) or {}
+                        kept = {
+                            tok: val
+                            for tok, val in (fixed_resolved.get(ov_key) or {}).items()
+                            if tok in own or val.lower() != str(before.get(tok, "")).lower()
+                        }
+                        if kept:
+                            output_obj[ov_key] = kept
+                        else:
+                            output_obj.pop(ov_key, None)
+                    final_effective = fixed_resolved
                 remaining = validate_spec_contrast(final_effective, min_ratio=args.min_contrast)
                 if remaining:
                     print("error: contrast check still fails after --fix-contrast (adjust surface colors):", file=sys.stderr)
@@ -878,7 +908,7 @@ def cmd_render(argv: list[str], json_mode: bool = False) -> int:
         return 2
 
     try:
-        spec = load_spec(spec_path)
+        spec = load_spec(spec_path, brand_path=_brand_flag_path(args.brand))
         out_dir = Path(args.out)
         readme_path = Path(args.readme) if args.readme else None
         update_readme_path = Path(args.update_readme) if args.update_readme else None
@@ -1003,6 +1033,11 @@ def cmd_compile(argv: list[str]) -> int:
         action="store_true",
         help="Suppress collapsible <details> copyable Markdown drawers on compiled SVG blocks.",
     )
+    parser.add_argument(
+        "--brand",
+        default=None,
+        help="Path to a shared brand file (brand.schema.json); wins over the --spec file's own \"brand\" key.",
+    )
     parser.add_argument("-o", "--out", default="./assets", help="Directory for generated SVG files.")
     parser.add_argument(
         "--readme",
@@ -1074,9 +1109,15 @@ def cmd_compile(argv: list[str]) -> int:
             print(f"error: spec file not found: {spec_path}", file=sys.stderr)
             return 2
         try:
-            spec = load_spec(spec_path)
+            spec = load_spec(spec_path, brand_path=_brand_flag_path(args.brand))
             base_dir = spec_path.resolve().parent
         except (ValueError, json.JSONDecodeError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    elif args.brand is not None:
+        try:
+            spec, _ = load_brand({}, _brand_flag_path(args.brand))
+        except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
 

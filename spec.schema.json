@@ -933,6 +933,11 @@
       ],
       "description": "Relative path(s) to shared base theme or spec JSON file(s)."
     },
+    "brand": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Relative path to a shared brand file (brand.schema.json), read from this file's directory; an absolute path is refused, and .. is allowed so one brand file can serve several projects. The file must be a regular file of at most 1 MB. Its ink, paper, primary, and secondary colors derive palette_overrides and light_palette_overrides adjusted toward WCAG AA (--check-contrast still judges the result), which turns light mode on unless light_palette is null, and its mark.svg fills hero.mark when a hero sets none. Only this spec's own palette_overrides, light_palette_overrides, and hero.mark win over the brand. The --brand flag of render and compile wins over this key."
+    },
     "palette": { "$ref": "#/$defs/paletteName" },
     "palette_overrides": { "$ref": "#/$defs/paletteOverrides" },
     "light_palette": {
