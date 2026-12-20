@@ -176,11 +176,26 @@ def _resolve_relative_mark_paths(spec: dict[str, Any], source_dir: Path) -> dict
     return updated
 
 
+def _with_brand(
+    spec: dict[str, Any],
+    deps: list[Path],
+    brand_path: Path | None,
+) -> tuple[dict[str, Any], list[Path]]:
+    """Lay a fully merged spec over the shared brand file it names (or the one passed in)."""
+    from markframe.brand import load_brand
+
+    branded, brand_file = load_brand(spec, brand_path)
+    if brand_file is not None:
+        deps.append(brand_file)
+    return branded, deps
+
+
 def load_spec_with_deps(
     spec_path: Path,
     _seen: tuple[Path, ...] = (),
+    brand_path: Path | None = None,
 ) -> tuple[dict[str, Any], list[Path]]:
-    """Load a spec.json file, resolving any 'extends' base theme files."""
+    """Load a spec.json file, resolving any 'extends' base theme files and shared 'brand' file."""
     resolved = spec_path.resolve()
     if resolved in _seen:
         chain = " -> ".join(str(p) for p in (*_seen, resolved))
@@ -193,10 +208,15 @@ def load_spec_with_deps(
         raise ValueError(f"spec root must be a JSON object: {resolved}")
 
     raw = _resolve_relative_mark_paths(raw, resolved.parent)
+    if "brand" in raw:
+        from markframe.brand import pin_spec_brand
+
+        raw = dict(raw)
+        raw["brand"] = pin_spec_brand(raw["brand"], resolved.parent)
     deps: list[Path] = [resolved]
     extends = raw.get("extends")
     if extends is None:
-        return raw, deps
+        return (raw, deps) if _seen else _with_brand(raw, deps, brand_path)
     if isinstance(extends, str):
         parents = [extends]
     elif isinstance(extends, list):
@@ -204,7 +224,7 @@ def load_spec_with_deps(
     else:
         raise ValueError(f"'extends' must be a path string or list of paths in {resolved}")
     if not parents:
-        return raw, deps
+        return (raw, deps) if _seen else _with_brand(raw, deps, brand_path)
 
     merged: dict[str, Any] = {}
     for parent_ref in parents:
@@ -218,11 +238,11 @@ def load_spec_with_deps(
         merged = _deep_merge_spec(merged, parent_spec)
 
     merged = _deep_merge_spec(merged, raw)
-    return merged, deps
+    return (merged, deps) if _seen else _with_brand(merged, deps, brand_path)
 
 
-def load_spec(spec_path: Path) -> dict[str, Any]:
-    spec, _ = load_spec_with_deps(spec_path)
+def load_spec(spec_path: Path, brand_path: Path | None = None) -> dict[str, Any]:
+    spec, _ = load_spec_with_deps(spec_path, brand_path=brand_path)
     return spec
 
 

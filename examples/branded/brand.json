@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grassclaw/markframe/main/brand.schema.json",
+  "brand": 1,
+  "name": "Tarnbeck Cycles",
+  "colors": {
+    "primary": "#f2b632",
+    "secondary": "#2f8f96",
+    "ink": "#14212b",
+    "paper": "#f5f3ee"
+  },
+  "mark": {
+    "shapes": [
+      {"points": [[50, 6], [92, 50], [50, 94], [8, 50]], "fill": "dark", "alpha": 0.28},
+      {"points": [[50, 14], [84, 50], [50, 50]], "fill": "accent"},
+      {"points": [[50, 50], [84, 50], [50, 86]], "fill": "#2f8f96"},
+      {"points": [[16, 50], [50, 14], [50, 50]], "fill": "light", "alpha": 0.82},
+      {"points": [[16, 50], [50, 50], [50, 86]], "fill": "accent"}
+    ]
+  },
+  "voice": {
+    "default": "Plain and friendly. Short sentences. Say what the customer should do next.",
+    "mail": "Open with the customer's name. One request in each mail."
+  }
+}

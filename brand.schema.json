@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/grassclaw/markframe/main/brand.schema.json",
+  "title": "Brand file",
+  "description": "One description of a brand that several tools can read: its name, colours, mark, fonts and voice. A tool takes what it can draw and leaves the rest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brand", "name", "colors"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "brand": {"type": "number", "enum": [1], "description": "The version of this format."},
+    "name": {"type": "string", "pattern": "\\S", "description": "The name as it is written."},
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "ink", "paper"],
+      "properties": {
+        "primary": {"$ref": "#/$defs/colour", "description": "The brand's own colour: buttons, the mark, the accent."},
+        "secondary": {"$ref": "#/$defs/colour", "description": "A second colour, used sparingly."},
+        "ink": {"$ref": "#/$defs/colour", "description": "The darkest colour: text on paper, and the ground of dark surfaces. Its relative luminance, as WCAG 2 defines it, must be lower than paper's; a reader checks that, since this schema cannot."},
+        "paper": {"$ref": "#/$defs/colour", "description": "The lightest colour: the ground of light surfaces, and text on dark ones."}
+      }
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "svg": {"type": "string", "pattern": "\\S", "description": "Path to the mark as an SVG file, from the folder this file is in."},
+        "svg_light": {"type": "string", "pattern": "\\S", "description": "The same mark for light grounds, when it differs."},
+        "shapes": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The mark as flat shapes on a 100-unit box, for tools that draw it themselves.",
+          "items": {"$ref": "#/$defs/shape"}
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "display": {"$ref": "#/$defs/font"},
+        "body": {"$ref": "#/$defs/font"},
+        "mono": {"$ref": "#/$defs/font"}
+      }
+    },
+    "voice": {
+      "type": "object",
+      "description": "How the brand writes, by setting. Drawing tools carry it and do not read it; a writing tool does.",
+      "additionalProperties": {"type": "string"},
+      "properties": {
+        "default": {"type": "string", "description": "The voice when no setting is named."}
+      }
+    }
+  },
+  "$defs": {
+    "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {"type": "string", "description": "The family name, for tools that set type by name."},
+        "file": {"type": "string", "description": "Path to a font file, from the folder this file is in."}
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["points"],
+      "properties": {
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "description": "Corners on a 100-unit box.",
+          "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
+        },
+        "fill": {"type": "string", "pattern": "^(accent|light|dark|#[0-9a-fA-F]{6})$", "default": "accent"},
+        "alpha": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    }
+  }
+}

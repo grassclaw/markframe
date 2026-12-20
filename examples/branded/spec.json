@@ -1,0 +1,42 @@
+{
+  "$schema": "../../spec.schema.json",
+  "brand": "brand.json",
+  "auto_wrap": true,
+  "hero": {
+    "wordmark": "Tarnbeck Cycles",
+    "eyebrow": "WORKSHOP HANDBOOK",
+    "headline": [
+      "Service notes.",
+      "Kept in one place."
+    ],
+    "subtitle": "Checklists, torque tables, and booking rules for the workshop bench.",
+    "alt": "Tarnbeck Cycles workshop handbook header",
+    "chips": [
+      { "label": "Service Checklists", "accent": "cyan" },
+      { "label": "Torque Tables", "accent": "blue" }
+    ]
+  },
+  "nav": [
+    { "label": "Checklists", "url": "https://example.com/checklists", "accent": "cyan" },
+    { "label": "Torque Tables", "url": "https://example.com/torque", "accent": "blue" },
+    { "label": "Bookings", "url": "https://example.com/bookings", "accent": "cyan" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "BENCH",
+      "title": "service-checklists",
+      "url": "https://example.com/checklists",
+      "accent": "cyan",
+      "lines": "Step-by-step checks for a basic, standard, and full service.",
+      "footer": "UPDATED  ·  Each season"
+    },
+    {
+      "eyebrow": "REFERENCE",
+      "title": "torque-tables",
+      "url": "https://example.com/torque",
+      "accent": "blue",
+      "lines": "Fastener torque values grouped by stem, crank, and brake mount.",
+      "footer": "UNITS  ·  Newton metres"
+    }
+  ]
+}
