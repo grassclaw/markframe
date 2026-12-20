@@ -7,6 +7,8 @@ Zero third-party dependencies (Python 3.9+ standard library only).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -345,7 +347,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "  compile <source.md>  Compile Markdown source into dark/light SVGs (--mode hybrid|editorial)\n"
             "  init [repo]          Deterministically scaffold a starter spec.json from repo files\n"
             "  theme --from-css F   Extract a reusable theme JSON from CSS custom properties\n"
-            "  preview <spec.json>  Serve a live-reloading GitHub-styled local preview"
+            "  preview <spec.json>  Serve a live-reloading GitHub-styled local preview\n"
+            "\n"
+            "Pass --json with any subcommand to report the run as one JSON object with\n"
+            "seven fields: tool, version, command, ok, outputs, errors, warnings."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -422,11 +427,53 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# Paths written by the current command, reported under "outputs" by --json.
+_JSON_OUTPUTS: list[Path] = []
+_JSON_EPILOG = "Pass --json to report the run as one JSON object in place of the text output."
 
-def cmd_preview(argv: list[str]) -> int:
+
+def _json_report(command: str, code: int, stderr_text: str, usage_error: bool = False) -> str:
+    """Summarize one finished command as the JSON object emitted by --json."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    for line in stderr_text.splitlines():
+        if not line.strip():
+            continue
+        if usage_error:
+            # argparse prints usage lines, then one "<prog>: error: <message>" line.
+            if ": error: " in line and not line.startswith(" "):
+                errors.append(line.split(": error: ", 1)[1])
+        elif line.startswith("warning: "):
+            warnings.append(line[len("warning: ") :])
+        elif line.startswith("note: "):
+            warnings.append(line[len("note: ") :])
+        elif line.startswith("error: "):
+            errors.append(line[len("error: ") :])
+        elif line.startswith("drift: "):
+            errors.append(line[len("drift: ") :])
+        elif line.startswith("  - ") and errors:
+            errors.append(line[4:])
+        elif code != 0:
+            errors.append(line)
+        else:
+            warnings.append(line)
+    report = {
+        "tool": "markframe",
+        "version": __version__,
+        "command": command,
+        "ok": code == 0,
+        "outputs": [str(p.resolve()) for p in _JSON_OUTPUTS],
+        "errors": errors,
+        "warnings": warnings,
+    }
+    return json.dumps(report, indent=2)
+
+
+def cmd_preview(argv: list[str], json_mode: bool = False) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe preview",
         description="Serve a live-reloading GitHub-styled local preview or export a standalone HTML snapshot.",
+        epilog=_JSON_EPILOG + " With --json, preview requires --export-html.",
     )
     parser.add_argument("spec", help="Path to markframe JSON spec file.")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1).")
@@ -443,6 +490,9 @@ def cmd_preview(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    if json_mode and not args.export_html:
+        print("error: preview --json requires --export-html (a live server never finishes)", file=sys.stderr)
+        return 2
     spec_path = Path(args.spec)
     if not spec_path.is_file():
         print(f"error: spec file not found: {spec_path}", file=sys.stderr)
@@ -457,6 +507,7 @@ def cmd_preview(argv: list[str]) -> int:
         dest = Path(args.export_html)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(html_doc, encoding="utf-8")
+        _JSON_OUTPUTS.append(dest)
         print(f"wrote preview snapshot to {dest}")
         return 0
 
@@ -475,6 +526,7 @@ def cmd_init(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe init",
         description="Deterministically scaffold a starter spec.json from repository files.",
+        epilog=_JSON_EPILOG,
     )
     parser.add_argument("repo", nargs="?", default=".", help="Repository directory to inspect (default: .).")
     parser.add_argument(
@@ -541,6 +593,7 @@ def cmd_init(argv: list[str]) -> int:
         return 1
     spec_out.parent.mkdir(parents=True, exist_ok=True)
     spec_out.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    _JSON_OUTPUTS.append(spec_out)
     print(f"scaffolded {spec_out}")
     if from_css_path is not None:
         dark_n = len(spec.get("palette_overrides") or {})
@@ -586,6 +639,9 @@ def cmd_init(argv: list[str]) -> int:
                 base_dir=out_dir,
                 repo_root=repo_dir,
             )
+            _JSON_OUTPUTS.extend(written)
+            if update_md is not None:
+                _JSON_OUTPUTS.append(update_md)
             print(f"rendered {len(written)} SVG module(s) into {out_dir}")
         except (ValueError, OSError) as exc:
             if orig_readme_text is not None and update_md is not None:
@@ -599,6 +655,7 @@ def cmd_theme(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markframe theme",
         description="Extract or audit a reusable Markframe theme JSON from CSS custom properties or an SVG mark.",
+        epilog=_JSON_EPILOG + " Pass -o as well, since the theme printed to stdout is not reported.",
     )
     src_group = parser.add_mutually_exclusive_group(required=True)
     src_group.add_argument("--from-css", default=None, help="Path to a CSS file containing :root custom properties.")
@@ -708,6 +765,7 @@ def cmd_theme(argv: list[str]) -> int:
                     out_path = Path(args.out)
                     out_path.parent.mkdir(parents=True, exist_ok=True)
                     out_path.write_text(rendered_json, encoding="utf-8")
+                    _JSON_OUTPUTS.append(out_path)
                     print(f"wrote contrast-fixed theme to {out_path}")
                 else:
                     sys.stdout.write(rendered_json)
@@ -783,6 +841,7 @@ def cmd_theme(argv: list[str]) -> int:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(rendered_json, encoding="utf-8")
+        _JSON_OUTPUTS.append(out_path)
         dark_n = len(theme.get("palette_overrides") or {})
         light_n = len(theme.get("light_palette_overrides") or {})
         if args.dual:
@@ -794,8 +853,12 @@ def cmd_theme(argv: list[str]) -> int:
     return 0
 
 
-def cmd_render(argv: list[str]) -> int:
+def cmd_render(argv: list[str], json_mode: bool = False) -> int:
     args = parse_args(argv)
+    if json_mode and (args.list_palettes or args.list_components):
+        flag = "--list-palettes" if args.list_palettes else "--list-components"
+        print(f"error: {flag} prints text and takes no --json", file=sys.stderr)
+        return 2
     if args.list_palettes:
         for name in sorted(PALETTES):
             print(name)
@@ -869,6 +932,8 @@ def cmd_render(argv: list[str]) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    _JSON_OUTPUTS.extend(written)
+    _JSON_OUTPUTS.extend(p for p in (readme_path, update_readme_path) if p is not None)
     print(f"rendered {len(written)} SVG module(s) into {args.out}")
     if args.readme:
         print(f"wrote {args.readme}")
@@ -884,6 +949,7 @@ def cmd_compile(argv: list[str]) -> int:
             "Compile a Markdown source document into GitHub-safe dark/light SVG modules "
             "using hybrid (engineering repo) or editorial (full visual) mode."
         ),
+        epilog=_JSON_EPILOG + " Pass --readme as well, since Markdown printed to stdout is not reported.",
     )
     parser.add_argument("source", help="Path to source Markdown file (e.g. README.src.md).")
     parser.add_argument(
@@ -1088,6 +1154,9 @@ def cmd_compile(argv: list[str]) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    _JSON_OUTPUTS.extend(written)
+    if readme_path is not None:
+        _JSON_OUTPUTS.append(readme_path)
     for note in notes:
         print(f"note: {note}", file=sys.stderr)
     if readme_path is None:
@@ -1098,10 +1167,9 @@ def cmd_compile(argv: list[str]) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    args_list = list(sys.argv[1:] if argv is None else argv)
+def _dispatch(args_list: list[str], json_mode: bool = False) -> int:
     if args_list and args_list[0] == "preview":
-        return cmd_preview(args_list[1:])
+        return cmd_preview(args_list[1:], json_mode=json_mode)
     if args_list and args_list[0] == "compile":
         return cmd_compile(args_list[1:])
     if args_list and args_list[0] == "init":
@@ -1109,8 +1177,40 @@ def main(argv: list[str] | None = None) -> int:
     if args_list and args_list[0] == "theme":
         return cmd_theme(args_list[1:])
     if args_list and args_list[0] == "render":
-        return cmd_render(args_list[1:])
-    return cmd_render(args_list)
+        return cmd_render(args_list[1:], json_mode=json_mode)
+    return cmd_render(args_list, json_mode=json_mode)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    del _JSON_OUTPUTS[:]
+    if "--json" not in args_list:
+        try:
+            return _dispatch(args_list)
+        except OSError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+    # --json: run the command with its text output captured and print exactly one JSON object.
+    args_list = [a for a in args_list if a != "--json"]
+    command = args_list[0] if args_list and args_list[0] in ("preview", "compile", "init", "theme") else "render"
+    err_buf = io.StringIO()
+    usage_error = False
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_buf):
+        try:
+            code = _dispatch(args_list, json_mode=True)
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 2)
+            usage_error = code != 0
+            if code == 0:
+                # argparse exits 0 only after printing help or the version, however the flag was spelled.
+                print("error: --help and --version print text and take no --json", file=sys.stderr)
+                code = 2
+        except Exception as exc:  # --json always answers with one object, never a traceback.
+            print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            code = 1
+    print(_json_report(command, code, err_buf.getvalue(), usage_error=usage_error))
+    return code
 
 
 if __name__ == "__main__":

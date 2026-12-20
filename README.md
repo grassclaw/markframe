@@ -180,6 +180,7 @@ Prefer running straight from a checkout without installing? `python3 -m markfram
 - **Cursor plugin:** this repository ships a ready-to-install Cursor plugin manifest (`.cursor-plugin/plugin.json`), skill (`skills/markframe/SKILL.md`), path-scoped rule (`rules/markframe.mdc`), and `/markframe` command (`commands/markframe.md`).
 - **Editor autocomplete:** add `"$schema": "./spec.schema.json"` (or the raw GitHub URL) to any `spec.json` for schema validation and hover docs in Cursor and VS Code.
 - **Shared themes & dual dark/light:** use `"extends": "../theme.json"` across sibling repos and `"light_palette": "warm-paper"` (with optional `hero.mark.light_svg_file`, `light_fill`, and `light_tile_*` overrides) for automatic GitHub `<picture>` theme switching.
+- **Machine-readable runs:** add `--json` to any subcommand to report the run as one JSON object in place of the text output, with the same seven fields the sibling tools print: `tool`, `version`, `command`, `ok`, `outputs`, `errors`, `warnings`.
 - **Managed footer attribution:** set `"attribution": "footer"` to manage a bottom-of-README block between `<!-- markframe:footer:start -->` and `<!-- markframe:footer:end -->`.
 
 <!-- markframe:block:sec-github-action:start -->
