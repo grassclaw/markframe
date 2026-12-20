@@ -94,7 +94,11 @@ stock Markdown or `shields.io` badge soup.
    pixel-width layout bounds (catching schematic collisions, card overflows, and nav row
    overflows) before returning exit code `0`. Add `--check-contrast` (optional `--min-contrast`,
    default `4.5`) to enforce WCAG AA contrast across dark and light palettes, and `--warn-mobile`
-   for non-fatal 390px mobile readability lint warnings.
+   for non-fatal 390px mobile readability lint warnings. Add `--json` to any subcommand to
+   replace the text output with one JSON object of seven fields (`tool`, `version`, `command`,
+   `ok`, `outputs`, `errors`, `warnings`). `outputs` holds the absolute paths of the files the
+   run produced, whether or not their content changed. `--help`, `--version`, `--list-palettes`,
+   and `--list-components` print text and are refused with `--json`.
 4. **Preview before pushing.** Run `python3 scripts/render.py preview spec.json --readme README.md`
    (or `--export-html preview.html`) for a live-reloading GitHub-styled local preview weaving
    actual README Markdown prose around live SVG modules (`896px` desktop / `640px` split /
