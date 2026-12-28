@@ -246,7 +246,7 @@ Set `mode: render` to regenerate SVGs and splice `README.md` in automation workf
 Explore the interactive **Before & After Showcase** (generated in [docs/index.html](docs/index.html) and published to [grassclaw.github.io/markframe](https://grassclaw.github.io/markframe/)), featuring unofficial dual-mode dark/light demos styled to each project's real visual identity (`curl` `#093754`/`#0F564D`, `jq` monochrome + `JQ_COLORS`, `ripgrep` `rg` terminal colors, and `OpenSSL` `#721412` crimson) alongside real repositories running `markframe` in production:
 
 - **Unofficial Before/After Demos:** [showcase/curl](showcase/curl/spec.json), [showcase/jq](showcase/jq/spec.json), [showcase/ripgrep](showcase/ripgrep/spec.json), [showcase/openssl](showcase/openssl/spec.json) (rebuild locally with `make build-showcase`).
-- **Live in the Wild:** [cipherTLS-io](https://github.com/cipherTLS-io), [Oakfall](https://github.com/Oakfall), [tided-io](https://github.com/tided-io), and [grassclaw/markframe](https://github.com/grassclaw/markframe).
+- **Live in the Wild:** [cipherTLS-io](https://github.com/cipherTLS-io), [Oakfall](https://github.com/Oakfall), and [grassclaw/markframe](https://github.com/grassclaw/markframe).
 - **Want a Markframe README for your repo?** Open a thread in [Discussions](https://github.com/grassclaw/markframe/discussions) with your repo link — we only submit README PRs when invited.
 
 <!-- markframe:block:sec-preview:start -->

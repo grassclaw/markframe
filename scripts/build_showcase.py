@@ -73,12 +73,6 @@ LIVE_IN_THE_WILD: list[dict[str, str]] = [
         "desc": "Plain-Markdown writing studio plugin, static site, and Scrivener 3 importer pairing custom CSS-matched Moss light SVGs with forest dark mode.",
     },
     {
-        "name": "tided-io",
-        "url": "https://github.com/tided-io",
-        "kind": "Public org · Dual-Mode Dark + Light",
-        "desc": "Self-hosted dual-mode Markframe headers and structured documentation modules synced with --verify.",
-    },
-    {
         "name": "grassclaw/markframe",
         "url": "https://github.com/grassclaw/markframe",
         "kind": "Dogfooded · Spectral Navy + Warm Paper",
