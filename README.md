@@ -295,6 +295,16 @@ Two other tools take one spec file and draw for a renderer you do not control, a
 - [mailframe](https://github.com/grassclaw/mailframe) builds HTML mail with an animated hero and checks it before it is sent.
 - [deckframe](https://github.com/grassclaw/deckframe) builds a presentation from Markdown or JSON as offline HTML, editable PowerPoint and PDF.
 
+## Show some support ❤️
+
+markframe is free and MIT licensed. If it framed your README, please give us credit. One small line at the foot of the page helps the next person find the tool:
+
+```markdown
+<sub>Built with [markframe](https://github.com/grassclaw/markframe)</sub>
+```
+
+Or set `"attribution": "footer"` in `spec.json`, and markframe writes the line and keeps it there.
+
 ## Licence
 
 MIT -- see [LICENSE](LICENSE).
